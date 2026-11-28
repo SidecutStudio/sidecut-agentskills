@@ -84,9 +84,9 @@ function isPublicCopy(file: string, kind: Kind): boolean {
 
 type Text = { file: string; text: string };
 
-function read(root: string, file: string): string | null {
+function read(root: string, file: string, maxBytes = 2_000_000): string | null {
   try {
-    if (statSync(join(root, file)).size > 2_000_000) return null;
+    if (statSync(join(root, file)).size > maxBytes) return null;
     return readFileSync(join(root, file), 'utf8');
   } catch {
     return null;
@@ -130,7 +130,9 @@ export function checkDocs(root: string, kind: Kind, fleet: Fleet | null, report:
   const texts: Text[] = files
     .filter((file) => TEXT.test(file) || /(^|\/)LICENSE[^/]*$/.test(file))
     .flatMap((file) => {
-      const text = read(root, file);
+      // Saved runs can carry multi-megabyte JSON transcripts.
+      const maxBytes = kind === 'data' && /\.json$/i.test(file) ? 10_000_000 : undefined;
+      const text = read(root, file, maxBytes);
       return text === null ? [] : [{ file, text }];
     });
   const markdown = texts.filter((t) => MARKDOWN.test(t.file));
@@ -531,7 +533,6 @@ function checkLeaks(
   fleet: Fleet | null,
   report: Report,
 ): void {
-  if (kind === 'data') return;
   const generated = generatedFiles(root);
   const isPublicRepo = isPublicRepository(root);
   const me = effectiveRepoName(root);
@@ -554,7 +555,7 @@ function checkLeaks(
     const meLower = me.toLowerCase();
 
     t.text.split('\n').forEach((line, i) => {
-      if (shippedOrPublic && !profileFile) {
+      if ((shippedOrPublic || kind === 'data') && !profileFile) {
         for (const { re, kind: pathKind } of HOME_PATH_PATTERNS) {
           re.lastIndex = 0;
           for (const m of line.matchAll(re)) {

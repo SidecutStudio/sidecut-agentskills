@@ -23223,9 +23223,9 @@ function isPublicCopy(file, kind) {
   if (/(^|\/)README[^/]*\.mdx?$/i.test(file)) return true;
   return kind === "site" && (/^(?:web\/)?(src|content|public|pages|app)\//.test(file) || /^(?:web\/)?index\.html$/.test(file)) && PROSE.test(file);
 }
-function read(root, file) {
+function read(root, file, maxBytes = 2e6) {
   try {
-    if (statSync3(join7(root, file)).size > 2e6) return null;
+    if (statSync3(join7(root, file)).size > maxBytes) return null;
     return readFileSync6(join7(root, file), "utf8");
   } catch {
     return null;
@@ -23249,7 +23249,8 @@ function checkDocs(root, kind, fleet, report) {
     (file) => !file.split("/").some((p) => SKIP_DIRS.has(p)) && !isVendored(file)
   );
   const texts = files.filter((file) => TEXT.test(file) || /(^|\/)LICENSE[^/]*$/.test(file)).flatMap((file) => {
-    const text2 = read(root, file);
+    const maxBytes = kind === "data" && /\.json$/i.test(file) ? 1e7 : void 0;
+    const text2 = read(root, file, maxBytes);
     return text2 === null ? [] : [{ file, text: text2 }];
   });
   const markdown = texts.filter((t) => MARKDOWN.test(t.file));
@@ -23570,7 +23571,6 @@ function isAllowedHomePath(hit, segment, pathKind, repoKind2) {
   return lower === "public" || lower === "default";
 }
 function checkLeaks(root, kind, texts, fleet, report) {
-  if (kind === "data") return;
   const generated = generatedFiles(root);
   const isPublicRepo = isPublicRepository(root);
   const me = effectiveRepoName(root);
@@ -23584,7 +23584,7 @@ function checkLeaks(root, kind, texts, fleet, report) {
     const shippedOrPublic = isShippedOrPublic(t.file, kind, isPublicRepo);
     const meLower = me.toLowerCase();
     t.text.split("\n").forEach((line, i) => {
-      if (shippedOrPublic && !profileFile) {
+      if ((shippedOrPublic || kind === "data") && !profileFile) {
         for (const { re, kind: pathKind } of HOME_PATH_PATTERNS) {
           re.lastIndex = 0;
           for (const m of line.matchAll(re)) {
@@ -23861,6 +23861,8 @@ function repoKind(root, fleet, ships, report) {
     return { kind: "site", how: "inferred" };
   if (!rootPkg && webPkg && !existsSync8(join8(root, "backend")) && !existsSync8(join8(root, "server")) && !existsSync8(join8(root, "api")))
     return { kind: "site", how: "inferred" };
+  if (rootPkg?.private === true && !webPkg && !rootPkg.main && !rootPkg.bin && !rootPkg.exports && Object.keys(rootPkg.dependencies ?? {}).length === 0 && existsSync8(join8(root, "fixtures")) && existsSync8(join8(root, "records")))
+    return { kind: "data", how: "inferred" };
   return { kind: "app", how: "inferred" };
 }
 function kindTemplate(kind) {

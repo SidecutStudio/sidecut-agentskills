@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.18.1] - 2026-11-28
+
+### Fixed
+
+- Recognize data repos with an npm validation toolkit in clean checkouts.
+- Check data repos for machine-specific paths and hostnames, including saved JSON runs up to 10 MB, and check public data repos for private links.
+
 ## [2.18.0] - 2026-11-27
 
 ### Added

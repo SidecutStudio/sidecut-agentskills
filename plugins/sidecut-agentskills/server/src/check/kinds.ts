@@ -79,6 +79,18 @@ export function repoKind(
     !existsSync(join(root, 'api'))
   )
     return { kind: 'site', how: 'inferred' };
+  // A corpus can use npm to validate its data without having an app to run.
+  if (
+    rootPkg?.private === true &&
+    !webPkg &&
+    !rootPkg.main &&
+    !rootPkg.bin &&
+    !rootPkg.exports &&
+    Object.keys((rootPkg.dependencies as object) ?? {}).length === 0 &&
+    existsSync(join(root, 'fixtures')) &&
+    existsSync(join(root, 'records'))
+  )
+    return { kind: 'data', how: 'inferred' };
   return { kind: 'app', how: 'inferred' };
 }
 
