@@ -1979,7 +1979,9 @@ function repoKind(root2, fleet, ships, report2) {
     return { kind: "site", how: "inferred" };
   if (!rootPkg && webPkg && !existsSync8(join8(root2, "backend")) && !existsSync8(join8(root2, "server")) && !existsSync8(join8(root2, "api")))
     return { kind: "site", how: "inferred" };
-  if (rootPkg?.private === true && !webPkg && !rootPkg.main && !rootPkg.bin && !rootPkg.exports && !rootPkg.workspaces && !rootPkg.scripts?.start && !["app", "src", "api", "backend", "server", "server.js"].some((dir) => existsSync8(join8(root2, dir))) && Object.keys(rootPkg.dependencies ?? {}).length === 0 && existsSync8(join8(root2, "fixtures")) && existsSync8(join8(root2, "records")))
+  if (rootPkg?.private === true && !webPkg && !rootPkg.main && !rootPkg.bin && !rootPkg.exports && !rootPkg.workspaces && !rootPkg.scripts?.start && !["app", "src", "api", "backend", "server", "server.js"].some(
+    (dir) => existsSync8(join8(root2, dir))
+  ) && Object.keys(rootPkg.dependencies ?? {}).length === 0 && existsSync8(join8(root2, "fixtures")) && existsSync8(join8(root2, "records")))
     return { kind: "data", how: "inferred" };
   return { kind: "app", how: "inferred" };
 }
