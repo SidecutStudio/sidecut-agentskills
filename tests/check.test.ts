@@ -1750,6 +1750,31 @@ describe('repo kinds and shape', () => {
     expect(kindOf({ 'package.json': null })).toBe('data');
   });
 
+  test('a data repo with an npm toolkit is recognized without a fleet index', () => {
+    const repo = appFolder({
+      'package.json': '{"name":"demo-data","private":true,"devDependencies":{"ajv":"8.20.0"}}\n',
+      'AGENTS.md': null,
+      'CLAUDE.md': null,
+      'fixtures/README.md': '# Fixtures\n\nInput and expected output.\n',
+      'records/sample/scenario.json': '{}\n',
+    });
+    const report = run(repo.root);
+    expect(report.scope).toBe('Checked the whole repo as a data repo (guessed from its files).');
+    expect(found(report)).toEqual([]);
+    repo.json('package.json', (v) => Object.assign(v, { dependencies: { express: '5.0.0' } }));
+    expect(found(run(repo.root))).toContain('SHAPE_AGENTS AGENTS.md');
+    repo.json('package.json', (v) => {
+      delete v.dependencies;
+      v.scripts = { start: 'node index.js' };
+    });
+    expect(found(run(repo.root))).toContain('SHAPE_AGENTS AGENTS.md');
+    repo.json('package.json', (v) => {
+      delete v.scripts;
+    });
+    repo.write('server.js', 'console.log("Started");\n');
+    expect(found(run(repo.root))).toContain('SHAPE_AGENTS AGENTS.md');
+  });
+
   test('an app keeps AGENTS.md, and a data repo keeps a README', () => {
     expect(found(run(appFolder({ 'AGENTS.md': null }).root))).toContain('SHAPE_AGENTS AGENTS.md');
     const data = appFolder({ 'README.md': null, 'AGENTS.md': null });
@@ -2185,7 +2210,7 @@ describe('trustworthy blocking vs warning checks', () => {
     expect(found(run(clean.root))).toEqual([]);
   });
 
-  test('home paths do not block in non-shipped files, history dirs, or data repos', () => {
+  test('home paths do not block in non-shipped app files or history dirs', () => {
     const internal = appFolder({
       'AGENTS.md': `${kindTemplate('app')}\n\nClone into ~/Developer/pair-board.\n`,
       'README.md':
@@ -2199,15 +2224,27 @@ describe('trustworthy blocking vs warning checks', () => {
       'AGENTS.md': `${kindTemplate('site')}\n\nApply settings from \`~/Developer/sidecut-ops\`.\n`,
     });
     expect(found(run(privateSite.root))).toEqual([]);
+  });
 
+  test('data repos check portable files for machine-specific paths and hosts', () => {
     const dataRepo = appFolder({
       'package.json': `${JSON.stringify({ name: 'demo-data', private: true, sidecut: { kind: 'data' } })}\n`,
       'AGENTS.md': `${kindTemplate('data')}\n`,
       'README.md': '# Demo data\n\nRecords.\n',
       'records/2026-11-27-run/scenario.json': '{"cwd": "~/Developer/sidecut-home"}\n',
-      'runs/run-1.json': '{"home": "/Users/pat", "runner": "sidecut-linux-x64-5"}\n',
+      'runs/run-1.json': JSON.stringify({
+        transcript: 'x'.repeat(2_000_000),
+        home: '/Users/pat/work',
+        runner: 'sidecut-linux-x64-5',
+      }),
     });
-    expect(found(run(dataRepo.root))).toEqual([]);
+    expect(found(run(dataRepo.root))).toEqual([
+      'LEAK_PATH runs/run-1.json',
+      'LEAK_HOSTNAME runs/run-1.json',
+    ]);
+    dataRepo.write('.github/workflows/check.yml', 'jobs:\n  check:\n    runs-on: ubuntu-24.04\n');
+    dataRepo.write('dataset.json', '{"source":"https://github.com/SidecutStudio/pair-board"}\n');
+    expect(found(run(dataRepo.root))).toContain('LEAK_LINK dataset.json');
   });
 
   test('local machine and runner hostnames block while .env.local, bare .local prose, .orb.local, examples and property access pass', () => {

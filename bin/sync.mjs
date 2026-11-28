@@ -1295,9 +1295,9 @@ function isPublicCopy(file, kind) {
   if (/(^|\/)README[^/]*\.mdx?$/i.test(file)) return true;
   return kind === "site" && (/^(?:web\/)?(src|content|public|pages|app)\//.test(file) || /^(?:web\/)?index\.html$/.test(file)) && PROSE.test(file);
 }
-function read(root2, file) {
+function read(root2, file, maxBytes = 2e6) {
   try {
-    if (statSync3(join7(root2, file)).size > 2e6) return null;
+    if (statSync3(join7(root2, file)).size > maxBytes) return null;
     return readFileSync6(join7(root2, file), "utf8");
   } catch {
     return null;
@@ -1321,7 +1321,8 @@ function checkDocs(root2, kind, fleet, report) {
     (file) => !file.split("/").some((p) => SKIP_DIRS.has(p)) && !isVendored(file)
   );
   const texts = files.filter((file) => TEXT.test(file) || /(^|\/)LICENSE[^/]*$/.test(file)).flatMap((file) => {
-    const text = read(root2, file);
+    const maxBytes = kind === "data" && /\.json$/i.test(file) ? 1e7 : void 0;
+    const text = read(root2, file, maxBytes);
     return text === null ? [] : [{ file, text }];
   });
   const markdown = texts.filter((t) => MARKDOWN.test(t.file));
@@ -1578,7 +1579,7 @@ var HOME_PATH_PATTERNS = [
 ];
 var LOCAL_HOST_PATTERNS = [
   /(?:^|[\s"'`(=:@/])([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9-]+)*\.(?:ts\.net|home\.arpa))(?![.\w-])/gi,
-  /(?:https?:\/\/|wss?:\/\/|ssh:\/\/|[\w-]+@)([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9-]+)*\.local)(?=[:/\s"'`),;]|$)/gi,
+  /(?:https?:\/\/|wss?:\/\/|ssh:\/\/|(?<![\w-])[\w-]+@)([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9-]+)*\.local)(?=[:/\s"'`),;]|$)/gi,
   /(?<![.\w-])([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9-]+)*\.local)(?=:\d+\b)/gi,
   /(?<![.\w-])((?!solo-workflow\.local\b|docker-compose\.local\b)[a-z0-9]+(?:-[a-z0-9]+)+\.local)(?![.\w-])/gi
 ];
@@ -1642,7 +1643,6 @@ function isAllowedHomePath(hit, segment, pathKind, repoKind2) {
   return lower === "public" || lower === "default";
 }
 function checkLeaks(root2, kind, texts, fleet, report) {
-  if (kind === "data") return;
   const generated = generatedFiles(root2);
   const isPublicRepo = isPublicRepository(root2);
   const me = effectiveRepoName(root2);
@@ -1656,7 +1656,7 @@ function checkLeaks(root2, kind, texts, fleet, report) {
     const shippedOrPublic = isShippedOrPublic(t.file, kind, isPublicRepo);
     const meLower = me.toLowerCase();
     t.text.split("\n").forEach((line, i) => {
-      if (shippedOrPublic && !profileFile) {
+      if ((shippedOrPublic || kind === "data") && !profileFile) {
         for (const { re, kind: pathKind } of HOME_PATH_PATTERNS) {
           re.lastIndex = 0;
           for (const m of line.matchAll(re)) {
@@ -1933,6 +1933,10 @@ function repoKind(root2, fleet, ships, report) {
     return { kind: "site", how: "inferred" };
   if (!rootPkg && webPkg && !existsSync8(join8(root2, "backend")) && !existsSync8(join8(root2, "server")) && !existsSync8(join8(root2, "api")))
     return { kind: "site", how: "inferred" };
+  if (rootPkg?.private === true && !webPkg && !rootPkg.main && !rootPkg.bin && !rootPkg.exports && !rootPkg.workspaces && !rootPkg.scripts?.start && !["app", "src", "api", "backend", "server", "server.js"].some(
+    (dir) => existsSync8(join8(root2, dir))
+  ) && Object.keys(rootPkg.dependencies ?? {}).length === 0 && existsSync8(join8(root2, "fixtures")) && existsSync8(join8(root2, "records")))
+    return { kind: "data", how: "inferred" };
   return { kind: "app", how: "inferred" };
 }
 function kindTemplate(kind) {
