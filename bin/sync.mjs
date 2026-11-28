@@ -1579,7 +1579,7 @@ var HOME_PATH_PATTERNS = [
 ];
 var LOCAL_HOST_PATTERNS = [
   /(?:^|[\s"'`(=:@/])([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9-]+)*\.(?:ts\.net|home\.arpa))(?![.\w-])/gi,
-  /(?:https?:\/\/|wss?:\/\/|ssh:\/\/|[\w-]+@)([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9-]+)*\.local)(?=[:/\s"'`),;]|$)/gi,
+  /(?:https?:\/\/|wss?:\/\/|ssh:\/\/|(?<![\w-])[\w-]+@)([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9-]+)*\.local)(?=[:/\s"'`),;]|$)/gi,
   /(?<![.\w-])([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9-]+)*\.local)(?=:\d+\b)/gi,
   /(?<![.\w-])((?!solo-workflow\.local\b|docker-compose\.local\b)[a-z0-9]+(?:-[a-z0-9]+)+\.local)(?![.\w-])/gi
 ];
@@ -1933,7 +1933,7 @@ function repoKind(root2, fleet, ships, report) {
     return { kind: "site", how: "inferred" };
   if (!rootPkg && webPkg && !existsSync8(join8(root2, "backend")) && !existsSync8(join8(root2, "server")) && !existsSync8(join8(root2, "api")))
     return { kind: "site", how: "inferred" };
-  if (rootPkg?.private === true && !webPkg && !rootPkg.main && !rootPkg.bin && !rootPkg.exports && Object.keys(rootPkg.dependencies ?? {}).length === 0 && existsSync8(join8(root2, "fixtures")) && existsSync8(join8(root2, "records")))
+  if (rootPkg?.private === true && !webPkg && !rootPkg.main && !rootPkg.bin && !rootPkg.exports && !rootPkg.workspaces && !rootPkg.scripts?.start && !["app", "src", "api", "backend", "server"].some((dir) => existsSync8(join8(root2, dir))) && Object.keys(rootPkg.dependencies ?? {}).length === 0 && existsSync8(join8(root2, "fixtures")) && existsSync8(join8(root2, "records")))
     return { kind: "data", how: "inferred" };
   return { kind: "app", how: "inferred" };
 }

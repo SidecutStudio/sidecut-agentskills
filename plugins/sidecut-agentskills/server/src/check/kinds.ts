@@ -86,6 +86,9 @@ export function repoKind(
     !rootPkg.main &&
     !rootPkg.bin &&
     !rootPkg.exports &&
+    !rootPkg.workspaces &&
+    !(rootPkg.scripts as Record<string, unknown> | undefined)?.start &&
+    !['app', 'src', 'api', 'backend', 'server'].some((dir) => existsSync(join(root, dir))) &&
     Object.keys((rootPkg.dependencies as object) ?? {}).length === 0 &&
     existsSync(join(root, 'fixtures')) &&
     existsSync(join(root, 'records'))

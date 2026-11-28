@@ -1763,6 +1763,11 @@ describe('repo kinds and shape', () => {
     expect(found(report)).toEqual([]);
     repo.json('package.json', (v) => Object.assign(v, { dependencies: { express: '5.0.0' } }));
     expect(found(run(repo.root))).toContain('SHAPE_AGENTS AGENTS.md');
+    repo.json('package.json', (v) => {
+      delete v.dependencies;
+      v.scripts = { start: 'node index.js' };
+    });
+    expect(found(run(repo.root))).toContain('SHAPE_AGENTS AGENTS.md');
   });
 
   test('an app keeps AGENTS.md, and a data repo keeps a README', () => {
@@ -2223,7 +2228,7 @@ describe('trustworthy blocking vs warning checks', () => {
       'README.md': '# Demo data\n\nRecords.\n',
       'records/2026-11-27-run/scenario.json': '{"cwd": "~/Developer/sidecut-home"}\n',
       'runs/run-1.json': JSON.stringify({
-        transcript: 'word '.repeat(400_000),
+        transcript: 'x'.repeat(2_000_000),
         home: '/Users/pat/work',
         runner: 'sidecut-linux-x64-5',
       }),
