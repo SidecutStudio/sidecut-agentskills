@@ -1768,6 +1768,11 @@ describe('repo kinds and shape', () => {
       v.scripts = { start: 'node index.js' };
     });
     expect(found(run(repo.root))).toContain('SHAPE_AGENTS AGENTS.md');
+    repo.json('package.json', (v) => {
+      delete v.scripts;
+    });
+    repo.write('server.js', 'console.log("Started");\n');
+    expect(found(run(repo.root))).toContain('SHAPE_AGENTS AGENTS.md');
   });
 
   test('an app keeps AGENTS.md, and a data repo keeps a README', () => {
