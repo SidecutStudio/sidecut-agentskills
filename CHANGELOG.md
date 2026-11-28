@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.19.0] - 2026-11-28
+
+### Added
+
+- `sidecut-check` and `check_plugin` warn with `README_OPENING` when a plugin README opens with a table or list of guarantees before saying what the plugin is, and with `SKILL_DESCRIPTION_MACHINERY` when a skill description's first line leads with machinery words or counts.
+- `agentskills-write-skill` ships copy templates, worked examples and source links in `references/writing-skills.md` and asks for the user's own reference pages and saved verdicts before writing a skill that teaches writing.
+
+### Changed
+
+- Repos can now reorder their READMEs: `## What it does` is optional and goes below install and usage when present, and `check_plugin` passes READMEs ordered around install, commands and usage while still requiring `## Install` first.
+- The scaffolded README template opens with the display name, a bold one-line summary, a user-side paragraph, install, features and the skills table below.
+- The house style rule for skill descriptions asks for what the skill does in the user's own words first, then when to use it, keeping machinery words out of the first line.
+- `agentskills-review-plugin` flags READMEs opening with a table or guarantees list and skill descriptions leading with machinery as warnings rather than blocks.
+
 ## [2.18.1] - 2026-11-28
 
 ### Fixed

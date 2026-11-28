@@ -42,6 +42,8 @@ const SUPPORT_FOLDERS: Record<string, RegExp> = {
 const TOOL_NAME =
   /^(get|list|add|check|scaffold|create|update|delete|remove|set|run|publish|call|search|fetch|read|write|send|start|stop)(_[a-z]+)+$/;
 const DESCRIPTION_SHAPE = /^[A-Z][a-z]+s [^.]*(\.[^ ][^.]*)*\. Use when .+\.$/;
+const DESCRIPTION_MACHINERY =
+  /\b(worktrees?|mcp|manifests?|ci|traces?|harness(?:es)?|orchestration|pipelines?|lifecycles?|workflows?|seamless(?:ly)?|production-grade|powerful|robust)\b|\b\d+\s+(?:tests?|pull requests?|PRs?|skills?|tools?)\b/i;
 
 type Frontmatter = { keys: string[]; values: Map<string, string>; lines: Map<string, number> };
 
@@ -142,6 +144,16 @@ function checkFrontmatter(
       'Describe what the skill does, then when to use it. Add an exclusion only if useful.',
     );
   }
+  const firstSentence = sentences(description)[0] ?? '';
+  if (DESCRIPTION_MACHINERY.test(firstSentence)) {
+    report.add(
+      'SKILL_DESCRIPTION_MACHINERY',
+      file,
+      fm.lines.get('description'),
+      'Description first line leads with machinery or counts instead of user outcome.',
+      'Lead with what the skill does for the user in their own words; move machinery words after the first sentence.',
+    );
+  }
   if (fm.keys.includes('allowed-tools')) {
     const start = (fm.lines.get('allowed-tools') ?? 0) - 1;
     // This plugin's MCP tools are named mcp__plugin_<plugin>_<server>__<tool> in Claude Code.
@@ -215,7 +227,7 @@ function checkFrontmatter(
   return {
     name,
     description,
-    firstSentence: sentences(description)[0] ?? '',
+    firstSentence,
     manualOnly: fm.values.get('disable-model-invocation') === 'true',
   };
 }

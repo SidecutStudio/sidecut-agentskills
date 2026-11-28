@@ -592,10 +592,30 @@ const cases: [string, (repo: Repo) => void][] = [
     'README_DESCRIPTION',
     (r) =>
       r.edit(`${P}/README.md`, (t) =>
-        t.replace('Shows how a Sidecut plugin', 'Explains how a Sidecut plugin'),
+        t.replace(/# Sidecut Demo\n\n[\s\S]*?\n\n## Install/, '# Sidecut Demo\n\n## Install'),
       ),
   ],
-  ['README_SECTIONS', (r) => r.edit(`${P}/README.md`, (t) => t.replace('## Use\n', '## Usage\n'))],
+  [
+    'README_OPENING',
+    (r) =>
+      r.edit(`${P}/README.md`, (t) =>
+        t.replace('# Sidecut Demo\n\n', '# Sidecut Demo\n\n- Guarantees nothing breaks.\n\n'),
+      ),
+  ],
+  [
+    'README_SECTIONS',
+    (r) => r.edit(`${P}/README.md`, (t) => t.replace('## Install\n', '## Setup\n')),
+  ],
+  [
+    'SKILL_DESCRIPTION_MACHINERY',
+    (r) =>
+      r.edit(skillMd, (t) =>
+        t.replace(
+          /^description: ".*"$/m,
+          'description: "Checks the MCP manifest and CI workflow. Use when the plugin fails."',
+        ),
+      ),
+  ],
   [
     'README_SKILLS',
     (r) =>
@@ -1378,6 +1398,8 @@ describe('each rule catches its problem', () => {
           'SKILL_LENGTH',
           'REF_LENGTH',
           'SKILL_DESCRIPTION_LENGTH',
+          'SKILL_DESCRIPTION_MACHINERY',
+          'README_OPENING',
           'SKILL_LONG_STEP',
           'SKILL_REPEATED_TEXT',
         ].includes(code)
@@ -2457,5 +2479,127 @@ describe('trustworthy blocking vs warning checks', () => {
       'scratch-repo/README.md': '# Scratch\n\nPath `/Users/alice/secret`.\n',
     });
     expect(found(run(nonGit.root))).toEqual([]);
+  });
+
+  test('README in sample order passes without skills table or license, and ordering/missing Install fail', () => {
+    const sampleReadme = [
+      '# Sidecut Demo',
+      '',
+      'A personal demo tool: define checks, run them against local variants, and read the results in a matrix.',
+      '',
+      'Everything is local. Nothing leaves your machine.',
+      '',
+      '## Install',
+      '',
+      '```text',
+      '/plugin install sidecut-demo@sidecut-plugins',
+      '```',
+      '',
+      '## Commands',
+      '',
+      '```sh',
+      'demo run',
+      '```',
+      '',
+      '## Where data lives',
+      '',
+      'Under `~/.demo/`.',
+      '',
+      '## Tests',
+      '',
+      '```sh',
+      'npm test',
+      '```',
+      '',
+    ].join('\n');
+    const sample = copy();
+    for (const file of ['README.md', `${P}/README.md`]) sample.write(file, sampleReadme);
+    expect(found(run(sample.root))).toEqual([]);
+    expect(advised(run(sample.root)).filter((a) => !a.startsWith('DEAD_ORPHAN '))).toEqual([]);
+
+    const noInstall = copy();
+    for (const file of ['README.md', `${P}/README.md`])
+      noInstall.write(
+        file,
+        '# Sidecut Demo\n\n**Shows how a plugin works.**\n\n## Features\n\n### Run\n\nRuns checks.\n',
+      );
+    expect(found(run(noInstall.root))).toContain(`README_SECTIONS ${P}/README.md`);
+
+    const tableFirst = copy();
+    for (const file of ['README.md', `${P}/README.md`])
+      tableFirst.write(
+        file,
+        '# Sidecut Demo\n\n**Shows how a plugin works.**\n\n## What it does\n\n| Skill | Does |\n| --- | --- |\n| `demo-check-status` | Checks that Sidecut Demo is running and reports its version. |\n\n## Install\n\n```text\n/plugin install sidecut-demo@sidecut-plugins\n```\n',
+      );
+    expect(found(run(tableFirst.root))).toContain(`README_SECTIONS ${P}/README.md`);
+
+    const tableBeforeFeatures = copy();
+    for (const file of ['README.md', `${P}/README.md`])
+      tableBeforeFeatures.write(
+        file,
+        '# Sidecut Demo\n\n**Shows how a plugin works.**\n\n## Install\n\n```text\n/plugin install sidecut-demo@sidecut-plugins\n```\n\n## What it does\n\n| Skill | Does |\n| --- | --- |\n| `demo-check-status` | Checks that Sidecut Demo is running and reports its version. |\n\n## Features\n\n### Status check\n\nChecks status.\n',
+      );
+    expect(found(run(tableBeforeFeatures.root))).toContain(`README_SECTIONS ${P}/README.md`);
+
+    const featuresBeforeInstall = copy();
+    for (const file of ['README.md', `${P}/README.md`])
+      featuresBeforeInstall.write(
+        file,
+        '# Sidecut Demo\n\n**Shows how a plugin works.**\n\n## Features\n\n### Status check\n\nChecks status.\n\n## Install\n\n```text\n/plugin install sidecut-demo@sidecut-plugins\n```\n',
+      );
+    expect(found(run(featuresBeforeInstall.root))).toContain(`README_SECTIONS ${P}/README.md`);
+  });
+
+  test('README table/guarantees opening and machinery in skill descriptions warn without blocking', () => {
+    const repo = copy();
+    for (const file of ['README.md', `${P}/README.md`])
+      repo.write(
+        file,
+        '# Sidecut Demo\n\n**Guarantees:**\n\n- Nothing breaks.\n\n## Install\n\n```text\n/plugin install sidecut-demo@sidecut-plugins\n```\n',
+      );
+    const openReport = run(repo.root);
+    expect(found(openReport)).toEqual([]);
+    expect(advised(openReport)).toContain(`README_OPENING ${P}/README.md`);
+
+    const machinery = copy();
+    machinery.edit(skillMd, (t) =>
+      t.replace(
+        /^description: ".*"$/m,
+        'description: "Checks 3 MCP tools in the manifest. Use when the plugin fails."',
+      ),
+    );
+    machinery.write(
+      `${SKILL}/agents/openai.yaml`,
+      [
+        'interface:',
+        '  display_name: "Check status"',
+        '  short_description: "Checks 3 MCP tools in the manifest."',
+        '  icon_small: "../../assets/icon.png"',
+        '  icon_large: "../../assets/icon.png"',
+        '  brand_color: "#FF6B00"',
+        '  default_prompt: "Use $demo-check-status to check 3 MCP tools in the manifest."',
+        '',
+      ].join('\n'),
+    );
+    for (const file of ['README.md', `${P}/README.md`])
+      machinery.edit(file, (t) =>
+        t.replace(
+          'Checks that Sidecut Demo is running and reports its version.',
+          'Checks 3 MCP tools in the manifest.',
+        ),
+      );
+    const descReport = run(machinery.root);
+    expect(found(descReport)).toEqual([]);
+    expect(advised(descReport)).toContain(`SKILL_DESCRIPTION_MACHINERY ${skillMd}`);
+
+    // Machinery mentioned after the first sentence does not warn.
+    const later = copy();
+    later.edit(skillMd, (t) =>
+      t.replace(
+        /^description: ".*"$/m,
+        'description: "Checks that the plugin answers. Use when the MCP manifest fails."',
+      ),
+    );
+    expect(advised(run(later.root))).not.toContain(`SKILL_DESCRIPTION_MACHINERY ${skillMd}`);
   });
 });

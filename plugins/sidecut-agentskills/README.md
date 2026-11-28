@@ -1,24 +1,8 @@
 # Sidecut Agentskills
 
-Builds, checks and ships Claude Code and Codex plugins, skills and MCP servers that all follow one house style.
+**The house-style builder and checker for Claude Code, Codex and Antigravity plugins.**
 
-Ask for a plugin and you get a whole repo: manifests for both hosts, a bundled MCP server, a first skill, tests, CI and an automatic release, all passing on the first commit. From then on, a checker that every plugin repo runs in CI points at each break with its file, line and fix, and `sidecut-sync` keeps the shared files current in every repo from one pinned release. Your agent does the work, and the house style makes every plugin you ship look like it came from one hand.
-
-## What it does
-
-| Skill | Does |
-| --- | --- |
-| `agentskills` | Routes a request about plugins, skills, MCP servers or plugin repos to the right Agentskills skill. |
-| `agentskills-build-mcp-server` | Builds the MCP side of a plugin: the tools in its bundled server, or a connection to a hosted server. |
-| `agentskills-create-plugin` | Creates a new plugin repo from the Agentskills template, with Claude Code and Codex manifests, a bundled MCP server and a first skill. |
-| `agentskills-design-workflow` | Designs what a plugin does on its own: hooks that run at set moments, subagents it hands work to, and the CI jobs that check it. |
-| `agentskills-publish-plugin` | Publishes a new version of a plugin through its marketplace, with the version, CHANGELOG and both listings in step. |
-| `agentskills-rebuild-plugin` | Rebuilds an existing plugin repo so it follows the house style, keeping everything it does and proving nothing was lost. |
-| `agentskills-review-plugin` | Reviews a plugin repo against the house style, listing what breaks it most serious first without changing anything. |
-| `agentskills-show-usage` | Shows which plugin skills ran in Claude Code and Codex, from the local skill log. |
-| `agentskills-write-skill` | Writes one skill for a plugin, new or rewritten, that triggers on the right requests and follows the house style. |
-
-The MCP server behind them has seven tools: `get_settings` and `save_settings` hold who your plugins belong to, `get_house_style` and `get_patterns` return the rules and the reasons for them, `check_plugin` checks a repo against them, and `scaffold_plugin` and `add_skill` write new plugins and skills from the template.
+Ask for a new plugin and your agent writes a working repo with tests, checks and automated releases on the first commit. From then on, one checker points at every break with its file, line and fix, and one sync command keeps shared files current across all your repos.
 
 ## Install
 
@@ -50,6 +34,22 @@ agy plugin install ./sidecut-agentskills/plugins/sidecut-agentskills
 - "Bring my old deploy plugin up to the Agentskills template without losing anything."
 
 The repos it makes run these commands from it: `npm exec --no -- sidecut-check` checks a repo against the house style, `npm exec --no -- sidecut-sync` applies the shared files and tool versions from the pinned release, `sidecut-icon` draws a plugin icon in your brand color, and `sidecut-version` syncs the version across manifests and changelogs. A repo that ships its plugin beside other work gets the plugin's files, the eval script and the marked blocks from sync, and keeps the rest of its files and tool versions. `sidecut-check` reads a repo of any kind, not only plugin repos: an app, a marketplace, an ops repo, a site or a data repo keeps its kind's AGENTS.md sections, and every repo is checked for broken links, retired names, dated notes, dead and pointer-only files, unsynced copies, facts another repo owns and AGENTS.md past its budget, with weaker signals shown as advice on the lines a pull request changed. `sidecut-sync --fix` fixes what has one right answer. A repo that doesn't run `sidecut-check` can still check its copied evals with `npm exec --no -- sidecut-evals-stamp`. Every plugin it makes also installs in Antigravity: sync writes its `.antigravity-plugin/plugin.json`, `mcp_config.json` and `hooks.json` from the Claude Code and Codex files.
+
+## What it does
+
+| Skill | Does |
+| --- | --- |
+| `agentskills` | Routes a request about plugins, skills, MCP servers or plugin repos to the right Agentskills skill. |
+| `agentskills-build-mcp-server` | Builds the MCP side of a plugin: the tools in its bundled server, or a connection to a hosted server. |
+| `agentskills-create-plugin` | Creates a new plugin repo from the Agentskills template, with Claude Code and Codex manifests, a bundled MCP server and a first skill. |
+| `agentskills-design-workflow` | Designs what a plugin does on its own: hooks that run at set moments, subagents it hands work to, and the CI jobs that check it. |
+| `agentskills-publish-plugin` | Publishes a new version of a plugin through its marketplace, with the version, CHANGELOG and both listings in step. |
+| `agentskills-rebuild-plugin` | Rebuilds an existing plugin repo so it follows the house style, keeping everything it does and proving nothing was lost. |
+| `agentskills-review-plugin` | Reviews a plugin repo against the house style, listing what breaks it most serious first without changing anything. |
+| `agentskills-show-usage` | Shows which plugin skills ran in Claude Code and Codex, from the local skill log. |
+| `agentskills-write-skill` | Writes one skill for a plugin, new or rewritten, that triggers on the right requests and follows the house style. |
+
+The MCP server behind them has seven tools: `get_settings` and `save_settings` hold who your plugins belong to, `get_house_style` and `get_patterns` return the rules and the reasons for them, `check_plugin` checks a repo against them, and `scaffold_plugin` and `add_skill` write new plugins and skills from the template.
 
 ## Settings
 
