@@ -2,8 +2,8 @@
 
 // scripts/sync.ts
 import { spawnSync as spawnSync4 } from "node:child_process";
-import { existsSync as existsSync15, readFileSync as readFileSync15, writeFileSync as writeFileSync4 } from "node:fs";
-import { join as join15, resolve as resolve2 } from "node:path";
+import { existsSync as existsSync15, mkdirSync as mkdirSync4, readFileSync as readFileSync15, writeFileSync as writeFileSync4 } from "node:fs";
+import { dirname as dirname7, join as join15, resolve as resolve2 } from "node:path";
 import { parseArgs } from "node:util";
 
 // plugins/sidecut-agentskills/server/src/check/repo.ts
@@ -5183,6 +5183,7 @@ function runFixes(guarded = false) {
   for (const fix of fixes) {
     if (values.check) console.log(`Would fix ${fix.file}: ${fix.what.join(" ")}`);
     else {
+      mkdirSync4(dirname7(join15(root, fix.file)), { recursive: true });
       writeFileSync4(join15(root, fix.file), fix.next);
       console.log(`Fixed ${fix.file}: ${fix.what.join(" ")}`);
     }

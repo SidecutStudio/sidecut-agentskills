@@ -1939,7 +1939,9 @@ describe('doc set per kind', () => {
   });
 
   test('sync --fix starts a missing doc from its skeleton, which then passes', () => {
-    const repo = kindFolder('app', { 'PRODUCT.md': null, 'docs/settings.md': null });
+    const repo = kindFolder('app', { 'PRODUCT.md': null });
+    // No docs/ folder at all, as in a repo that is only starting the set.
+    repo.rm('docs');
     gitIn(repo.root, 'init', '-q');
     gitIn(repo.root, 'add', '-A');
     const sync = spawnSync(process.execPath, ['scripts/sync.ts', repo.root, '--fix', '--force'], {
@@ -1949,6 +1951,7 @@ describe('doc set per kind', () => {
     expect(sync.stdout).toContain('Fixed PRODUCT.md');
     expect(repo.read('PRODUCT.md')).toContain("## Who it's for");
     expect(repo.read('docs/settings.md')).toContain('## Where each setting lives');
+    expect(repo.read('docs/architecture.md')).toContain('## Where data lives');
     gitIn(repo.root, 'add', '-A');
     const report = run(repo.root);
     expect(found(report)).toEqual([]);
