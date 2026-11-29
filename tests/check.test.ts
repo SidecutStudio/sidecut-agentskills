@@ -1875,6 +1875,8 @@ function kindFolder(
   kind: Exclude<Kind, 'plugin'>,
   extra: Record<string, string | null> = {},
 ): Repo {
+  // The skeletons render with the profile's workflow block, so set the profile before rendering.
+  useSettings(mergeSettings({ profile: 'sidecut' }));
   const docs: Record<string, string | null> = {
     'AGENTS.md': null,
     'CLAUDE.md': null,
