@@ -268,7 +268,7 @@ function checkBudgets(markdown: Text[], kind: Kind, report: Report): void {
           t.file,
           undefined,
           `AGENTS.md is ${lines} lines and ${Math.ceil(Buffer.byteLength(t.text) / 1024)} KiB; it loads on every task, and Codex stops reading at 32 KiB.`,
-          `Keep it under ${AGENTS_LINES} lines: move detail into docs/ and link it from "Read this when".`,
+          `Keep it under ${AGENTS_LINES} lines: move detail into the other files of the doc set and link it from "Read this when".`,
         );
     } else if (kind !== 'data' && lines > DOC_LINES)
       report.add(
@@ -306,7 +306,7 @@ function checkSmallRefs(markdown: Text[], report: Report): void {
 }
 
 /** The repo's generated files, from Solo's protected_paths. */
-function generatedFiles(root: string): Set<string> {
+export function generatedFiles(root: string): Set<string> {
   const path = join(root, SOLO_FILE);
   if (!existsSync(path)) return new Set();
   const value = readToml(readFileSync(path, 'utf8'))['']?.protected_paths;

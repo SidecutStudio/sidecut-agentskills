@@ -35,7 +35,7 @@ Agentskills' own markers, `package.json` key and usage log sit under one namespa
 
 ## Repo layout
 
-A repo exists to ship one plugin when it holds one plugin whose manifest `repository` is `https://github.com/<org>/<plugin-id>`. A repo that kept its older name, the plugin id without `<prefix>`, counts too when `package.json` is named after the plugin. That repo has exactly these top-level entries, plus `node_modules/` when installed, `bin/`, `vitest.config.ts`, `VOICE.md`, and `RELEASING.md` when used, `docs/` for longer documentation, such as a specification, a `.claude/` folder that holds only worktrees Claude Code registered under `.claude/worktrees/` and files `.gitignore` ignores, and a `.codex/` folder that holds only files `.gitignore` ignores, such as the subagent profiles under `.codex/agents/`. A public repo also has its install source, `.claude-plugin/marketplace.json` and `.agents/plugins/marketplace.json`, described under Install source.
+A repo exists to ship one plugin when it holds one plugin whose manifest `repository` is `https://github.com/<org>/<plugin-id>`. A repo that kept its older name, the plugin id without `<prefix>`, counts too when `package.json` is named after the plugin. That repo has exactly these top-level entries, plus `node_modules/` when installed, `bin/`, `vitest.config.ts`, `VOICE.md`, and `RELEASING.md` when used, `docs/` (whose Markdown is a stray doc, under Repo kinds), a `.claude/` folder that holds only worktrees Claude Code registered under `.claude/worktrees/` and files `.gitignore` ignores, and a `.codex/` folder that holds only files `.gitignore` ignores, such as the subagent profiles under `.codex/agents/`. A public repo also has its install source, `.claude-plugin/marketplace.json` and `.agents/plugins/marketplace.json`, described under Install source.
 
 A renamed plugin can keep its historical repository name by listing `REPO_PLUGIN_ID` with a reason under `<ns>.keep` in `package.json`. When the package names the plugin, that explicit exception retains full repository checks and template sync.
 
@@ -76,17 +76,27 @@ tsconfig.json
 
 ## Repo kinds
 
-`sidecut-check` checks a whole repo of any kind: `plugin`, `app`, `marketplace`, `ops`, `site` or `data`. A repo declares its kind as `"<ns>": { "kind": "app" }` in `package.json` (or `web/package.json` when the package lives under `web/`). Without one, the checker takes it from the profile's repo index when that is on disk, and otherwise guesses: a repo that exists to ship one plugin is a plugin repo, one with `bundled/` or a multi-plugin marketplace is a marketplace, one with `.github/actions/` is ops, one with a site generator, `sitemap.xml` under `public/` or `web/public/`, or a `web/`-only frontend package is a site, one with no `package.json` is data, and anything else is an app. The first line of its output says which kind it used and how it knew.
+`sidecut-check` checks a whole repo of any kind: `plugin`, `app`, `marketplace`, `ops`, `site` or `data`. A repo declares its kind as `"<ns>": { "kind": "app" }` in `package.json` (or `web/package.json` when the package lives under `web/`). Without one, the checker takes it from the profile's repo index when that is on disk, and otherwise guesses: a repo that exists to ship one plugin is a plugin repo, one with `bundled/` or a multi-plugin marketplace is a marketplace, one with `.github/actions/` is ops, one with a site generator, `sitemap.xml` under `public/` or `web/public/`, or a `web/`-only frontend package is a site, one with no `package.json` is data, and anything else is an app. The first line of its output says which kind it used and how it knew. Each kind keeps one set of docs, and a repo fills that set rather than whatever files it happens to have. A section a repo has nothing for is left out, not filled.
 
-A plugin repo follows the rest of this house style. Every other kind keeps the H2 sections of its template in `templates/kinds/<kind>.md.tmpl`, in that order, and may add its own between them. An app's AGENTS.md starts with `## Read this when`, a table from what someone is working on to the doc to read, so it is the map of the repo. `templates/kinds/lefthook.yml.tmpl` is the pre-push guard such a repo adds: `sidecut-check --fast`, the quick exact rules.
+| File | Kinds | Holds |
+| --- | --- | --- |
+| `README.md` | every kind | For people using it, in the order under README |
+| `AGENTS.md`, `CLAUDE.md` | every kind but data | `## Read this when`, a table from what someone is working on to the file to read, then `## Commands`, `## Layout`, `## Rules` and `## Decisions`, one line per settled decision with no dates or history; CLAUDE.md is the one line `@AGENTS.md` |
+| `PRODUCT.md` | app, site | `## Who it's for` and `## Decisions`, the product decisions the owner keeps |
+| `docs/architecture.md`, `development.md`, `shipping.md`, `settings.md` | app | Its parts and where code and data live; local setup and tests; merging, deploys and dependencies; every setting and address |
+| `CHANGELOG.md` | plugin, marketplace | What changed in each version, under CHANGELOG |
+| `VOICE.md` | any kind, optional | The lines meant to sell, approved and rejected |
+
+Every file in the set has a skeleton, with each section's job in one line: a kind's AGENTS.md is `templates/kinds/<kind>.md.tmpl` (a plugin repo's is `templates/repo/AGENTS.md.tmpl`), and the rest are under `templates/kinds/files/`. `sidecut-sync --fix` starts a missing file from its skeleton. Any other Markdown at the repo root or under `docs/` is a stray doc. The licence, `SECURITY.md`, a plugin repo's `RELEASING.md`, generated files and settings files sit beside the set and aren't strays; a profile may add its own tools' files. `templates/kinds/lefthook.yml.tmpl` is the pre-push guard a repo that isn't a plugin repo adds: `sidecut-check --fast`, the quick exact rules. A plugin repo follows the rest of this house style too.
 
 | Item | Rule | Checked |
 | --- | --- | --- |
 | Kind | `<ns>.kind`, when set, is one of the six kinds | yes |
-| AGENTS.md | Every kind but data has one; data has a README.md | yes |
-| Sections | The kind template's H2 sections, in order, with the repo's own between them | yes |
+| Doc set | Every file in the kind's set is there (`DOC_MISSING`); a plugin repo's layout names its own | yes |
+| Stray docs | Markdown at the root or under `docs/` outside the set: merge it into one of the set's files, or delete it (`DOC_STRAY`) | advisory |
+| Sections | AGENTS.md keeps the kind template's H2 sections in order, with the repo's own between them | yes |
 | Workflow block | With a workflow profile, AGENTS.md carries the workflow's block word for word; `sidecut-sync --fix` writes it | yes |
-| CLAUDE.md | Imports AGENTS.md with an `@AGENTS.md` line, so the two never drift; `sidecut-sync --fix` adds it | yes |
+| CLAUDE.md | The one line `@AGENTS.md`, so the two never drift; `sidecut-sync --fix` adds it when the import is missing | yes |
 
 ## Whole-repo text
 
@@ -414,20 +424,17 @@ Use standard Markdown with readable headings and code fences. The checker fails 
 
 ## README
 
-Open with what the plugin is and what using it feels like before any table or list of sections. People scan a README, so install commands, requests and settings go in code blocks and tables, with at most a line or two of prose around each.
+A README is for the people using the repo, in every kind. People scan it, so install commands, requests and settings go in code blocks and tables, with at most a line or two of prose around each. Its skeleton is `templates/kinds/files/README.md.tmpl`. Sections go in this order, and a section the repo has nothing for is left out:
 
-Opening and sections:
-
-1. `# <Display name>`, one bold line saying what the plugin is (or one plain sentence saying what it is and what you do with it), and a short paragraph on what using it feels like from the user's side. Never open with a table or a list of guarantees before saying what the plugin is, and keep machinery words (`worktree`, `MCP`, `manifest`, `CI`, `trace`, `harness`, `orchestration`, `pipeline`, `lifecycle`, `workflow`, `seamless`, `production-grade`, `powerful`, `robust`) and hand-typed counts out of the first screen.
-2. `## Install` first: the install commands in a code block, with a short `#` comment naming the host where it helps. In a public repo, the steps under Install source; in a private repo, install from the shared marketplace that lists it, in Claude Code and Codex. Antigravity installs the plugin folder from a clone with `agy plugin install`. No command output.
-3. Features, usage, commands, flags, config examples and worked examples (`## Features`, `## Use`, `## Commands`, where data lives, `## Tests`) in the order that serves the reader best.
-4. `## What it does` (optional): when present, goes after install and usage, with a `Skill` and `Does` table listing every skill once in name order using each description's first sentence.
-5. `## Settings`, `## Privacy`, `## Develop` and `## License` (`MIT. See [LICENSE](LICENSE).`) when used.
+1. `# <Display name>`, then what it is and what you do with it in one sentence (or one bold line), then one plain promise with its proof. Never open with a table or a list of guarantees before saying what it is, and keep machinery words (`worktree`, `MCP`, `manifest`, `CI`, `trace`, `harness`, `orchestration`, `pipeline`, `lifecycle`, `workflow`, `seamless`, `production-grade`, `powerful`, `robust`) and hand-typed counts out of the first screen.
+2. `## Install`: what it needs, then the install commands in a code block, with a short `#` comment naming the host where it helps. A plugin's install follows Install source: in a public repo, its own marketplace; in a private repo, the shared marketplace that lists it, in Claude Code and Codex. Antigravity installs the plugin folder from a clone with `agy plugin install`. No command output.
+3. Every command, its flags and exit codes, a real config file and worked examples (a plugin's `## Features` and `## Use`), where data lives, then `## Tests`.
+4. In a plugin, `## What it does` (optional), a `Skill` and `Does` table listing every skill once in name order using each description's first sentence, then `## Settings`, `## Privacy`, `## Develop` and `## License` (`MIT. See [LICENSE](LICENSE).`) when used.
 
 | Item | Rule | Checked |
 | --- | --- | --- |
 | Opening | `# <Display name>`, then an opening paragraph before the first section; not a table or list before saying what the plugin is | yes / advisory |
-| Install | `## Install` comes first and holds a code block | yes |
+| Install | In a plugin repo, `## Install` comes first and holds a code block | yes |
 | Skill table | Optional; when `## What it does` is present, it comes after install and usage and lists every skill once in name order | yes |
 | License | When `## License` is present, `MIT. See [LICENSE](LICENSE).` | yes |
 | Counts typed by hand | None | review |
@@ -462,10 +469,11 @@ sidecut-agentskills owns part of every plugin repo, and `npm exec --no -- sidecu
 
 ## AGENTS.md
 
-Sections in this order: `# <Repo name>`, one paragraph, `## Commands` (a table with columns `Command` and `Does`), `## Layout` (a `text` tree of the top two levels), `## Rules` (the shared `house-style` block, then the repo's own rules). A profile with its own workflow may add one more section after Rules, between markers that workflow fills.
+Every kind but data keeps an AGENTS.md, and CLAUDE.md is the one line `@AGENTS.md`. A plugin repo's sections, in this order: `# <Repo name>`, one paragraph, `## Read this when` (a table from what someone is working on to the file to read), `## Commands` (a table with columns `Command` and `Does`), `## Layout` (a `text` tree of the top two levels), `## Rules` (the shared `house-style` block, then the repo's own rules) and `## Decisions` (one line per settled decision, with no dates or history). A profile with its own workflow may add one more section after Decisions, between markers that workflow fills. Other kinds keep the same sections from their kind template, under Repo kinds, and may add their own between them.
 
 | Item | Rule | Checked |
 | --- | --- | --- |
+| Sections | In a plugin repo, exactly the ones above, in order | yes |
 | Commands | Every `package.json` script appears once as `npm run <script>`, in `package.json` order, and nothing else | yes |
 | Counts, versions, dates | None | review |
 

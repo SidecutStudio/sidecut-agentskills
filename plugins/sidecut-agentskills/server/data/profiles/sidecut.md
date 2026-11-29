@@ -20,6 +20,7 @@ A repo with no answers file whose manifest points at a `SidecutStudio` repo is c
 | --- | --- | --- |
 | `solo-workflow.toml` | At the repo root; `required_checks` is the merge gate, includes `check`, and the release script reads it. `solo-workflow.local.toml` is ignored | yes |
 | AGENTS.md | Ends with the Sidecut Solo markers; the generator writes them empty, Solo project setup fills them, and the checker skips the text between them | yes |
+| Studio docs | `pair-board.md` and Solo's context packs under `docs/context-packs/` sit beside the kind's doc set and aren't stray docs | yes |
 | Merging | Ask `solo` to deliver the change once the required checks pass on the latest commit | review |
 | Review level | Use the level Solo recommends for code review and `review_model` from the Solo settings | review |
 

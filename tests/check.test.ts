@@ -19,7 +19,14 @@ import {
 } from '../plugins/sidecut-agentskills/server/src/check/docs.ts';
 import { treeHash } from '../plugins/sidecut-agentskills/server/src/check/evals-stamp.ts';
 import { ignoredBy } from '../plugins/sidecut-agentskills/server/src/check/fleet.ts';
-import { kindTemplate, repoKind } from '../plugins/sidecut-agentskills/server/src/check/kinds.ts';
+import {
+  DOC_SETS,
+  docTemplate,
+  KINDS,
+  type Kind,
+  kindTemplate,
+  repoKind,
+} from '../plugins/sidecut-agentskills/server/src/check/kinds.ts';
 import {
   bunlessToolSteps,
   checkRepo,
@@ -1186,9 +1193,13 @@ test('an app repo with a plugin gets the plugin checks and the app shape', () =>
     `Checked the whole repo as an app repo (guessed from its files), with ${ID}.`,
   );
   expect(report.problems.map((p) => `${p.code} ${p.file}`)).toEqual([
-    'SHAPE_SECTIONS AGENTS.md',
-    'SHAPE_SOLO AGENTS.md',
+    'DOC_MISSING PRODUCT.md',
+    'DOC_MISSING docs/architecture.md',
+    'DOC_MISSING docs/development.md',
+    'DOC_MISSING docs/shipping.md',
+    'DOC_MISSING docs/settings.md',
     'SHAPE_CLAUDE CLAUDE.md',
+    'SHAPE_SOLO AGENTS.md',
   ]);
 });
 
@@ -1711,8 +1722,11 @@ function appFolder(extra: Record<string, string | null> = {}): Repo {
     'CLAUDE.md': '@AGENTS.md\n',
     'solo-workflow.toml': 'required_checks = ["gate", "check"]\n',
     'README.md': '# Demo app\n\nPlans a week of meals from what is in the fridge.\n',
+    'PRODUCT.md': '# Product\n\nFor people who cook at home.\n',
     'docs/architecture.md': '# Architecture\n\nThe app is one page and a small API.\n',
+    'docs/development.md': '# Development\n\nRun `npm start`.\n',
     'docs/shipping.md': '# Shipping\n\nMerge when the checks pass.\n',
+    'docs/settings.md': '# Settings\n\nNone yet.\n',
     ...extra,
   };
   const repo: Repo = {
@@ -1742,7 +1756,11 @@ function run(root: string, options: { fast?: boolean } = {}): Report {
   return report;
 }
 const found = (report: Report) => report.problems.map((p) => `${p.code} ${p.file}`);
-const advised = (report: Report) => report.advisories.map((p) => `${p.code} ${p.file}`);
+// The text rules' fixtures use made-up doc names, so their strays are tested on their own.
+const advised = (report: Report) =>
+  report.advisories.filter((p) => p.code !== 'DOC_STRAY').map((p) => `${p.code} ${p.file}`);
+const strays = (report: Report) =>
+  report.advisories.filter((p) => p.code === 'DOC_STRAY').map((p) => p.file);
 
 describe('repo kinds and shape', () => {
   test('a clean app repo passes and says what it checked', () => {
@@ -1784,38 +1802,38 @@ describe('repo kinds and shape', () => {
     expect(report.scope).toBe('Checked the whole repo as a data repo (guessed from its files).');
     expect(found(report)).toEqual([]);
     repo.json('package.json', (v) => Object.assign(v, { dependencies: { express: '5.0.0' } }));
-    expect(found(run(repo.root))).toContain('SHAPE_AGENTS AGENTS.md');
+    expect(found(run(repo.root))).toContain('DOC_MISSING AGENTS.md');
     repo.json('package.json', (v) => {
       delete v.dependencies;
       v.scripts = { start: 'node index.js' };
     });
-    expect(found(run(repo.root))).toContain('SHAPE_AGENTS AGENTS.md');
+    expect(found(run(repo.root))).toContain('DOC_MISSING AGENTS.md');
     repo.json('package.json', (v) => {
       delete v.scripts;
     });
     repo.write('server.js', 'console.log("Started");\n');
-    expect(found(run(repo.root))).toContain('SHAPE_AGENTS AGENTS.md');
+    expect(found(run(repo.root))).toContain('DOC_MISSING AGENTS.md');
   });
 
   test('an app keeps AGENTS.md, and a data repo keeps a README', () => {
-    expect(found(run(appFolder({ 'AGENTS.md': null }).root))).toContain('SHAPE_AGENTS AGENTS.md');
+    expect(found(run(appFolder({ 'AGENTS.md': null }).root))).toContain('DOC_MISSING AGENTS.md');
     const data = appFolder({ 'README.md': null, 'AGENTS.md': null });
     data.json('package.json', (v) => Object.assign(v, { sidecut: { kind: 'data' } }));
-    expect(found(run(data.root))).toEqual(['SHAPE_AGENTS README.md']);
+    expect(found(run(data.root))).toEqual(['DOC_MISSING README.md']);
   });
 
   test("an app's AGENTS.md keeps the template's sections in order, with its own between", () => {
     const repo = appFolder();
-    repo.edit('AGENTS.md', (t) => t.replace('## Gotchas', '## Our own notes\n\nHi.\n\n## Gotchas'));
+    repo.edit('AGENTS.md', (t) => t.replace('## Rules', '## Our own notes\n\nHi.\n\n## Rules'));
     expect(found(run(repo.root))).toEqual([]);
-    repo.edit('AGENTS.md', (t) => t.replace('## Keep docs true', '## Docs'));
+    repo.edit('AGENTS.md', (t) => t.replace('## Decisions', '## Choices'));
     const report = run(repo.root);
     expect(found(report)).toEqual(['SHAPE_SECTIONS AGENTS.md']);
-    expect(report.problems[0]?.message).toContain('"Keep docs true"');
+    expect(report.problems[0]?.message).toContain('"Decisions"');
     repo.edit('AGENTS.md', (t) =>
-      t.replace('## Docs', '## Keep docs true').replace('## Commands', '## Commandz'),
+      t.replace('## Choices', '## Decisions').replace('## Commands', '## Commandz'),
     );
-    repo.edit('AGENTS.md', (t) => `${t.replace('## Commandz', '## Gotchaz')}\n## Commands\n`);
+    repo.edit('AGENTS.md', (t) => `${t.replace('## Commandz', '## Notes')}\n## Commands\n`);
     expect(found(run(repo.root))).toContain('SHAPE_SECTIONS AGENTS.md');
   });
 
@@ -1849,6 +1867,155 @@ describe('repo kinds and shape', () => {
   test('fast mode runs only the text and shape rules', () => {
     const report = run(appFolder().root, { fast: true });
     expect(report.scope).toContain('fast rules only');
+  });
+});
+
+/** A clean repo of `kind`, holding its doc set started from the skeletons and nothing else. */
+function kindFolder(
+  kind: Exclude<Kind, 'plugin'>,
+  extra: Record<string, string | null> = {},
+): Repo {
+  // The skeletons render with the profile's workflow block, so set the profile before rendering.
+  useSettings(mergeSettings({ profile: 'sidecut' }));
+  const docs: Record<string, string | null> = {
+    'AGENTS.md': null,
+    'CLAUDE.md': null,
+    'README.md': null,
+    'PRODUCT.md': null,
+    'docs/architecture.md': null,
+    'docs/development.md': null,
+    'docs/shipping.md': null,
+    'docs/settings.md': null,
+  };
+  for (const file of DOC_SETS[kind])
+    docs[file] = file === 'CLAUDE.md' ? '@AGENTS.md\n' : docTemplate(kind, file, 'demo');
+  return appFolder({
+    'package.json': `${JSON.stringify({ name: `demo-${kind}`, private: true, sidecut: { kind } })}\n`,
+    ...docs,
+    ...extra,
+  });
+}
+
+/** Runs `git` in `root` with every GIT_* variable removed, so a hook's repo is never the target. */
+function gitIn(root: string, ...args: string[]): void {
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')),
+  );
+  const result = spawnSync('git', args, { cwd: root, env, encoding: 'utf8' });
+  if (result.status !== 0) throw new Error(result.stderr);
+}
+
+describe('doc set per kind', () => {
+  // The checker and sync run git too; none of them may see a hook's GIT_* variables.
+  const saved: Record<string, string | undefined> = {};
+  beforeAll(() => {
+    for (const key of Object.keys(process.env))
+      if (key.startsWith('GIT_')) {
+        saved[key] = process.env[key];
+        delete process.env[key];
+      }
+  });
+  afterAll(() => Object.assign(process.env, saved));
+
+  const kinds = KINDS.filter((k): k is Exclude<Kind, 'plugin'> => k !== 'plugin');
+
+  test.each(kinds)('a %s repo with its doc set passes, with no strays', (kind) => {
+    const report = run(kindFolder(kind).root);
+    expect(found(report)).toEqual([]);
+    expect(strays(report)).toEqual([]);
+  });
+
+  test.each(kinds)('a %s repo missing a file in its set fails and names the fix', (kind) => {
+    for (const file of DOC_SETS[kind]) {
+      const report = run(kindFolder(kind, { [file]: null }).root);
+      const code = file === 'CLAUDE.md' ? 'SHAPE_CLAUDE' : 'DOC_MISSING';
+      expect(found(report)).toContain(`${code} ${file}`);
+      if (code === 'DOC_MISSING') {
+        const problem = report.problems.find((p) => p.file === file);
+        expect(problem?.message).toContain(
+          `A${kind === 'app' || kind === 'ops' ? 'n' : ''} ${kind} repo keeps ${file}`,
+        );
+        expect(problem?.fix).toContain('sidecut-sync --fix');
+      }
+    }
+  });
+
+  test('sync --fix starts a missing doc from its skeleton, which then passes', () => {
+    const repo = kindFolder('app', { 'PRODUCT.md': null });
+    // No docs/ folder at all, as in a repo that is only starting the set.
+    repo.rm('docs');
+    gitIn(repo.root, 'init', '-q');
+    gitIn(repo.root, 'add', '-A');
+    const sync = spawnSync(process.execPath, ['scripts/sync.ts', repo.root, '--fix', '--force'], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+    });
+    expect(sync.stdout).toContain('Fixed PRODUCT.md');
+    expect(repo.read('PRODUCT.md')).toContain("## Who it's for");
+    expect(repo.read('docs/settings.md')).toContain('## Where each setting lives');
+    expect(repo.read('docs/architecture.md')).toContain('## Where data lives');
+    gitIn(repo.root, 'add', '-A');
+    const report = run(repo.root);
+    expect(found(report)).toEqual([]);
+    expect(strays(report)).toEqual([]);
+  });
+
+  test.each(kinds)('a %s repo warns on a stray doc at the root or under docs/', (kind) => {
+    const repo = kindFolder(kind, {
+      'ROADMAP.md': '# Roadmap\n\nNext.\n',
+      'docs/notes/old.md': '# Old\n\nGone.\n',
+      'docs/diagram.png': 'png',
+      'src/README.md': '# Source\n\nCode.\n',
+    });
+    gitIn(repo.root, 'init', '-q');
+    gitIn(repo.root, 'add', '-A');
+    const report = run(repo.root);
+    expect(found(report)).toEqual([]);
+    expect(strays(report)).toEqual(['ROADMAP.md', 'docs/notes/old.md']);
+    const stray = report.advisories.find((p) => p.code === 'DOC_STRAY');
+    expect(stray?.fix).toBe("Merge it into one of the set's files, or delete it.");
+  });
+
+  test('a data repo keeps no AGENTS.md, and a site no CHANGELOG', () => {
+    const data = kindFolder('data', { 'AGENTS.md': '# Data\n\nRecords.\n' });
+    expect(strays(run(data.root))).toEqual(['AGENTS.md']);
+    const site = kindFolder('site', { 'CHANGELOG.md': '# Changelog\n' });
+    expect(strays(run(site.root))).toEqual(['CHANGELOG.md']);
+  });
+
+  test('VOICE.md, the licence, the security policy and generated docs are never strays', () => {
+    const repo = kindFolder('app', {
+      'VOICE.md': docTemplate('app', 'VOICE.md', 'demo'),
+      'LICENSE.md': 'MIT\n',
+      'SECURITY.md': '# Security\n\nEmail us.\n',
+      'docs/api.md': '# API\n\nGenerated.\n',
+      'solo-workflow.toml':
+        'required_checks = ["gate", "check"]\nprotected_paths = ["docs/api.md"]\n',
+    });
+    expect(strays(run(repo.root))).toEqual([]);
+  });
+
+  test("the studio's own docs are kept only with the sidecut profile", () => {
+    const extra = {
+      'pair-board.md': '# Pair Board\n\nMerging is mine.\n',
+      'docs/context-packs/README.md': '# Context packs\n\nOne per area.\n',
+    };
+    expect(strays(run(kindFolder('app', extra).root))).toEqual([]);
+    const own = kindFolder('app', {
+      ...extra,
+      '.agentskills.json': '{}\n',
+      'solo-workflow.toml': null,
+    });
+    useSettings(mergeSettings({}));
+    expect(strays(run(own.root))).toEqual(['docs/context-packs/README.md', 'pair-board.md']);
+  });
+
+  test('a plugin repo warns on strays but keeps RELEASING.md', () => {
+    const repo = copy();
+    repo.write('RELEASING.md', '# Releasing\n\nMerge the bump.\n');
+    repo.write('docs/spec.md', '# Spec\n\nThe tools.\n');
+    agree(repo);
+    expect(strays(run(repo.root))).toEqual(['docs/spec.md']);
   });
 });
 
@@ -2251,7 +2418,8 @@ describe('trustworthy blocking vs warning checks', () => {
   test('data repos check portable files for machine-specific paths and hosts', () => {
     const dataRepo = appFolder({
       'package.json': `${JSON.stringify({ name: 'demo-data', private: true, sidecut: { kind: 'data' } })}\n`,
-      'AGENTS.md': `${kindTemplate('data')}\n`,
+      'AGENTS.md': null,
+      'CLAUDE.md': null,
       'README.md': '# Demo data\n\nRecords.\n',
       'records/2026-11-27-run/scenario.json': '{"cwd": "~/Developer/sidecut-home"}\n',
       'runs/run-1.json': JSON.stringify({

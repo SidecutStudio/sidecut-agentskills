@@ -2,8 +2,8 @@
 
 // scripts/sync.ts
 import { spawnSync as spawnSync4 } from "node:child_process";
-import { existsSync as existsSync15, readFileSync as readFileSync15, writeFileSync as writeFileSync4 } from "node:fs";
-import { join as join15, resolve as resolve2 } from "node:path";
+import { existsSync as existsSync15, mkdirSync as mkdirSync4, readFileSync as readFileSync15, writeFileSync as writeFileSync4 } from "node:fs";
+import { dirname as dirname7, join as join15, resolve as resolve2 } from "node:path";
 import { parseArgs } from "node:util";
 
 // plugins/sidecut-agentskills/server/src/check/repo.ts
@@ -295,7 +295,8 @@ var ADVISORY_CODES = [
   "STALE_DATED",
   "COPY_WEAK",
   "COPY_OWNER",
-  "OWNED_PORT"
+  "OWNED_PORT",
+  "DOC_STRAY"
 ];
 function keepCovers(key, code, file) {
   return key === code || key === file || file.startsWith(`${key}/`) || key === `${code} ${file}`;
@@ -375,6 +376,7 @@ var SOLO_BLOCK = `${SOLO_START}
 
 Follow \`solo-workflow.toml\`. Use the relevant Solo skill, or \`solo\` to route the request.
 ${SOLO_END}`;
+var SIDECUT_DOCS = ["pair-board.md", "docs/context-packs/"];
 var SOLO_SETUP = "Run solo-configure-project.";
 var PRIVATE_ACTIONS = /SidecutStudio\/sidecut-ops\/\.github\/actions\//;
 var CI_LAYOUT = "CI, using sidecut-ops' runner picker";
@@ -1440,7 +1442,7 @@ function checkBudgets(markdown, kind, report) {
           t.file,
           void 0,
           `AGENTS.md is ${lines} lines and ${Math.ceil(Buffer.byteLength(t.text) / 1024)} KiB; it loads on every task, and Codex stops reading at 32 KiB.`,
-          `Keep it under ${AGENTS_LINES} lines: move detail into docs/ and link it from "Read this when".`
+          `Keep it under ${AGENTS_LINES} lines: move detail into the other files of the doc set and link it from "Read this when".`
         );
     } else if (kind !== "data" && lines > DOC_LINES)
       report.add(
@@ -1890,6 +1892,36 @@ function checkOwnedFacts(root2, markdown, fleet, report) {
 import { existsSync as existsSync8, readFileSync as readFileSync7 } from "node:fs";
 import { join as join8 } from "node:path";
 var KINDS = ["plugin", "app", "marketplace", "ops", "site", "data"];
+var DOC_JOBS = {
+  "README.md": "what it is and how to use it, for the people who use it",
+  "AGENTS.md": "the map, commands, layout, rules and decisions for agents working in it",
+  "CLAUDE.md": "the one line `@AGENTS.md`",
+  "PRODUCT.md": "who it's for and the decisions that shape it",
+  "CHANGELOG.md": "what changed in each version",
+  "docs/architecture.md": "its parts and where code and data live",
+  "docs/development.md": "local setup and tests",
+  "docs/shipping.md": "merging, deploys and dependencies",
+  "docs/settings.md": "every setting and where it lives"
+};
+var DOC_SETS = {
+  plugin: ["README.md", "AGENTS.md", "CLAUDE.md", "CHANGELOG.md"],
+  app: [
+    "README.md",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "PRODUCT.md",
+    "docs/architecture.md",
+    "docs/development.md",
+    "docs/shipping.md",
+    "docs/settings.md"
+  ],
+  site: ["README.md", "AGENTS.md", "CLAUDE.md", "PRODUCT.md"],
+  marketplace: ["README.md", "AGENTS.md", "CLAUDE.md", "CHANGELOG.md"],
+  ops: ["README.md", "AGENTS.md", "CLAUDE.md"],
+  data: ["README.md"]
+};
+var OPTIONAL_DOCS = ["VOICE.md"];
+var ALLOWED_DOC = /^(LICENSE|LICENCE|COPYING|SECURITY)(\.[\w-]+)?$/i;
 function readJson(path) {
   try {
     return JSON.parse(readFileSync7(path, "utf8"));
@@ -1951,6 +1983,45 @@ function kindSections(kind) {
   const doc = parseMarkdown("AGENTS.md", kindTemplate(kind));
   return sections(doc).map((h) => h.text);
 }
+function docTemplate(kind, file, name) {
+  if (file === "AGENTS.md" && kind !== "data") return `${kindTemplate(kind)}
+`;
+  return renderFile(`kinds/files/${file}.tmpl`, { name });
+}
+function isDoc(file) {
+  return /\.(md|mdx|markdown)$/i.test(file) && (!file.includes("/") || file.startsWith("docs/"));
+}
+function checkDocSet(root2, kind, report) {
+  const set = DOC_SETS[kind];
+  const name = repoName(root2);
+  if (kind !== "plugin")
+    for (const file of set) {
+      if (file === "CLAUDE.md" || existsSync8(join8(root2, file))) continue;
+      const what = `${/^[aeiou]/.test(kind) ? "An" : "A"} ${kind} repo keeps ${file}: ${DOC_JOBS[file]}.`;
+      const skeleton = docTemplate(kind, file, name);
+      report.add(
+        "DOC_MISSING",
+        file,
+        void 0,
+        `There is no ${file}. ${what}`,
+        "Run `npm exec --no -- sidecut-sync --fix`, which starts it from the skeleton, then fill each section and drop the ones the repo has nothing for.",
+        { what: `Started ${file} from the ${kind} skeleton.`, apply: (have) => have || skeleton }
+      );
+    }
+  const studio = current().workflow === "solo" ? SIDECUT_DOCS : [];
+  const generated = generatedFiles(root2);
+  const keeps = (file) => set.includes(file) || OPTIONAL_DOCS.includes(file) || ALLOWED_DOC.test(file) || generated.has(file) || // A plugin repo's layout names its release steps.
+  kind === "plugin" && file === "RELEASING.md" || studio.some((entry) => entry.endsWith("/") ? file.startsWith(entry) : file === entry);
+  for (const file of repoFiles(root2).filter(isDoc))
+    if (!keeps(file))
+      report.add(
+        "DOC_STRAY",
+        file,
+        void 0,
+        `${file} isn't one of the ${kind} doc set's files (${[...set, ...OPTIONAL_DOCS].join(", ")}).`,
+        "Merge it into one of the set's files, or delete it."
+      );
+}
 function inOrder(have, want) {
   let at = 0;
   for (const name of have) if (name === want[at]) at++;
@@ -1967,26 +2038,11 @@ ${SOLO_BLOCK}
 `;
 }
 function checkShape(root2, kind, report) {
+  checkDocSet(root2, kind, report);
   const agents = join8(root2, "AGENTS.md");
-  if (kind === "data" && !existsSync8(join8(root2, "README.md")))
-    report.add(
-      "SHAPE_AGENTS",
-      "README.md",
-      void 0,
-      "A data repo has no README.md saying what the data is.",
-      "Add one: what the data is, where it comes from and who reads it."
-    );
-  if (!existsSync8(agents)) {
-    if (kind !== "data")
-      report.add(
-        "SHAPE_AGENTS",
-        "AGENTS.md",
-        void 0,
-        `There is no AGENTS.md, which every ${kind} repo keeps.`,
-        `Start it from templates/kinds/${kind}.md.tmpl in sidecut-agentskills.`
-      );
-    return;
-  }
+  if (kind === "data") return;
+  checkClaude(root2, report);
+  if (!existsSync8(agents)) return;
   const text = readFileSync7(agents, "utf8");
   const found = sections(parseMarkdown(agents, text)).map((h) => h.text);
   const want = kindSections(kind);
@@ -2009,12 +2065,21 @@ function checkShape(root2, kind, report) {
       "Run `sidecut-sync --fix`, which writes the current block.",
       { what: `Wrote the current ${SOLO_HEADINGS[0]} block.`, apply: withSoloBlock }
     );
-  checkClaude(root2, report);
 }
 function checkClaude(root2, report) {
   const path = join8(root2, "CLAUDE.md");
   const text = existsSync8(path) ? readFileSync7(path, "utf8") : null;
-  if (text?.split("\n").some((line) => line.trim() === "@AGENTS.md")) return;
+  if (text?.trim() === "@AGENTS.md") return;
+  if (text?.split("\n").some((line) => line.trim() === "@AGENTS.md")) {
+    report.add(
+      "SHAPE_CLAUDE",
+      "CLAUDE.md",
+      1,
+      "CLAUDE.md says more than `@AGENTS.md`, so Claude Code reads text Codex never sees.",
+      "Move the rest into AGENTS.md and leave the one line `@AGENTS.md`."
+    );
+    return;
+  }
   report.add(
     "SHAPE_CLAUDE",
     "CLAUDE.md",
@@ -4397,7 +4462,7 @@ function inOrder2(script, steps) {
   for (const step of script.split("&&").map((s) => s.trim())) if (step === steps[at]) at++;
   return at === steps.length;
 }
-var AGENTS_SECTIONS = ["Commands", "Layout", "Rules"];
+var AGENTS_SECTIONS = ["Read this when", "Commands", "Layout", "Rules", "Decisions"];
 var isRealDir = (path) => {
   const stat = lstatSync4(path);
   return stat.isDirectory() && !stat.isSymbolicLink();
@@ -4588,7 +4653,7 @@ function checkAgents(root2, id2, scripts, report) {
       "AGENTS_SECTIONS",
       "AGENTS.md",
       void 0,
-      "Sections are not Commands, Layout, Rules.",
+      `Sections are not ${AGENTS_SECTIONS.join(", ")}.`,
       solo ? `Use exactly those, then the ${SOLO_HEADINGS[0]} section.` : "Use exactly those."
     );
   }
@@ -4974,6 +5039,7 @@ function checkRepo(root2, report, options = {}) {
       checkTestGitEnv(root2, report);
     }
     if (kind !== "plugin") checkShape(root2, kind, report);
+    else checkDocSet(root2, kind, report);
     checkDocs(root2, kind, fleet, report);
     report.applyKeep(keep);
     return;
@@ -4993,6 +5059,7 @@ function checkRepo(root2, report, options = {}) {
     for (const id3 of plugins) checkPlugin(join14(pluginsDir, id3), root2, report, null);
     if (plugin) reportSync(root2, { id: plugin, repo: repoName2, scope: "beside" }, report);
     checkTestGitEnv(root2, report);
+    checkDocSet(root2, kind, report);
     checkDocs(root2, kind, fleet, report);
     report.applyKeep(keep);
     return;
@@ -5036,6 +5103,7 @@ function checkRepo(root2, report, options = {}) {
     const text = readFileSync14(security, "utf8");
     checkMarkdown(parseMarkdown(security, text), text, root2, report);
   }
+  checkDocSet(root2, kind, report);
   checkDocs(root2, kind, fleet, report);
   report.applyKeep(keep);
 }
@@ -5115,6 +5183,7 @@ function runFixes(guarded = false) {
   for (const fix of fixes) {
     if (values.check) console.log(`Would fix ${fix.file}: ${fix.what.join(" ")}`);
     else {
+      mkdirSync4(dirname7(join15(root, fix.file)), { recursive: true });
       writeFileSync4(join15(root, fix.file), fix.next);
       console.log(`Fixed ${fix.file}: ${fix.what.join(" ")}`);
     }

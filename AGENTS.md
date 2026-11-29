@@ -2,6 +2,16 @@
 
 This repo ships the Sidecut Agentskills plugin, the template every Sidecut plugin repo starts from, and `sidecut-check`, the house-style checker those repos run. It follows its own house style, which `npm run style` checks.
 
+## Read this when
+
+| You're working on | Read |
+| --- | --- |
+| What the plugin does, installing it | [README.md](README.md) |
+| A house-style rule or a repo kind's doc set | [house-style.md](plugins/sidecut-agentskills/server/data/house-style.md) |
+| Why a rule exists | [patterns.md](plugins/sidecut-agentskills/server/data/patterns.md) |
+| Versioning, releasing, the marketplace handoff | [RELEASING.md](RELEASING.md) |
+| What changed in each version | [CHANGELOG.md](CHANGELOG.md) |
+
 ## Commands
 
 | Command | Does |
@@ -42,6 +52,12 @@ tests/                     checker and template tests
 - A freshly generated repo has to pass its own `npm run check`; `tests/check.test.ts` proves it on every run.
 - Other repos depend on this one by tag for `sidecut-check`, so a change to a checker rule is a new version.
 - For versioning, release verification and marketplace handoff, follow [RELEASING.md](RELEASING.md).
+
+## Decisions
+
+- The base rules work for a stranger with their own setup; anything only Sidecut Studio uses lives in the `sidecut` profile.
+- Exact rules block a merge; heuristic rules are advisories until a sweep of every repo shows none left.
+- The checker passes offline, and says which checks it skipped when another repo's files aren't on disk.
 
 <!-- solo-workflow:start -->
 ## Sidecut Solo

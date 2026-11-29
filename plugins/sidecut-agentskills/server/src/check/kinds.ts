@@ -1,10 +1,19 @@
-// Repo kinds: a plugin repo, an app, a marketplace, an ops repo, a site or a data repo. Each kind has
-// a template in templates/kinds/ whose sections its AGENTS.md keeps, in the same order.
+// Repo kinds: a plugin repo, an app, a marketplace, an ops repo, a site or a data repo. Each kind
+// keeps one set of docs: its AGENTS.md comes from templates/kinds/<kind>.md.tmpl, whose sections it
+// keeps in the same order, and every other file in the set from templates/kinds/files/.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { renderFile } from '../scaffold.ts';
 import { current, packageConfig } from '../settings.ts';
-import { SOLO_BLOCK, SOLO_END, SOLO_FILE, SOLO_HEADINGS, SOLO_START } from '../sidecut-profile.ts';
+import {
+  SIDECUT_DOCS,
+  SOLO_BLOCK,
+  SOLO_END,
+  SOLO_FILE,
+  SOLO_HEADINGS,
+  SOLO_START,
+} from '../sidecut-profile.ts';
+import { generatedFiles, repoFiles } from './docs.ts';
 import type { Fleet } from './fleet.ts';
 import { repoName } from './fleet.ts';
 import { parseMarkdown, sections } from './markdown.ts';
@@ -13,7 +22,48 @@ import type { Report } from './report.ts';
 export const KINDS = ['plugin', 'app', 'marketplace', 'ops', 'site', 'data'] as const;
 export type Kind = (typeof KINDS)[number];
 
+/** The kinds whose AGENTS.md comes from a kind template: all but plugin repos and data. */
+export type AgentsKind = Exclude<Kind, 'plugin' | 'data'>;
+
 export type KindFound = { kind: Kind; how: 'declared' | 'listed' | 'inferred' };
+
+/** What each doc in a set is for, said in the message when it's missing. */
+const DOC_JOBS: Record<string, string> = {
+  'README.md': 'what it is and how to use it, for the people who use it',
+  'AGENTS.md': 'the map, commands, layout, rules and decisions for agents working in it',
+  'CLAUDE.md': 'the one line `@AGENTS.md`',
+  'PRODUCT.md': "who it's for and the decisions that shape it",
+  'CHANGELOG.md': 'what changed in each version',
+  'docs/architecture.md': 'its parts and where code and data live',
+  'docs/development.md': 'local setup and tests',
+  'docs/shipping.md': 'merging, deploys and dependencies',
+  'docs/settings.md': 'every setting and where it lives',
+};
+
+/** The docs each kind keeps, every one of them required. */
+export const DOC_SETS: Record<Kind, string[]> = {
+  plugin: ['README.md', 'AGENTS.md', 'CLAUDE.md', 'CHANGELOG.md'],
+  app: [
+    'README.md',
+    'AGENTS.md',
+    'CLAUDE.md',
+    'PRODUCT.md',
+    'docs/architecture.md',
+    'docs/development.md',
+    'docs/shipping.md',
+    'docs/settings.md',
+  ],
+  site: ['README.md', 'AGENTS.md', 'CLAUDE.md', 'PRODUCT.md'],
+  marketplace: ['README.md', 'AGENTS.md', 'CLAUDE.md', 'CHANGELOG.md'],
+  ops: ['README.md', 'AGENTS.md', 'CLAUDE.md'],
+  data: ['README.md'],
+};
+
+/** Docs any kind may add to its set: the lines meant to sell, approved and rejected. */
+const OPTIONAL_DOCS = ['VOICE.md'];
+
+/** Docs the house style already allows beside the set: the licence and the security policy. */
+const ALLOWED_DOC = /^(LICENSE|LICENCE|COPYING|SECURITY)(\.[\w-]+)?$/i;
 
 function readJson(path: string): Record<string, unknown> | null {
   try {
@@ -100,15 +150,70 @@ export function repoKind(
 }
 
 /** The kind's AGENTS.md template, with the workflow's block when the profile has one. */
-export function kindTemplate(kind: Exclude<Kind, 'plugin'>): string {
+export function kindTemplate(kind: AgentsKind): string {
   const solo = current().workflow === 'solo';
   return renderFile(`kinds/${kind}.md.tmpl`, { workflowBlock: solo ? `\n\n${SOLO_BLOCK}` : '' });
 }
 
 /** The H2 headings a kind's AGENTS.md keeps, in order, leaving out the workflow's own. */
-export function kindSections(kind: Exclude<Kind, 'plugin'>): string[] {
+export function kindSections(kind: AgentsKind): string[] {
   const doc = parseMarkdown('AGENTS.md', kindTemplate(kind));
   return sections(doc).map((h) => h.text);
+}
+
+/** The skeleton a missing doc starts from, with each section's job in one line. */
+export function docTemplate(kind: Exclude<Kind, 'plugin'>, file: string, name: string): string {
+  if (file === 'AGENTS.md' && kind !== 'data') return `${kindTemplate(kind)}\n`;
+  return renderFile(`kinds/files/${file}.tmpl`, { name });
+}
+
+/** Markdown at the root or under docs/, where a repo's docs live. */
+function isDoc(file: string): boolean {
+  return /\.(md|mdx|markdown)$/i.test(file) && (!file.includes('/') || file.startsWith('docs/'));
+}
+
+/**
+ * The kind's doc set: a missing file fails, and fixes to its skeleton; any other doc at the root or
+ * under docs/ is a stray, an advisory, since only the owner can say where its facts belong.
+ * A plugin repo's layout rule already names its missing files, so only its strays are checked here.
+ */
+export function checkDocSet(root: string, kind: Kind, report: Report): void {
+  const set = DOC_SETS[kind];
+  const name = repoName(root);
+  if (kind !== 'plugin')
+    for (const file of set) {
+      // CLAUDE.md has its own rule, which also checks what it says.
+      if (file === 'CLAUDE.md' || existsSync(join(root, file))) continue;
+      const what = `${/^[aeiou]/.test(kind) ? 'An' : 'A'} ${kind} repo keeps ${file}: ${DOC_JOBS[file]}.`;
+      const skeleton = docTemplate(kind, file, name);
+      report.add(
+        'DOC_MISSING',
+        file,
+        undefined,
+        `There is no ${file}. ${what}`,
+        'Run `npm exec --no -- sidecut-sync --fix`, which starts it from the skeleton, then fill each section and drop the ones the repo has nothing for.',
+        { what: `Started ${file} from the ${kind} skeleton.`, apply: (have) => have || skeleton },
+      );
+    }
+  const studio = current().workflow === 'solo' ? SIDECUT_DOCS : [];
+  const generated = generatedFiles(root);
+  const keeps = (file: string) =>
+    set.includes(file) ||
+    OPTIONAL_DOCS.includes(file) ||
+    ALLOWED_DOC.test(file) ||
+    generated.has(file) ||
+    // A plugin repo's layout names its release steps.
+    (kind === 'plugin' && file === 'RELEASING.md') ||
+    studio.some((entry) => (entry.endsWith('/') ? file.startsWith(entry) : file === entry));
+  for (const file of repoFiles(root).filter(isDoc))
+    if (!keeps(file))
+      report.add(
+        'DOC_STRAY',
+        file,
+        undefined,
+        `${file} isn't one of the ${kind} doc set's files (${[...set, ...OPTIONAL_DOCS].join(', ')}).`,
+        "Merge it into one of the set's files, or delete it.",
+      );
 }
 
 /** Whether `want` appears in `have` in the same order, with anything else allowed between. */
@@ -129,26 +234,11 @@ export function withSoloBlock(text: string): string {
 
 /** The checks every repo that isn't a plugin repo gets for its shape. */
 export function checkShape(root: string, kind: Exclude<Kind, 'plugin'>, report: Report): void {
+  checkDocSet(root, kind, report);
   const agents = join(root, 'AGENTS.md');
-  if (kind === 'data' && !existsSync(join(root, 'README.md')))
-    report.add(
-      'SHAPE_AGENTS',
-      'README.md',
-      undefined,
-      'A data repo has no README.md saying what the data is.',
-      'Add one: what the data is, where it comes from and who reads it.',
-    );
-  if (!existsSync(agents)) {
-    if (kind !== 'data')
-      report.add(
-        'SHAPE_AGENTS',
-        'AGENTS.md',
-        undefined,
-        `There is no AGENTS.md, which every ${kind} repo keeps.`,
-        `Start it from templates/kinds/${kind}.md.tmpl in sidecut-agentskills.`,
-      );
-    return;
-  }
+  if (kind === 'data') return;
+  checkClaude(root, report);
+  if (!existsSync(agents)) return;
   const text = readFileSync(agents, 'utf8');
   const found = sections(parseMarkdown(agents, text)).map((h) => h.text);
   const want = kindSections(kind);
@@ -179,14 +269,23 @@ export function checkShape(root: string, kind: Exclude<Kind, 'plugin'>, report: 
       'Run `sidecut-sync --fix`, which writes the current block.',
       { what: `Wrote the current ${SOLO_HEADINGS[0]} block.`, apply: withSoloBlock },
     );
-  checkClaude(root, report);
 }
 
-/** CLAUDE.md is a pointer to AGENTS.md, so the two never drift. */
+/** CLAUDE.md is the one line `@AGENTS.md`, so the two never drift. */
 export function checkClaude(root: string, report: Report): void {
   const path = join(root, 'CLAUDE.md');
   const text = existsSync(path) ? readFileSync(path, 'utf8') : null;
-  if (text?.split('\n').some((line) => line.trim() === '@AGENTS.md')) return;
+  if (text?.trim() === '@AGENTS.md') return;
+  if (text?.split('\n').some((line) => line.trim() === '@AGENTS.md')) {
+    report.add(
+      'SHAPE_CLAUDE',
+      'CLAUDE.md',
+      1,
+      'CLAUDE.md says more than `@AGENTS.md`, so Claude Code reads text Codex never sees.',
+      'Move the rest into AGENTS.md and leave the one line `@AGENTS.md`.',
+    );
+    return;
+  }
   report.add(
     'SHAPE_CLAUDE',
     'CLAUDE.md',

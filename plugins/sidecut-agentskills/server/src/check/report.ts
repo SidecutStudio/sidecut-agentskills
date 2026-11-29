@@ -44,6 +44,7 @@ export const ADVISORY_CODES = [
   'COPY_WEAK',
   'COPY_OWNER',
   'OWNED_PORT',
+  'DOC_STRAY',
 ];
 
 /** Whether a sidecut.keep key covers a problem: its code, its file, a folder holding it, or "CODE file". */

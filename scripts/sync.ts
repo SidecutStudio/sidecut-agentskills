@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { checkRepo, identify } from '../plugins/sidecut-agentskills/server/src/check/repo.ts';
 import { keepCovers, Report } from '../plugins/sidecut-agentskills/server/src/check/report.ts';
@@ -103,6 +103,8 @@ function runFixes(guarded = false): boolean {
   for (const fix of fixes) {
     if (values.check) console.log(`Would fix ${fix.file}: ${fix.what.join(' ')}`);
     else {
+      // A missing doc can sit in a folder the repo doesn't have yet, such as docs/.
+      mkdirSync(dirname(join(root, fix.file)), { recursive: true });
       writeFileSync(join(root, fix.file), fix.next);
       console.log(`Fixed ${fix.file}: ${fix.what.join(' ')}`);
     }
