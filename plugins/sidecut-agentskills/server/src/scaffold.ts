@@ -400,7 +400,7 @@ function writeRepo(input: PluginInput, out: string, settings: Settings): string[
 
   const date = input.date ?? new Date().toISOString().slice(0, 10);
   const displayName = displayNameOf(input.id);
-  const skillDoes = `Checks that the ${displayName} MCP server is running and reports its version.`;
+  const skillDoes = `Checks that ${displayName} is running and reports its version.`;
   const version = '0.1.0';
   const vars: Record<string, string> = {
     ...settingsVars(input.id, settings),

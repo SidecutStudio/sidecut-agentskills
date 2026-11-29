@@ -6,7 +6,7 @@ Read this when writing or fixing a skill's description. The host reads every ins
 
 A description has three sentences in a fixed order.
 
-1. What the skill does, starting with a third-person verb: "Writes", "Checks", "Publishes". This sentence also becomes the README row and the Codex summary.
+1. What the skill does for the user in their own words, starting with a third-person verb: "Writes", "Checks", "Publishes". This sentence also becomes the README row (when present) and the Codex summary.
 2. "Use when" followed by the situations, in the words a user would type: "ship it", "fires too often", "a new plugin".
 3. "Not for" followed by the closest requests that belong elsewhere, each with the skill that owns it in parentheses when that skill is in the same plugin.
 
@@ -14,10 +14,16 @@ Keep the whole description at 400 characters or fewer. A longer one usually repe
 
 ## Choosing the words
 
-- Use the user's words, not the skill's internal terms. People say "publish" more than "release a version".
-- Name the result, not the method: "a plugin that passes its checks", not "runs the scaffolder".
+- Lead with what the skill does for the user in their own words, then when to use it.
+- Keep machinery words (`worktree`, `MCP`, `manifest`, `CI`, `trace`, `harness`, `orchestration`, `pipeline`, `lifecycle`, `workflow`), stock fillers (`seamless`, `production-grade`, `powerful`, `robust`) and counts of tests, pull requests, skills or tools out of the first sentence. Mention internals later only if routing needs them.
+- Name the result, not the method: "Creates a plugin repo ready for both hosts", not "Runs the manifest scaffolder".
 - Each trigger situation is a short phrase separated by commas, with no comma before the final "or".
 - Leave out anything that is true of every skill, such as "follows the house style".
+
+Example:
+
+- **Machinery first:** `"Scaffolds Claude Code and Codex manifests, MCP files and CI workflows."`
+- **Outcome first:** `"Creates a new plugin repo ready to install in Claude Code and Codex."`
 
 ## Fixing a description
 

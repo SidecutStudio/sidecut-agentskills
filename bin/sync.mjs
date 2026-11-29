@@ -282,6 +282,8 @@ var ADVISORY_CODES = [
   "REF_LENGTH",
   "SKILL_DESCRIPTION_LENGTH",
   "SKILL_DESCRIPTION_SHAPE",
+  "SKILL_DESCRIPTION_MACHINERY",
+  "README_OPENING",
   "SCAN_TEXT",
   "SKILL_LONG_STEP",
   "SKILL_REPEATED_TEXT",
@@ -2350,6 +2352,7 @@ var SUPPORT_FOLDERS = {
 };
 var TOOL_NAME = /^(get|list|add|check|scaffold|create|update|delete|remove|set|run|publish|call|search|fetch|read|write|send|start|stop)(_[a-z]+)+$/;
 var DESCRIPTION_SHAPE = /^[A-Z][a-z]+s [^.]*(\.[^ ][^.]*)*\. Use when .+\.$/;
+var DESCRIPTION_MACHINERY = /\b(worktrees?|mcp|manifests?|ci|traces?|harness(?:es)?|orchestration|pipelines?|lifecycles?|workflows?|seamless(?:ly)?|production-grade|powerful|robust)\b|\b\d+\s+(?:tests?|pull requests?|PRs?|skills?|tools?)\b/i;
 function parseFrontmatter(lines) {
   const keys2 = [];
   const values2 = /* @__PURE__ */ new Map();
@@ -2439,6 +2442,16 @@ function checkFrontmatter(name, lines, file, report, tools, plugin) {
       "Describe what the skill does, then when to use it. Add an exclusion only if useful."
     );
   }
+  const firstSentence = sentences(description)[0] ?? "";
+  if (DESCRIPTION_MACHINERY.test(firstSentence)) {
+    report.add(
+      "SKILL_DESCRIPTION_MACHINERY",
+      file,
+      fm.lines.get("description"),
+      "Description first line leads with machinery or counts instead of user outcome.",
+      "Lead with what the skill does for the user in their own words; move machinery words after the first sentence."
+    );
+  }
   if (fm.keys.includes("allowed-tools")) {
     const start = (fm.lines.get("allowed-tools") ?? 0) - 1;
     const own = `mcp__plugin_${plugin}_${skillPrefixOf(plugin)}__`;
@@ -2508,7 +2521,7 @@ function checkFrontmatter(name, lines, file, report, tools, plugin) {
   return {
     name,
     description,
-    firstSentence: sentences(description)[0] ?? "",
+    firstSentence,
     manualOnly: fm.values.get("disable-model-invocation") === "true"
   };
 }
@@ -2873,15 +2886,8 @@ var INTERFACE_FIELDS = [
   "logo"
 ];
 var SEMVER = /^\d+\.\d+\.\d+$/;
-var README_SECTIONS = [
-  "What it does",
-  "Install",
-  "Use",
-  "Settings",
-  "Privacy",
-  "Develop",
-  "License"
-];
+var README_USAGE_SECTIONS = /* @__PURE__ */ new Set(["Use", "Usage", "Features", "Commands"]);
+var GUARANTEES_LEAD = /^(?:\*\*|__)?(?:guarantees?|what it guarantees|promises?)\b[:*]/i;
 var CHANGELOG_SECTIONS = ["Added", "Changed", "Fixed", "Removed"];
 function readJson2(path, root2, report) {
   try {
@@ -3544,7 +3550,40 @@ function checkEvals(skills, root2, report) {
     }
   }
 }
-function checkReadme(pluginDir, description, skills, root2, report) {
+function checkReadmeOpening(doc, h1Line, firstSectionLine, file, report) {
+  let firstProse = null;
+  let firstStruct = null;
+  for (let i = h1Line; i < firstSectionLine - 1; i++) {
+    const line = doc.lines[i] ?? "";
+    if (doc.inCode[i] || line.trim() === "" || /^<!--/.test(line.trim())) continue;
+    if (/^\s*(- |\* |\d+\. )|^\|/.test(line)) {
+      if (firstStruct === null) firstStruct = i;
+    } else if (firstProse === null) {
+      firstProse = i;
+    }
+  }
+  if (firstProse === null && firstStruct === null) {
+    report.add(
+      "README_DESCRIPTION",
+      file,
+      h1Line + 2,
+      "README has no opening paragraph before the first section.",
+      "Open with what the plugin is and what using it feels like."
+    );
+    return;
+  }
+  const firstProseText = firstProse !== null ? (doc.lines[firstProse] ?? "").trim() : "";
+  if (firstProse === null || firstStruct !== null && firstStruct < firstProse || GUARANTEES_LEAD.test(firstProseText)) {
+    report.add(
+      "README_OPENING",
+      file,
+      (firstStruct ?? firstProse ?? h1Line) + 1,
+      "README opens with a table or list of guarantees before saying what the plugin is.",
+      "Open with one bold line saying what the plugin is and a short paragraph on what using it feels like."
+    );
+  }
+}
+function checkReadme(pluginDir, _description, skills, root2, report) {
   const path = join11(pluginDir, "README.md");
   if (!existsSync11(path)) {
     report.add(
@@ -3562,31 +3601,46 @@ function checkReadme(pluginDir, description, skills, root2, report) {
   checkMarkdown(doc, text, root2, report, { skipH1Case: true });
   const h1 = doc.headings.find((h) => h.level === 1);
   const id2 = relative8(join11(pluginDir, ".."), pluginDir);
-  if (h1 && h1.text !== displayNameOf(id2))
+  if (!h1 || h1.text !== displayNameOf(id2))
     report.add(
       "README_TITLE",
       file,
-      h1.line,
-      `H1 is not "${displayNameOf(id2)}".`,
+      h1?.line ?? 1,
+      h1 ? `H1 is not "${displayNameOf(id2)}".` : "README has no `# <Display name>` heading.",
       "Use the display name."
     );
-  if (h1 && paragraphAfter(doc, h1.line)?.text !== description) {
-    report.add(
-      "README_DESCRIPTION",
-      file,
-      h1.line + 2,
-      "First paragraph is not the manifest description.",
-      "Use the description word for word."
-    );
-  }
   const found = sections(doc);
-  if (found.map((h) => h.text).join("|") !== README_SECTIONS.join("|")) {
+  if (h1) checkReadmeOpening(doc, h1.line, found[0]?.line ?? doc.lines.length + 1, file, report);
+  const names = found.map((h) => h.text);
+  const installAt = names.indexOf("Install");
+  const whatAt = names.indexOf("What it does");
+  const lastUsageAt = names.reduce(
+    (last, name, idx) => README_USAGE_SECTIONS.has(name) ? idx : last,
+    -1
+  );
+  if (installAt < 0) {
     report.add(
       "README_SECTIONS",
       file,
       found[0]?.line,
-      "Sections are not the README layout.",
-      `Use exactly: ${README_SECTIONS.join(", ")}.`
+      "README has no Install section.",
+      "Add `## Install` right after the opening paragraphs."
+    );
+  } else if (installAt !== 0) {
+    report.add(
+      "README_SECTIONS",
+      file,
+      found[installAt]?.line,
+      "`## Install` must come before other sections.",
+      "Move `## Install` right after the opening paragraphs, before usage and features."
+    );
+  } else if (whatAt >= 0 && (whatAt < installAt || lastUsageAt >= 0 && whatAt < lastUsageAt)) {
+    report.add(
+      "README_SECTIONS",
+      file,
+      found[whatAt]?.line,
+      "`## What it does` must go after install and usage.",
+      "Move the skills table below `## Install` and usage/features."
     );
   }
   const whatItDoes = found.find((h) => h.text === "What it does");
@@ -3614,11 +3668,12 @@ function checkReadme(pluginDir, description, skills, root2, report) {
       "Put the install commands in a code block, as the template does."
     );
   }
-  if (!text.includes("## License\n\nMIT. See [LICENSE](LICENSE).\n")) {
+  const license = found.find((h) => h.text === "License");
+  if (license && paragraphAfter(doc, license.line)?.text !== "MIT. See [LICENSE](LICENSE).") {
     report.add(
       "README_LICENSE",
       file,
-      void 0,
+      license.line,
       'License section is not "MIT. See [LICENSE](LICENSE)."',
       "Use that line."
     );

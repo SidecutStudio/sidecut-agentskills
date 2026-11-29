@@ -30,7 +30,7 @@ Sources: Apify 1.0.2 (5 skills, remote MCP, one agent), Expo 1.13.9 (24 skills, 
 | Routing data in frontmatter (`pathPatterns`, `promptSignals`, `chainTo`, `validate`) | Vercel | Skip | Up to 507 frontmatter lines in one skill, a third of all lines, partly unused |
 | `allowed-tools` scoped to the skill's CLI | Expo, Firecrawl | Adopt | Fewer permission prompts without opening everything |
 | Mixed quoting, literal `\n` in descriptions | Expo, Firecrawl | Skip | One quoting rule, checked |
-| Description: what it does, then "Use when" | All four | Adopt | The common shape across 60+ skills |
+| Description: what it does for the user, then "Use when" | All four | Adopt | The common shape across 60+ skills; keep machinery out of the first line |
 | "Not for" clause naming the sibling skill | Expo (5 of 24), Vercel (1 of 37) | Adopt | Use only where two skills would otherwise overlap |
 | Descriptions from 71 to 1,012 characters | Expo, Firecrawl, Vercel | Adapt | Cap the length; the long ones repeated their own bodies |
 
@@ -121,7 +121,7 @@ Sources: Apify 1.0.2 (5 skills, remote MCP, one agent), Expo 1.13.9 (24 skills, 
 
 | Pattern | Seen in | Verdict | Why |
 | --- | --- | --- | --- |
-| README with a component table near the top | Apify, Expo | Adopt | Shows what's inside in one look |
+| README opening with what it is, how it feels and install before any skills table | Superpowers, Hermes | Adopt | Readers install faster when the opening sells the experience and puts install first, with the skills table below usage |
 | README sections written once and never checked | All four | Skip | Every README listed things that didn't exist or left out real skills |
 | Keep a Changelog with SemVer | Apify | Adapt | Add dates and cover skills, not only manifests |
 | `CLAUDE.md` dev guide that opens with one line per command | Vercel | Adopt | Fast to scan; put it in `AGENTS.md` |
@@ -135,7 +135,7 @@ Every example drifted in the same ways. Each line below is a checker rule.
 - A name that differs between manifests (`vercel` and `vercel-plugin`, `expo` and `Expo`).
 - A description, version or keyword list that differs between manifests.
 - A skill, tool or file named in a skill, README or manifest that doesn't exist.
-- A skill that exists but isn't in the README's skill table.
+- When a README includes a skills table, a skill that exists but isn't in it.
 - A heading, fence tag, link style or frontmatter order that breaks the house style.
 - A hook without a timeout, or a hook file that isn't registered.
 - A bundled file that no longer matches its source.

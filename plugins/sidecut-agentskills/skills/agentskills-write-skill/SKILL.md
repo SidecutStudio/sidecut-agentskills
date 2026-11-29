@@ -15,6 +15,7 @@ Produces one skill folder that passes `check_plugin` and has trigger evals that 
 
 - Call `get_settings` and say in one line which settings you're applying. If it returns `needs: settings`, ask its questions together and once, never answering them yourself, and save the answers with `save_settings` before naming or writing anything. In an existing repo, its `.agentskills.json`, or its manifests without one, says whose it is. "The house style" means the user's: their own guide when the settings name one, starting from Agentskills' own in `get_house_style`.
 - Derive the outcome, three triggers, two near misses and the acceptance check from the request and existing materials. Ask only about gaps that would change the skill or its checks. Follow `server/data/user-input.md` from the loaded plugin root.
+- When writing a skill that teaches writing (copy, docs, READMEs or messages), read [writing-skills.md](references/writing-skills.md) and ask for the user's own reference pages and saved verdicts (such as a repo voice file and their `voice` setting) before writing.
 - Read the "Skill folder", "Skill frontmatter" and "SKILL.md layout" sections of `get_house_style`.
 - For a rewrite, read the old skill only to list what it covers. Write the new text from that list; don't copy sentences, headings or layout.
 
@@ -23,7 +24,7 @@ Produces one skill folder that passes `check_plugin` and has trigger evals that 
 1. For a new skill, call `add_skill` with the plugin folder, a verb-then-object name and the one-sentence summary. It writes `SKILL.md`, `agents/openai.yaml` and starter cases when the repo owns its evals. For the router a plugin needs once it has 4 or more other skills, pass the prefix alone as the name; it writes a router skeleton.
 2. Write the description: the summary, then "Use when" with the trigger situations, then "Not for" with the near misses and the sibling skill that handles each one. Follow [descriptions.md](references/descriptions.md).
 3. Write the body around the actual work. Put constraints and recovery beside the relevant steps, and make completion verifiable when proof matters. Use only headings that help.
-4. Move anything the agent only needs sometimes into `references/`, one topic per file, and add a row for it to the References table saying when to read it. When learning from an outside skill or distributing reusable guidance, follow [upstream-patterns.md](references/upstream-patterns.md).
+4. Move anything the agent only needs sometimes into `references/`, one topic per file, and add a row for it to the References table saying when to read it. For a skill that teaches writing, ship its fill-in templates and worked examples as `references/` and link each borrowed pattern to its source page with at most a short quote, recording only the repo's own decisions. When learning from an outside skill or distributing reusable guidance, follow [upstream-patterns.md](references/upstream-patterns.md).
 5. Update `agents/openai.yaml` so its title, summary and starter prompt match the new H1 and description.
 6. Tailor the starter cases and cover each trigger request and near miss. Follow [evals.md](references/evals.md).
 7. Run `npm run style`, fix every problem it names, then run the evals.
@@ -55,6 +56,7 @@ Keep the skill instructions in Markdown.
 
 | Read | When |
 | --- | --- |
+| [writing-skills.md](references/writing-skills.md) | Writing a skill that teaches writing, or drafting READMEs and plugin copy |
 | [upstream-patterns.md](references/upstream-patterns.md) | Adapting outside skills or packaging domain-specific guidance |
 | [descriptions.md](references/descriptions.md) | Writing or fixing a description |
 | [evals.md](references/evals.md) | Adding or running trigger evals |

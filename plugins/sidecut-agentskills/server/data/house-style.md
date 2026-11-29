@@ -216,7 +216,7 @@ Claude Code reads only `.claude-plugin/plugin.json`. Codex reads `.codex-plugin/
 | --- | --- | --- |
 | `name` | The plugin id | yes |
 | `version` | SemVer; the same in both manifests, `package.json` and the newest CHANGELOG entry | yes |
-| `description` | One sentence, at most 120 characters, ends with a full stop; the same text as the README's first paragraph | yes |
+| `description` | One sentence, at most 120 characters, ends with a full stop | yes |
 | `author` | `{ "name": "<author>", "url": "<author URL>" }` | yes |
 | `homepage` | `<homepage>` | yes |
 | `repository` | `https://github.com/<org>/<repo>` | yes |
@@ -290,8 +290,9 @@ Fields appear in this order and no others are used: `name`, `description`, `argu
 | --- | --- | --- |
 | `name` | The folder name | yes |
 | `description` | One line in double quotes; prefer at most 400 characters | yes / advisory |
-| Description | State the capability and concrete trigger. Include exclusions only when they disambiguate the request. | advisory |
+| Description | Lead with what the skill does for the user in their own words, then when to use it. Include exclusions only when they disambiguate the request. | advisory |
 | First sentence | One main verb, so Codex's starter prompt reads correctly | review |
+| Machinery in first line | Keep machinery words (`worktree`, `MCP`, `manifest`, `CI`, `trace`, `harness`, `orchestration`, `pipeline`, `lifecycle`, `workflow`, `seamless`, `production-grade`, `powerful`, `robust`) and counts of tests, pull requests, skills or tools out of the description's first sentence | advisory |
 | `allowed-tools` | A YAML list, narrowest patterns that work: `Bash(gh pr view *)` | yes |
 | Own MCP tools | Every read-only tool of the plugin's own server that the skill calls is listed, as `mcp__plugin_<plugin id>_<server key>__<tool>`; tools that write stay unlisted so Claude Code asks first. An entry naming a tool the server doesn't have fails, and so does a read-only tool the skill names but doesn't list | yes |
 | `argument-hint` | Only on a skill that takes an argument, in the form `[issue-number]` | review |
@@ -307,7 +308,7 @@ Write for the task, not a fixed outline. Lead with the outcome and use headings 
 
 When the user's input can change the work, point the skill to [user-input.md](user-input.md) in the loaded plugin's data directory. Put the pointer at the step that needs the input so a directly invoked skill works without its router. Keep the host rules there. Scaffolds include the guide and `sidecut-sync` refreshes its packaged copy. A built-in question tool comes from the active host, so it needs no MCP declaration, Codex interface metadata or Claude Code permission preapproval.
 
-Keep procedures in SKILL.md and move detail into references when it is useful. Reference supporting files where they are needed. A router maps requests to actual skills and makes ambiguous routing clear. Cross-skill and tool pointers must resolve.
+Keep procedures in SKILL.md and move detail into references when it is useful. A skill that teaches writing ships its templates and real examples in `references/`, asks for the user's own reference pages and saved verdicts before writing, links each borrowed pattern to its source page with at most a short quote, and records only the repo's own decisions. Reference supporting files where they are needed. A router maps requests to actual skills and makes ambiguous routing clear. Cross-skill and tool pointers must resolve.
 
 SKILL.md is the skill's source: write it by hand, never generate it from code, a template string or another file. When something else needs the same instructions, such as an MCP prompt or a command's help, it reads the SKILL.md at run time. A repo rule or test that regenerates skills is drift to remove, not a rule to follow.
 
@@ -413,24 +414,22 @@ Use standard Markdown with readable headings and code fences. The checker fails 
 
 ## README
 
-The template's README is the pattern: say in one paragraph what the plugin does, then show it. People scan a README, so commands, requests and settings go in code blocks and tables, with at most a line of prose around each.
+Open with what the plugin is and what using it feels like before any table or list of sections. People scan a README, so install commands, requests and settings go in code blocks and tables, with at most a line or two of prose around each.
 
-Sections in this order:
+Opening and sections:
 
-1. `# <Display name>`, then one paragraph that is the manifest description.
-2. `## What it does`: a table with columns `Skill` and `Does`, one row per skill, using each description's first sentence.
-3. `## Install`: the install commands in a code block, with a short `#` comment naming the host where it helps. In a public repo, the steps under Install source; in a private repo, install from the shared marketplace that lists it, in Claude Code and Codex. Antigravity installs the plugin folder from a clone with `agy plugin install`. No command output.
-4. `## Use`: 2 or 3 example requests. A plugin built around a file people write, such as a definition or a config, ends the section with one complete example of that file, with a short comment on each line that needs one.
-5. `## Settings`: a table of environment variables with default and meaning, or the line "None." A plugin with hooks then says Codex runs them only once trusted.
-6. `## Privacy`: every field the usage log records and where it goes, or the line "This plugin records nothing."
-7. `## Develop`: the line "The commands are in `AGENTS.md` at the root of the repo."
-8. `## License`: `MIT. See [LICENSE](LICENSE).`
+1. `# <Display name>`, one bold line saying what the plugin is (or one plain sentence saying what it is and what you do with it), and a short paragraph on what using it feels like from the user's side. Never open with a table or a list of guarantees before saying what the plugin is, and keep machinery words (`worktree`, `MCP`, `manifest`, `CI`, `trace`, `harness`, `orchestration`, `pipeline`, `lifecycle`, `workflow`, `seamless`, `production-grade`, `powerful`, `robust`) and hand-typed counts out of the first screen.
+2. `## Install` first: the install commands in a code block, with a short `#` comment naming the host where it helps. In a public repo, the steps under Install source; in a private repo, install from the shared marketplace that lists it, in Claude Code and Codex. Antigravity installs the plugin folder from a clone with `agy plugin install`. No command output.
+3. Features, usage, commands, flags, config examples and worked examples (`## Features`, `## Use`, `## Commands`, where data lives, `## Tests`) in the order that serves the reader best.
+4. `## What it does` (optional): when present, goes after install and usage, with a `Skill` and `Does` table listing every skill once in name order using each description's first sentence.
+5. `## Settings`, `## Privacy`, `## Develop` and `## License` (`MIT. See [LICENSE](LICENSE).`) when used.
 
 | Item | Rule | Checked |
 | --- | --- | --- |
-| Section names and order | Exactly as above | yes |
-| Install | Holds a code block | yes |
-| Skill table | Lists every skill and nothing else | yes |
+| Opening | `# <Display name>`, then an opening paragraph before the first section; not a table or list before saying what the plugin is | yes / advisory |
+| Install | `## Install` comes first and holds a code block | yes |
+| Skill table | Optional; when `## What it does` is present, it comes after install and usage and lists every skill once in name order | yes |
+| License | When `## License` is present, `MIT. See [LICENSE](LICENSE).` | yes |
 | Counts typed by hand | None | review |
 
 ## CHANGELOG
