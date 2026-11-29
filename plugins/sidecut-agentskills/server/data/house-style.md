@@ -76,20 +76,14 @@ tsconfig.json
 
 ## Repo kinds
 
-`sidecut-check` checks a whole repo of any kind: `plugin`, `app`, `marketplace`, `ops`, `site` or `data`. A repo declares its kind as `"<ns>": { "kind": "app" }` in `package.json` (or `web/package.json` when the package lives under `web/`). Without one, the checker takes it from the profile's repo index when that is on disk, and otherwise guesses: a repo that exists to ship one plugin is a plugin repo, one with `bundled/` or a multi-plugin marketplace is a marketplace, one with `.github/actions/` is ops, one with a site generator, `sitemap.xml` under `public/` or `web/public/`, or a `web/`-only frontend package is a site, one with no `package.json` is data, and anything else is an app. The first line of its output says which kind it used and how it knew.
-
-Each kind keeps one set of docs, and a repo fills that set rather than whatever files it happens to have. A section a repo has nothing for is left out, not filled.
+`sidecut-check` checks a whole repo of any kind: `plugin`, `app`, `marketplace`, `ops`, `site` or `data`. A repo declares its kind as `"<ns>": { "kind": "app" }` in `package.json` (or `web/package.json` when the package lives under `web/`). Without one, the checker takes it from the profile's repo index when that is on disk, and otherwise guesses: a repo that exists to ship one plugin is a plugin repo, one with `bundled/` or a multi-plugin marketplace is a marketplace, one with `.github/actions/` is ops, one with a site generator, `sitemap.xml` under `public/` or `web/public/`, or a `web/`-only frontend package is a site, one with no `package.json` is data, and anything else is an app. The first line of its output says which kind it used and how it knew. Each kind keeps one set of docs, and a repo fills that set rather than whatever files it happens to have. A section a repo has nothing for is left out, not filled.
 
 | File | Kinds | Holds |
 | --- | --- | --- |
 | `README.md` | every kind | For people using it, in the order under README |
-| `AGENTS.md` | every kind but data | `## Read this when`, a table from what someone is working on to the file to read, then `## Commands`, `## Layout`, `## Rules` and `## Decisions`, one line per settled decision with no dates or history |
-| `CLAUDE.md` | every kind but data | The one line `@AGENTS.md` |
+| `AGENTS.md`, `CLAUDE.md` | every kind but data | `## Read this when`, a table from what someone is working on to the file to read, then `## Commands`, `## Layout`, `## Rules` and `## Decisions`, one line per settled decision with no dates or history; CLAUDE.md is the one line `@AGENTS.md` |
 | `PRODUCT.md` | app, site | `## Who it's for` and `## Decisions`, the product decisions the owner keeps |
-| `docs/architecture.md` | app | Its parts, and where code and data live |
-| `docs/development.md` | app | Local setup and tests |
-| `docs/shipping.md` | app | Merging, deploys and dependencies |
-| `docs/settings.md` | app | Every setting and address, and where each lives |
+| `docs/architecture.md`, `development.md`, `shipping.md`, `settings.md` | app | Its parts and where code and data live; local setup and tests; merging, deploys and dependencies; every setting and address |
 | `CHANGELOG.md` | plugin, marketplace | What changed in each version, under CHANGELOG |
 | `VOICE.md` | any kind, optional | The lines meant to sell, approved and rejected |
 
@@ -434,16 +428,13 @@ A README is for the people using the repo, in every kind. People scan it, so ins
 
 1. `# <Display name>`, then what it is and what you do with it in one sentence (or one bold line), then one plain promise with its proof. Never open with a table or a list of guarantees before saying what it is, and keep machinery words (`worktree`, `MCP`, `manifest`, `CI`, `trace`, `harness`, `orchestration`, `pipeline`, `lifecycle`, `workflow`, `seamless`, `production-grade`, `powerful`, `robust`) and hand-typed counts out of the first screen.
 2. `## Install`: what it needs, then the install commands in a code block, with a short `#` comment naming the host where it helps. A plugin's install follows Install source: in a public repo, its own marketplace; in a private repo, the shared marketplace that lists it, in Claude Code and Codex. Antigravity installs the plugin folder from a clone with `agy plugin install`. No command output.
-3. Every command, then its flags and exit codes.
-4. A real config file, then worked examples. A plugin's features and requests (`## Features`, `## Use`) go here.
-5. Where data lives, then `## Tests`.
-6. In a plugin, `## What it does` (optional), a `Skill` and `Does` table listing every skill once in name order using each description's first sentence, then `## Settings`, `## Privacy`, `## Develop` and `## License` (`MIT. See [LICENSE](LICENSE).`) when used.
+3. Every command, its flags and exit codes, a real config file and worked examples (a plugin's `## Features` and `## Use`), where data lives, then `## Tests`.
+4. In a plugin, `## What it does` (optional), a `Skill` and `Does` table listing every skill once in name order using each description's first sentence, then `## Settings`, `## Privacy`, `## Develop` and `## License` (`MIT. See [LICENSE](LICENSE).`) when used.
 
 | Item | Rule | Checked |
 | --- | --- | --- |
 | Opening | `# <Display name>`, then an opening paragraph before the first section; not a table or list before saying what the plugin is | yes / advisory |
 | Install | In a plugin repo, `## Install` comes first and holds a code block | yes |
-| Order | The order above, with empty sections left out | review |
 | Skill table | Optional; when `## What it does` is present, it comes after install and usage and lists every skill once in name order | yes |
 | License | When `## License` is present, `MIT. See [LICENSE](LICENSE).` | yes |
 | Counts typed by hand | None | review |
