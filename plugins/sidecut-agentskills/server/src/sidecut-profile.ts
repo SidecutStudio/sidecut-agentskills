@@ -20,6 +20,11 @@ export const SOLO_BLOCK = `${SOLO_START}
 
 Follow \`solo-workflow.toml\`. Use the relevant Solo skill, or \`solo\` to route the request.
 ${SOLO_END}`;
+/**
+ * Docs only the studio's own tools read, which a repo with this profile keeps beside its kind's doc
+ * set: Pair Board's per-repo rules and the context packs Solo writes under `docs/`.
+ */
+export const SIDECUT_DOCS = ['pair-board.md', 'docs/context-packs/'];
 /** The Solo skill that fills the section. */
 export const SOLO_SETUP = 'Run solo-configure-project.';
 /** Actions from Sidecut Studio's private CI repo, which a public repo can't load. */

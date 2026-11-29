@@ -1,5 +1,15 @@
 # Changelog
 
+## [2.20.0] - 2026-11-29
+
+### Added
+
+- `sidecut-check` and `check_plugin` check a repo against its kind's doc set: a missing file fails with `DOC_MISSING`, and `sidecut-sync --fix` starts it from the kind's skeleton in `templates/kinds/`; any other Markdown at the root or under `docs/` warns with `DOC_STRAY`.
+
+### Changed
+
+- AGENTS.md in every kind but data keeps `Read this when`, `Commands`, `Layout`, `Rules` and `Decisions`, CLAUDE.md is the one line `@AGENTS.md`, and a data repo keeps only its README.
+
 ## [2.19.0] - 2026-11-28
 
 ### Added

@@ -20,7 +20,7 @@ import {
 } from '../sidecut-profile.ts';
 import { checkDocs } from './docs.ts';
 import { git, ignoredBy, isHostedOnly, jobsOf, readFleet, readGitignore } from './fleet.ts';
-import { checkShape, repoKind } from './kinds.ts';
+import { checkDocSet, checkShape, repoKind } from './kinds.ts';
 import { checkMarkdown, parseMarkdown, sections, tableAfter } from './markdown.ts';
 import { checkPlugin } from './plugin.ts';
 import type { Report } from './report.ts';
@@ -78,7 +78,7 @@ function inOrder(script: string, steps: string[]): boolean {
   for (const step of script.split('&&').map((s) => s.trim())) if (step === steps[at]) at++;
   return at === steps.length;
 }
-const AGENTS_SECTIONS = ['Commands', 'Layout', 'Rules'];
+const AGENTS_SECTIONS = ['Read this when', 'Commands', 'Layout', 'Rules', 'Decisions'];
 
 const isRealDir = (path: string) => {
   const stat = lstatSync(path);
@@ -310,7 +310,7 @@ function checkAgents(
       'AGENTS_SECTIONS',
       'AGENTS.md',
       undefined,
-      'Sections are not Commands, Layout, Rules.',
+      `Sections are not ${AGENTS_SECTIONS.join(', ')}.`,
       solo ? `Use exactly those, then the ${SOLO_HEADINGS[0]} section.` : 'Use exactly those.',
     );
   }
@@ -808,6 +808,7 @@ export function checkRepo(root: string, report: Report, options: CheckOptions = 
       checkTestGitEnv(root, report);
     }
     if (kind !== 'plugin') checkShape(root, kind, report);
+    else checkDocSet(root, kind, report);
     checkDocs(root, kind, fleet, report);
     report.applyKeep(keep);
     return;
@@ -828,6 +829,7 @@ export function checkRepo(root: string, report: Report, options: CheckOptions = 
     // A plugin beside other work still keeps the repo files it shares with the template current.
     if (plugin) reportSync(root, { id: plugin, repo: repoName, scope: 'beside' }, report);
     checkTestGitEnv(root, report);
+    checkDocSet(root, kind, report);
     checkDocs(root, kind, fleet, report);
     report.applyKeep(keep);
     return;
@@ -871,6 +873,7 @@ export function checkRepo(root: string, report: Report, options: CheckOptions = 
     const text = readFileSync(security, 'utf8');
     checkMarkdown(parseMarkdown(security, text), text, root, report);
   }
+  checkDocSet(root, kind, report);
   checkDocs(root, kind, fleet, report);
   report.applyKeep(keep);
 }

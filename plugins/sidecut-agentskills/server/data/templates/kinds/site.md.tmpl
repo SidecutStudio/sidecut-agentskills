@@ -1,17 +1,30 @@
 # Working in this repo
 
-One paragraph: what the repo holds and who uses it.
+One paragraph: what the repo is, who it's for and its stack.
+
+## Read this when
+
+| You're working on | Read |
+| --- | --- |
+| What the site is, running it | [README.md](README.md) |
+| Who it's for, product decisions | [PRODUCT.md](PRODUCT.md) |
 
 ## Commands
 
-| Command | Use |
+| Command | Does |
 | --- | --- |
-| `<check>` | What CI's check job runs |
+| `<command>` | One row per command an agent runs here, starting with install and what CI's check runs |
 
-## Boundaries
+## Layout
 
-- What needs the owner's yes, and what never happens.
+```text
+<folder>/   one line per top-level folder: what it holds
+```
 
-## Before merging
+## Rules
 
-- The merge gate and anything that has to happen before or after a merge.{{workflowBlock}}
+- What every change here does, needs the owner's yes for, or never does.
+
+## Decisions
+
+- One line per settled decision an agent would otherwise reopen, with no dates or history.{{workflowBlock}}

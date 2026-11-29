@@ -2,6 +2,13 @@
 
 This repo ships the {{displayName}} plugin for Claude Code and Codex. It follows the {{brandSpace}}house style, which `npm run style` checks.
 
+## Read this when
+
+| You're working on | Read |
+| --- | --- |
+| What the plugin does, installing it | [README.md](README.md) |
+| What changed in each version | [CHANGELOG.md](CHANGELOG.md) |
+
 ## Commands
 
 | Command | Does |
@@ -30,4 +37,8 @@ tests/                 tests for the plugin and its MCP server
 - Any change under `plugins/` bumps the version in both manifests and `package.json` and adds a CHANGELOG entry.
 - Blocks marked `{{ns}}:start` and the files {{toolOwner}} owns come from its templates. Change them there, then run `npm exec --no -- sidecut-sync` here; list a deliberate difference under `{{ns}}.keep` in `package.json` with the reason.
 - A bundled registered connector uses `.app.json` and the Codex manifest's `apps` field; any direct MCP fallback uses the same declaration name and stays remote. Verify the connector id and endpoint from its registration.
-<!-- {{ns}}:end house-style -->{{workflowMarkers}}
+<!-- {{ns}}:end house-style -->
+
+## Decisions
+
+- One line per settled decision an agent would otherwise reopen, with no dates or history.{{workflowMarkers}}
