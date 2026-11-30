@@ -32,6 +32,8 @@ Sources: Apify 1.0.2 (5 skills, remote MCP, one agent), Expo 1.13.9 (24 skills, 
 | Mixed quoting, literal `\n` in descriptions | Expo, Firecrawl | Skip | One quoting rule, checked |
 | Description: what it does for the user, then "Use when" | All four | Adopt | The common shape across 60+ skills; keep machinery out of the first line |
 | "Not for" clause naming the sibling skill | Expo (5 of 24), Vercel (1 of 37) | Adopt | Use only where two skills would otherwise overlap |
+| "Use when" that leaves out a job the body handles | A delivery plugin's agy evals (30 Nov 2026) | Skip | With only its two branch skills installed, agy opened neither for "clean up merged branches". Adding that phrase got the skill opened and the score from 0.75 to 1.0 |
+| "Not for" that excludes the skill's own job | The same plugin ("Not for cleanup itself") | Skip | It sent agents away from a cleanup request the skill was meant to inform |
 | Descriptions from 71 to 1,012 characters | Expo, Firecrawl, Vercel | Adapt | Cap the length; the long ones repeated their own bodies |
 
 ## SKILL.md body
@@ -51,6 +53,8 @@ Sources: Apify 1.0.2 (5 skills, remote MCP, one agent), Expo 1.13.9 (24 skills, 
 | Mixed fence tags (`sh` and `bash`, `ts` and `typescript`), untagged trees | Expo, Vercel | Skip | One tag per language, `text` for trees |
 | Lines over 1,000 characters next to hard-wrapped files | Expo, Firecrawl, Vercel | Adapt | Prefer readable paragraphs |
 | Mixed dash styles in one plugin (em dashes in one skill, hyphens in another) | Expo | Skip | Prefer straightforward punctuation |
+| Naming the plain commands a checked command replaces | The same plugin's evals | Adopt | After the plugin's helper proved a branch safe, the agent still deleted it with `git branch -D`. Once the skill named and forbade those commands, it used the helper's checked delete, which also prints how to restore the branch |
+| A way in for a smaller job inside a workflow skill | The same plugin | Adopt | Its delivery skill opened with fetching remote state, so a request only to clean up branches had no obvious starting point |
 
 ## References, examples and scripts
 
@@ -116,6 +120,7 @@ Sources: Apify 1.0.2 (5 skills, remote MCP, one agent), Expo 1.13.9 (24 skills, 
 | CI actions pinned by tag, tool versions set to `latest` | Vercel | Skip | Pin actions by SHA and tools by version |
 | Benchmark harness, fuzz files, playground scripts pointing at missing files | Vercel | Skip | Overkill and partly dead |
 | No tests or CI at all | Apify, Expo, Firecrawl | Skip | Those three had the most drift between README, manifests and skills |
+| Trigger phrases tried on a second, cheaper host | The same plugin's head-to-head suite (30 Nov 2026) | Adopt | agy skipped skills whose descriptions missed the user's words. Fixture repos in one folder let agents read each other's answers, and uncapped Gemini CLI sessions ran about 1M tokens each |
 
 ## Repo docs
 

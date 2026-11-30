@@ -94,7 +94,7 @@ Every file in the set has a skeleton, with each section's job in one line: a kin
 | Kind | `<ns>.kind`, when set, is one of the six kinds | yes |
 | Doc set | Every file in the kind's set is there (`DOC_MISSING`); a plugin repo's layout names its own | yes |
 | Stray docs | Markdown at the root or under `docs/` outside the set: merge it into one of the set's files, or delete it (`DOC_STRAY`) | advisory |
-| Sections | AGENTS.md keeps the kind template's H2 sections in order, with the repo's own between them | yes |
+| Sections | AGENTS.md keeps the kind template's H2 sections in order, with the repo's own between them; `sidecut-sync --fix` adds a missing Read this when or Decisions section from the template | yes |
 | Workflow block | With a workflow profile, AGENTS.md carries the workflow's block word for word; `sidecut-sync --fix` writes it | yes |
 | CLAUDE.md | The one line `@AGENTS.md`, so the two never drift; `sidecut-sync --fix` adds it when the import is missing | yes |
 
@@ -120,7 +120,7 @@ Exact rules block a merge. Heuristic rules can't tell intent, so they are adviso
 | AGENTS.md budget | 200 lines and 32 KiB at most: it loads on every task, and Codex stops reading at 32 KiB | advisory |
 | Unlinked Markdown | Every Markdown file is linked or named somewhere, unless a host loads it by name | advisory |
 | Long docs | A doc over 500 lines is split by what readers come for | advisory |
-| Small references | A reference file under 30 lines that only one skill reads goes into that SKILL.md | advisory |
+| Small references | A reference file under 30 lines that only one skill reads goes into that SKILL.md, unless a test, script, server file or another skill reads it by its path | advisory |
 | Stock phrases and hedges | Say the specific thing instead ("seamless", "robust", "it's worth noting") | advisory |
 | The owner in public copy | READMEs and a site's pages (`src/`, `web/src/`, `public/`, `content/`, `pages/`) never describe the person behind the work, such as "built by a solo maker"; describing who it's for is fine | advisory |
 
@@ -302,6 +302,7 @@ Fields appear in this order and no others are used: `name`, `description`, `argu
 | `description` | One line in double quotes; prefer at most 400 characters | yes / advisory |
 | Description | Lead with what the skill does for the user in their own words, then when to use it. Include exclusions only when they disambiguate the request. | advisory |
 | First sentence | One main verb, so Codex's starter prompt reads correctly | review |
+| Jobs in "Use when" | Every job the body handles appears in "Use when" in the words a user would type. "Not for" names the skill that owns each excluded request and never excludes a job this skill handles | review |
 | Machinery in first line | Keep machinery words (`worktree`, `MCP`, `manifest`, `CI`, `trace`, `harness`, `orchestration`, `pipeline`, `lifecycle`, `workflow`, `seamless`, `production-grade`, `powerful`, `robust`) and counts of tests, pull requests, skills or tools out of the description's first sentence | advisory |
 | `allowed-tools` | A YAML list, narrowest patterns that work: `Bash(gh pr view *)` | yes |
 | Own MCP tools | Every read-only tool of the plugin's own server that the skill calls is listed, as `mcp__plugin_<plugin id>_<server key>__<tool>`; tools that write stay unlisted so Claude Code asks first. An entry naming a tool the server doesn't have fails, and so does a read-only tool the skill names but doesn't list | yes |
@@ -326,6 +327,8 @@ SKILL.md is the skill's source: write it by hand, never generate it from code, a
 | --- | --- | --- |
 | Source | SKILL.md and `agents/openai.yaml` are edited by hand; nothing in the repo writes them | review |
 | Steps | A sentence or two each; one past 120 words is several steps or belongs in a reference | advisory |
+| Checked commands | A skill that wraps an action in a checked command names the plain commands it replaces and forbids them, so the agent can't fall back to the unchecked route | review |
+| Smaller jobs | A workflow skill that also handles a smaller job says near the top which section a request for only that job goes straight to | review |
 | Shared text | Said once, in a file under `server/data/` that each skill points to, or in the skill that owns it; a line of 12 or more words two skills both carry is flagged | advisory |
 | The set | A plugin's skills, and the user's plugins in one marketplace, share one shape: headings that name the work, the same failure handling, the usage log | review |
 
@@ -355,6 +358,7 @@ Use ordinary Markdown. Keep examples realistic and references easy to find. Supp
 | Generated cases | When `evals/` is copied from another repo, `evals-source.json` at the root lists each copied folder and its hash (`sha256-` over each file's path and sha256, in path order). Edit the cases at their source and sync; delete the file to own them here | yes |
 | Coverage | Every skill in a development repo has at least one trigger case, including the router. When skill names overlap, the longest match owns the case. The repo has at least one `negative-` case | yes |
 | Graders | `tool_used` graders on the `Skill` tool; an `llm` grader only for what a tool grader can't see | review |
+| Second host | Each job phrase is also tried with Agent Issue on a cheaper agent such as agy: a plain prompt and a near miss, one fixture repo per definition, free oracle variants that prove the graders before a paid run, and turn and token caps on every agent | review |
 
 ## Hooks
 

@@ -147,7 +147,7 @@ export function checkDocs(root: string, kind: Kind, fleet: Fleet | null, report:
   checkPointers(markdown, report);
   if (kind !== 'data') checkOrphans(markdown, texts, report);
   checkBudgets(markdown, kind, report);
-  checkSmallRefs(markdown, report);
+  checkSmallRefs(markdown, texts, report);
   checkDuplicates(root, markdown, report);
   checkCopy(texts, kind, report);
   checkLeaks(root, kind, texts, fleet, report);
@@ -283,18 +283,30 @@ function checkBudgets(markdown: Text[], kind: Kind, report: Report): void {
 
 const SMALL_REF = 30;
 
-/** A short reference file only one skill reads is cheaper inside that skill's SKILL.md. */
-function checkSmallRefs(markdown: Text[], report: Report): void {
+/**
+ * A short reference file only one skill reads is cheaper inside that skill's SKILL.md. One that a
+ * test, script, server file or another skill reads by its path stays a file: folding it in would
+ * break that reader.
+ */
+function checkSmallRefs(markdown: Text[], texts: Text[], report: Report): void {
   const skills = markdown.filter((t) => /^plugins\/[^/]+\/skills\/[^/]+\/SKILL\.md$/.test(t.file));
   for (const t of markdown) {
     const m = /^(plugins\/[^/]+\/skills\/[^/]+)\/(.+\.md)$/.exec(t.file);
-    if (!m || basename(t.file) === 'SKILL.md') continue;
+    if (!m?.[1] || basename(t.file) === 'SKILL.md') continue;
     if (t.text.split('\n').filter((l) => l.trim()).length >= SMALL_REF) continue;
     const name = basename(t.file);
     const readers = skills.filter(
       (s) => s.file.startsWith(`${m[1]}/`) || s.text.includes(name),
     ).length;
-    if (readers <= 1)
+    // The path from the plugin root, such as skills/demo/references/tips.md, as code names it.
+    const fromPlugin = t.file.split('/').slice(2).join('/');
+    const readOutside = texts.some(
+      (o) =>
+        !o.file.startsWith(`${m[1]}/`) &&
+        basename(o.file) !== 'CHANGELOG.md' &&
+        o.text.includes(fromPlugin),
+    );
+    if (readers <= 1 && !readOutside)
       report.add(
         'BLOAT_SMALL_REF',
         t.file,
