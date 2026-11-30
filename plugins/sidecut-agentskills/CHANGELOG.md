@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.21.0] - 2026-11-30
+
+### Added
+
+- The house style and `agentskills-write-skill` now say that every job a skill handles appears in its description's "Use when" in the words a user would type, that "Not for" never excludes a job the skill handles, that a skill wrapping an action in a checked command names and forbids the plain commands it replaces, and that a workflow skill points a request for only a smaller job straight at its section. In agy test runs, a skill whose description left out "clean up merged branches" was never opened, and an agent that used a checked command to find a safe branch then deleted it with `git branch -D`.
+- `agentskills-write-skill` tries each job phrase on a second, cheaper agent with Agent Issue: a plain prompt and a near miss, one fixture repo per definition, free oracle variants that prove the graders before a paid run, and turn and token caps.
+- `sidecut-sync --fix` adds a missing Read this when or Decisions section to AGENTS.md from the template, in order, and `AGENTS_SECTIONS` names which sections are missing or unexpected.
+
+### Fixed
+
+- `BLOAT_SMALL_REF` no longer flags a short reference or example that a test, script, server file or another skill reads by its path.
+- `SERVER_BUILD` tells a checkout that lists esbuild but has no `node_modules` to run `npm ci`, instead of telling it to add esbuild to devDependencies.
+
 ## [2.20.0] - 2026-11-29
 
 ### Added

@@ -17,6 +17,8 @@ Keep the whole description at 400 characters or fewer. A longer one usually repe
 - Lead with what the skill does for the user in their own words, then when to use it.
 - Keep machinery words (`worktree`, `MCP`, `manifest`, `CI`, `trace`, `harness`, `orchestration`, `pipeline`, `lifecycle`, `workflow`), stock fillers (`seamless`, `production-grade`, `powerful`, `robust`) and counts of tests, pull requests, skills or tools out of the first sentence. Mention internals later only if routing needs them.
 - Name the result, not the method: "Creates a plugin repo ready for both hosts", not "Runs the manifest scaffolder".
+- List every job the body handles in "Use when", in the words a user would type for it. A job the body covers but the description leaves out is a job the skill won't be opened for.
+- Never let "Not for" exclude a job this skill handles. "Not for cleanup itself" on a skill that informs cleanup sends agents away from both skills.
 - Each trigger situation is a short phrase separated by commas, with no comma before the final "or".
 - Leave out anything that is true of every skill, such as "follows the house style".
 
@@ -31,6 +33,7 @@ Example:
 | --- | --- |
 | Fires on a near miss | Add that request to "Not for" with the skill that owns it |
 | Never fires | Add the user's own phrasing to "Use when" |
+| Never fires for one job the body handles | Add that job's phrasing to "Use when" and check "Not for" doesn't exclude it |
 | Two skills fire together | Give each a "Not for" that names the other |
 | Fires for an unrelated topic | Remove broad words such as "tooling" from "Use when" |
 

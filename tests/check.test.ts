@@ -811,12 +811,27 @@ test('the stamp hash is the one every stamped repo already records', () => {
 test('a repo without esbuild is told the checker needs it, not just that a module is missing', () => {
   const repo = copy();
   repo.rm('node_modules');
+  repo.edit('package.json', (text) => {
+    const pkg = JSON.parse(text);
+    delete pkg.devDependencies.esbuild;
+    return `${JSON.stringify(pkg, null, 2)}\n`;
+  });
   const report = new Report();
   checkRepo(repo.root, report);
   const build = report.problems.find((p) => p.code === 'SERVER_BUILD');
   expect(build?.message).toContain("esbuild isn't installed");
   expect(build?.message).toContain("Bun's bundler can't stand in");
   expect(build?.fix).toMatch(/Add esbuild \d+\.\d+\.\d+ to devDependencies/);
+});
+
+test('a checkout that lists esbuild but has no node_modules is told to install', () => {
+  const repo = copy();
+  repo.rm('node_modules');
+  const report = new Report();
+  checkRepo(repo.root, report);
+  const build = report.problems.find((p) => p.code === 'SERVER_BUILD');
+  expect(build?.message).toContain('has no node_modules');
+  expect(build?.fix).toBe('Run `npm ci` in the repo, then check again.');
 });
 
 describe('required checks', () => {
@@ -1522,6 +1537,36 @@ for (const heading of ['Solo Workflow', 'Sidecut Solo']) {
   });
 }
 
+test('missing AGENTS.md sections are named, and the fix adds them in order', () => {
+  const r = copy();
+  const full = r.read('AGENTS.md');
+  r.edit('AGENTS.md', (text) =>
+    text
+      .replace(/## Read this when\n[\s\S]*?(?=## Commands)/, '')
+      .replace(/## Decisions\n[\s\S]*?(?=<!-- solo-workflow:start -->|$)/, ''),
+  );
+  const report = new Report();
+  checkRepo(r.root, report);
+  const problem = report.problems.find((p) => p.code === 'AGENTS_SECTIONS');
+  expect(problem?.message).toContain('missing Read this when, Decisions');
+  const fix = report.fixes.find((f) => f.code === 'AGENTS_SECTIONS');
+  expect(fix).toBeDefined();
+  r.write('AGENTS.md', fix?.apply(r.read('AGENTS.md')) ?? '');
+  expect(codes(r.root)).not.toContain('AGENTS_SECTIONS');
+  const order = (text: string) => [...text.matchAll(/^## (.+)$/gm)].map((m) => m[1]);
+  expect(order(r.read('AGENTS.md'))).toEqual(order(full));
+});
+
+test('an unexpected AGENTS.md section is named and left to the author', () => {
+  const r = copy();
+  r.edit('AGENTS.md', (t) => t.replace('## Rules', '## Notes'));
+  const report = new Report();
+  checkRepo(r.root, report);
+  const problem = report.problems.find((p) => p.code === 'AGENTS_SECTIONS');
+  expect(problem?.message).toContain('missing Rules; not expected: Notes');
+  expect(report.fixes.some((f) => f.code === 'AGENTS_SECTIONS')).toBe(false);
+});
+
 test('a renamed plugin explicitly retains full repo checks and sync identity', () => {
   const r = appRepo();
   r.json('package.json', (v) => {
@@ -2091,6 +2136,22 @@ describe('text across the repo', () => {
     });
     const report = run(repo.root, { fast: true });
     expect(advised(report)).toEqual([`BLOAT_SMALL_REF ${skill}/references/tips.md`]);
+  });
+
+  test('a short reference a test reads by its path is not flagged', () => {
+    const skill = 'plugins/demo/skills/demo-plan';
+    const files = {
+      [`${skill}/SKILL.md`]: '---\nname: demo-plan\n---\n\nRead [tips](references/tips.md).\n',
+      [`${skill}/references/tips.md`]: '# Tips\n\nKeep it short.\n',
+    };
+    expect(advised(run(appFolder(files).root, { fast: true }))).toEqual([
+      `BLOAT_SMALL_REF ${skill}/references/tips.md`,
+    ]);
+    const read = appFolder({
+      ...files,
+      'tests/tips.test.ts': "readFileSync(join(PLUGIN, 'skills/demo-plan/references/tips.md'));\n",
+    });
+    expect(advised(run(read.root, { fast: true }))).toEqual([]);
   });
 
   test('two identical docs block unless one is generated', () => {

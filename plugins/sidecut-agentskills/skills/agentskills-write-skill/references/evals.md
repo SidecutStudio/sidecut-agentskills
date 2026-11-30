@@ -62,3 +62,13 @@ npm run eval -- --case "<skill>-*" --ablation none
 The dev command stages the plugin and cases in a temporary folder, runs Claude Code with publication disabled, and removes the staged files. Reports go in the ignored repository folder `eval-results/`. Evals may use model credits; run them only with permission.
 
 Run every case after changing any description in the plugin. A case that fails twice in a row is a description problem; fix it with [descriptions.md](descriptions.md).
+
+## On a second host
+
+Claude Code's cases don't show whether other agents open the skill. Try each job phrase from the description on a cheaper agent, such as agy, with Agent Issue: write the definition with `sidecut-eval-bench:eval-bench-write-definition` and run it with `sidecut-eval-bench:eval-bench-start-run`. The description is what's under test, so keep the skill's name out of the prompt.
+
+- Pair a plain prompt with a near miss that should leave the skill quiet, and compare the same agent with and without the plugin.
+- Give each definition its own fixture repo. Agents that share a folder read the other fixtures and their answers.
+- Add two free `command` variants, one giving the right answers and one the wrong ones, and run them before any paid run to prove the graders pass and fail as they should.
+- Cap every agent with `maxTurns` and `maxTokens`. Uncapped Gemini CLI sessions have run about 1M tokens each.
+- Read the cells, not just the pass rate: an agent can pass on plain commands without opening the skill at all.

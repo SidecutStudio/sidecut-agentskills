@@ -23268,7 +23268,7 @@ function checkDocs(root, kind, fleet, report) {
   checkPointers(markdown, report);
   if (kind !== "data") checkOrphans(markdown, texts, report);
   checkBudgets(markdown, kind, report);
-  checkSmallRefs(markdown, report);
+  checkSmallRefs(markdown, texts, report);
   checkDuplicates(root, markdown, report);
   checkCopy(texts, kind, report);
   checkLeaks(root, kind, texts, fleet, report);
@@ -23383,17 +23383,21 @@ function checkBudgets(markdown, kind, report) {
   }
 }
 var SMALL_REF = 30;
-function checkSmallRefs(markdown, report) {
+function checkSmallRefs(markdown, texts, report) {
   const skills = markdown.filter((t) => /^plugins\/[^/]+\/skills\/[^/]+\/SKILL\.md$/.test(t.file));
   for (const t of markdown) {
     const m = /^(plugins\/[^/]+\/skills\/[^/]+)\/(.+\.md)$/.exec(t.file);
-    if (!m || basename3(t.file) === "SKILL.md") continue;
+    if (!m?.[1] || basename3(t.file) === "SKILL.md") continue;
     if (t.text.split("\n").filter((l) => l.trim()).length >= SMALL_REF) continue;
     const name = basename3(t.file);
     const readers = skills.filter(
       (s) => s.file.startsWith(`${m[1]}/`) || s.text.includes(name)
     ).length;
-    if (readers <= 1)
+    const fromPlugin = t.file.split("/").slice(2).join("/");
+    const readOutside = texts.some(
+      (o) => !o.file.startsWith(`${m[1]}/`) && basename3(o.file) !== "CHANGELOG.md" && o.text.includes(fromPlugin)
+    );
+    if (readers <= 1 && !readOutside)
       report.add(
         "BLOAT_SMALL_REF",
         t.file,
@@ -24192,12 +24196,13 @@ function checkServer(pluginDir, root, report) {
     try {
       build2 = createRequire(join9(root, "package.json"))("esbuild").buildSync;
     } catch {
+      const listed = devDependencies(root).esbuild !== void 0;
       report.add(
         "SERVER_BUILD",
         where,
         void 0,
-        "The server can't be checked: sidecut-check builds it with esbuild from this repo's devDependencies, and esbuild isn't installed. Bun's bundler can't stand in, because the check compares the bytes of the two builds.",
-        `Add esbuild ${ESBUILD} to devDependencies, install, and build server/index.mjs with it using the options in the template's scripts/build-server.ts.`
+        listed ? "The server can't be checked: esbuild is in devDependencies but isn't installed, so this checkout has no node_modules. Bun's bundler can't stand in, because the check compares the bytes of the two builds." : "The server can't be checked: sidecut-check builds it with esbuild from this repo's devDependencies, and esbuild isn't installed. Bun's bundler can't stand in, because the check compares the bytes of the two builds.",
+        listed ? "Run `npm ci` in the repo, then check again." : `Add esbuild ${ESBUILD} to devDependencies, install, and build server/index.mjs with it using the options in the template's scripts/build-server.ts.`
       );
       return null;
     }
@@ -24319,6 +24324,14 @@ function checkServer(pluginDir, root, report) {
     }
   }
   return new Map(listing.tools.map((t) => [t.name, t.annotations?.readOnlyHint === true]));
+}
+function devDependencies(root) {
+  try {
+    const pkg = JSON.parse(readFileSync9(join9(root, "package.json"), "utf8"));
+    return pkg && typeof pkg.devDependencies === "object" ? pkg.devDependencies : {};
+  } catch {
+    return {};
+  }
 }
 
 // plugins/sidecut-agentskills/server/src/check/skills.ts
@@ -26359,6 +26372,40 @@ function inOrder2(script, steps) {
   return at === steps.length;
 }
 var AGENTS_SECTIONS = ["Read this when", "Commands", "Layout", "Rules", "Decisions"];
+var AGENTS_STUBS = {
+  "Read this when": "| You're working on | Read |\n| --- | --- |\n| What the plugin does, installing it | [README.md](README.md) |\n| What changed in each version | [CHANGELOG.md](CHANGELOG.md) |",
+  Decisions: "- One line per settled decision an agent would otherwise reopen, with no dates or history."
+};
+function withAgentsSections(text2) {
+  const lines = text2.split("\n");
+  const at = /* @__PURE__ */ new Map();
+  let fenced2 = false;
+  lines.forEach((line, i) => {
+    if (/^\s*(```|~~~)/.test(line)) fenced2 = !fenced2;
+    const m = fenced2 ? null : /^## (.+?)\s*$/.exec(line);
+    if (m?.[1] && !at.has(m[1])) at.set(m[1], i);
+  });
+  const soloAt = lines.findIndex((l) => l.includes(SOLO_START));
+  const inserts = [];
+  AGENTS_SECTIONS.forEach((name, index) => {
+    const stub = AGENTS_STUBS[name];
+    if (at.has(name) || stub === void 0) return;
+    const next = AGENTS_SECTIONS.slice(index + 1).map((s) => at.get(s)).find((n) => n !== void 0);
+    const where = next ?? (soloAt >= 0 ? soloAt : lines.length);
+    inserts.push([where, `## ${name}
+
+${stub}
+`]);
+  });
+  for (const [where, block] of inserts.sort((a, b) => b[0] - a[0])) {
+    if (where < lines.length) lines.splice(where, 0, ...block.split("\n"));
+    else {
+      while (lines.length && lines.at(-1) === "") lines.pop();
+      lines.push("", ...block.split("\n"));
+    }
+  }
+  return lines.join("\n");
+}
 var isRealDir = (path) => {
   const stat = lstatSync4(path);
   return stat.isDirectory() && !stat.isSymbolicLink();
@@ -26545,12 +26592,20 @@ function checkAgents(root, id, scripts, report) {
   const solo = current().workflow === "solo";
   const before = found.filter((s) => !SOLO_HEADINGS.includes(s));
   if (before.join("|") !== AGENTS_SECTIONS.join("|")) {
+    const missing = AGENTS_SECTIONS.filter((s) => !before.includes(s));
+    const extra = before.filter((s) => !AGENTS_SECTIONS.includes(s));
+    const fixable = extra.length === 0 && missing.length > 0 && missing.every((s) => s in AGENTS_STUBS) && AGENTS_SECTIONS.filter((s) => before.includes(s)).join("|") === before.join("|");
+    const parts = [
+      missing.length ? `missing ${missing.join(", ")}` : "",
+      extra.length ? `not expected: ${extra.join(", ")}` : ""
+    ].filter(Boolean);
     report.add(
       "AGENTS_SECTIONS",
       "AGENTS.md",
       void 0,
-      `Sections are not ${AGENTS_SECTIONS.join(", ")}.`,
-      solo ? `Use exactly those, then the ${SOLO_HEADINGS[0]} section.` : "Use exactly those."
+      `Sections are not ${AGENTS_SECTIONS.join(", ")}${parts.length ? ` (${parts.join("; ")})` : ""}.`,
+      fixable ? "Run `npm exec --no -- sidecut-sync --fix`, which adds the missing sections in order, then fill them in." : solo ? `Use exactly those, then the ${SOLO_HEADINGS[0]} section.` : "Use exactly those.",
+      fixable ? { what: `Added ${missing.join(" and ")} to AGENTS.md.`, apply: withAgentsSections } : void 0
     );
   }
   const ending = new RegExp(`${escapeRegExp(SOLO_START)}[\\s\\S]*${escapeRegExp(SOLO_END)}\\n$`);

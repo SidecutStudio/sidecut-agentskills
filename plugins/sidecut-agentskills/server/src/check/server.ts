@@ -126,12 +126,18 @@ export function checkServer(pluginDir: string, root: string, report: Report): Se
     } catch {
       // Bun's bundler writes different bytes, so it can't stand in: the check compares this build
       // with the committed bundle byte for byte.
+      // Listed but not installed is a checkout without node_modules, not a missing dependency.
+      const listed = devDependencies(root).esbuild !== undefined;
       report.add(
         'SERVER_BUILD',
         where,
         undefined,
-        "The server can't be checked: sidecut-check builds it with esbuild from this repo's devDependencies, and esbuild isn't installed. Bun's bundler can't stand in, because the check compares the bytes of the two builds.",
-        `Add esbuild ${ESBUILD} to devDependencies, install, and build server/index.mjs with it using the options in the template's scripts/build-server.ts.`,
+        listed
+          ? "The server can't be checked: esbuild is in devDependencies but isn't installed, so this checkout has no node_modules. Bun's bundler can't stand in, because the check compares the bytes of the two builds."
+          : "The server can't be checked: sidecut-check builds it with esbuild from this repo's devDependencies, and esbuild isn't installed. Bun's bundler can't stand in, because the check compares the bytes of the two builds.",
+        listed
+          ? 'Run `npm ci` in the repo, then check again.'
+          : `Add esbuild ${ESBUILD} to devDependencies, install, and build server/index.mjs with it using the options in the template's scripts/build-server.ts.`,
       );
       return null;
     }
@@ -258,4 +264,14 @@ export function checkServer(pluginDir: string, root: string, report: Report): Se
     }
   }
   return new Map(listing.tools.map((t) => [t.name, t.annotations?.readOnlyHint === true]));
+}
+
+/** The repo's devDependencies, or none when package.json is missing or unreadable. */
+function devDependencies(root: string): Record<string, string> {
+  try {
+    const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+    return pkg && typeof pkg.devDependencies === 'object' ? pkg.devDependencies : {};
+  } catch {
+    return {};
+  }
 }

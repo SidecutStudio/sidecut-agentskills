@@ -80,6 +80,46 @@ function inOrder(script: string, steps: string[]): boolean {
 }
 const AGENTS_SECTIONS = ['Read this when', 'Commands', 'Layout', 'Rules', 'Decisions'];
 
+/** What sync --fix writes for a missing AGENTS.md section that has one obvious starting point. */
+const AGENTS_STUBS: Record<string, string> = {
+  'Read this when':
+    "| You're working on | Read |\n| --- | --- |\n| What the plugin does, installing it | [README.md](README.md) |\n| What changed in each version | [CHANGELOG.md](CHANGELOG.md) |",
+  Decisions:
+    '- One line per settled decision an agent would otherwise reopen, with no dates or history.',
+};
+
+/** AGENTS.md with each missing stub section added before the next required one, in order. */
+export function withAgentsSections(text: string): string {
+  const lines = text.split('\n');
+  const at = new Map<string, number>();
+  let fenced = false;
+  lines.forEach((line, i) => {
+    if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
+    const m = fenced ? null : /^## (.+?)\s*$/.exec(line);
+    if (m?.[1] && !at.has(m[1])) at.set(m[1], i);
+  });
+  const soloAt = lines.findIndex((l) => l.includes(SOLO_START));
+  const inserts: [number, string][] = [];
+  AGENTS_SECTIONS.forEach((name, index) => {
+    const stub = AGENTS_STUBS[name];
+    if (at.has(name) || stub === undefined) return;
+    const next = AGENTS_SECTIONS.slice(index + 1)
+      .map((s) => at.get(s))
+      .find((n) => n !== undefined);
+    const where = next ?? (soloAt >= 0 ? soloAt : lines.length);
+    inserts.push([where, `## ${name}\n\n${stub}\n`]);
+  });
+  for (const [where, block] of inserts.sort((a, b) => b[0] - a[0])) {
+    if (where < lines.length) lines.splice(where, 0, ...block.split('\n'));
+    else {
+      // At the end: one blank line before the section and a final newline after it.
+      while (lines.length && lines.at(-1) === '') lines.pop();
+      lines.push('', ...block.split('\n'));
+    }
+  }
+  return lines.join('\n');
+}
+
 const isRealDir = (path: string) => {
   const stat = lstatSync(path);
   return stat.isDirectory() && !stat.isSymbolicLink();
@@ -306,12 +346,31 @@ function checkAgents(
   const solo = current().workflow === 'solo';
   const before = found.filter((s) => !SOLO_HEADINGS.includes(s));
   if (before.join('|') !== AGENTS_SECTIONS.join('|')) {
+    const missing = AGENTS_SECTIONS.filter((s) => !before.includes(s));
+    const extra = before.filter((s) => !AGENTS_SECTIONS.includes(s));
+    // Only missing stub sections, with the rest in order, have one right answer.
+    const fixable =
+      extra.length === 0 &&
+      missing.length > 0 &&
+      missing.every((s) => s in AGENTS_STUBS) &&
+      AGENTS_SECTIONS.filter((s) => before.includes(s)).join('|') === before.join('|');
+    const parts = [
+      missing.length ? `missing ${missing.join(', ')}` : '',
+      extra.length ? `not expected: ${extra.join(', ')}` : '',
+    ].filter(Boolean);
     report.add(
       'AGENTS_SECTIONS',
       'AGENTS.md',
       undefined,
-      `Sections are not ${AGENTS_SECTIONS.join(', ')}.`,
-      solo ? `Use exactly those, then the ${SOLO_HEADINGS[0]} section.` : 'Use exactly those.',
+      `Sections are not ${AGENTS_SECTIONS.join(', ')}${parts.length ? ` (${parts.join('; ')})` : ''}.`,
+      fixable
+        ? 'Run `npm exec --no -- sidecut-sync --fix`, which adds the missing sections in order, then fill them in.'
+        : solo
+          ? `Use exactly those, then the ${SOLO_HEADINGS[0]} section.`
+          : 'Use exactly those.',
+      fixable
+        ? { what: `Added ${missing.join(' and ')} to AGENTS.md.`, apply: withAgentsSections }
+        : undefined,
     );
   }
   const ending = new RegExp(`${escapeRegExp(SOLO_START)}[\\s\\S]*${escapeRegExp(SOLO_END)}\\n$`);
