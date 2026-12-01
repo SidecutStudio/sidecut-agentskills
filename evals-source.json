@@ -1,11 +1,11 @@
 {
   "note": "These folders are generated. Edit them at their source and sync, or delete this file to own them here.",
-  "commit": "fe3e9a07a03d757be2a1126bcb7920e9589ed6b4",
+  "commit": "f3aad917c8b1497c40a7e2be433612821dc768c9",
   "copies": [
     {
       "path": "evals",
       "from": "triggers/sidecut-agentskills",
-      "hash": "sha256-a71190399499e92cb2ba1bcce76bfa536341bfeae14a214effd200d91bdf01a3"
+      "hash": "sha256-38fa4d40a5be54a54ebfba329d04a813b4eb7e813c4ec5f737f0c12a779c73cb"
     }
   ]
 }

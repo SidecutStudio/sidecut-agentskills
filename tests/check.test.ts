@@ -47,7 +47,7 @@ import { formatRepo } from './format.ts';
 
 const ID = 'sidecut-demo';
 const P = `plugins/${ID}`;
-const SKILL = `${P}/skills/demo-check-status`;
+const SKILL = `${P}/skills/demo-status`;
 const SERVER = `${P}/server/src/index.ts`;
 const repoRoot = join(import.meta.dirname, '..');
 let base = '';
@@ -262,7 +262,7 @@ const cases: [string, (repo: Repo) => void][] = [
   ],
   [
     'SKILL_NAME_FIELD',
-    (r) => r.edit(skillMd, (t) => t.replace('name: demo-check-status', 'name: demo-check-state')),
+    (r) => r.edit(skillMd, (t) => t.replace('name: demo-status', 'name: demo-check-state')),
   ],
   [
     'SKILL_DESCRIPTION_QUOTES',
@@ -311,7 +311,7 @@ const cases: [string, (repo: Repo) => void][] = [
   ['SKILL_FILE_UNEXPECTED', (r) => r.write(`${SKILL}/references/qa/notes.md`, '# Notes\n')],
   [
     'SKILL_OPENAI_YAML',
-    (r) => r.edit(`${SKILL}/agents/openai.yaml`, (t) => t.replace('Check status', 'Status check')),
+    (r) => r.edit(`${SKILL}/agents/openai.yaml`, (t) => t.replace('"Status"', '"Status check"')),
   ],
   [
     'SKILL_LENGTH',
@@ -320,7 +320,7 @@ const cases: [string, (repo: Repo) => void][] = [
         t.replace('## Done when', `${'- Step detail.\n'.repeat(200)}\n## Done when`),
       ),
   ],
-  ['SKILL_TITLE', (r) => r.edit(skillMd, (t) => t.replace('# Check status', '# Status check'))],
+  ['SKILL_TITLE', (r) => r.edit(skillMd, (t) => t.replace('# Status', '# Status check'))],
   [
     'SKILL_LONG_STEP',
     (r) =>
@@ -338,7 +338,22 @@ const cases: [string, (repo: Repo) => void][] = [
         '- When the service refuses the token, say so, point to the token file and stop without retrying.\n';
       r.edit(skillMd, (t) => t.replace('## Done when', `${line}\n## Done when`));
       const other = `${P}/skills/demo-other/SKILL.md`;
-      r.write(other, r.read(skillMd).replaceAll('demo-check-status', 'demo-other'));
+      r.write(other, r.read(skillMd).replaceAll('demo-status', 'demo-other'));
+    },
+  ],
+  [
+    'SKILL_INVOKE_WORDS',
+    (r) => {
+      r.write(
+        `${P}/server/data/big-guide.md`,
+        `# Big guide\n\n${'Read the setting and say what it means. '.repeat(600)}\n`,
+      );
+      r.edit(skillMd, (t) =>
+        t.replace(
+          '## Done when',
+          'Follow `server/data/big-guide.md` from the loaded plugin root.\n\n## Done when',
+        ),
+      );
     },
   ],
   [
@@ -422,14 +437,12 @@ const cases: [string, (repo: Repo) => void][] = [
   [
     'EVAL_NAME',
     (r) =>
-      cpSync(
-        join(r.root, `evals/demo-check-status-trigger`),
-        join(r.root, `evals/status-trigger`),
-        { recursive: true },
-      ),
+      cpSync(join(r.root, `evals/demo-status-trigger`), join(r.root, `evals/status-trigger`), {
+        recursive: true,
+      }),
   ],
-  ['EVAL_PROMPT', (r) => r.rm(`evals/demo-check-status-trigger/prompt.md`)],
-  ['EVAL_GRADERS', (r) => r.rm(`evals/demo-check-status-trigger/graders`)],
+  ['EVAL_PROMPT', (r) => r.rm(`evals/demo-status-trigger/prompt.md`)],
+  ['EVAL_GRADERS', (r) => r.rm(`evals/demo-status-trigger/graders`)],
   ['PLUGIN_ENTRY_UNEXPECTED', (r) => r.write(`${P}/evals/unwanted/prompt.md`, '---\n')],
   ['EVAL_MISSING', (r) => r.rm('evals')],
   [
@@ -626,9 +639,7 @@ const cases: [string, (repo: Repo) => void][] = [
   [
     'README_SKILLS',
     (r) =>
-      r.edit(`${P}/README.md`, (t) =>
-        t.replace('| `demo-check-status` |', '| `demo-check-state` |'),
-      ),
+      r.edit(`${P}/README.md`, (t) => t.replace('| `demo-status` |', '| `demo-check-state` |')),
   ],
   [
     'README_INSTALL_BLOCK',
@@ -748,7 +759,7 @@ test('evals copied from another repo pass while they match their recorded hash',
   stamp(treeHash(join(repo.root, 'evals')));
   expect(codes(repo.root)).not.toContain('EVAL_SOURCE');
   expect(codes(repo.root)).not.toContain('REPO_ENTRY_UNEXPECTED');
-  repo.append('evals/demo-check-status-trigger/prompt.md', 'Edited here.\n');
+  repo.append('evals/demo-status-trigger/prompt.md', 'Edited here.\n');
   expect(codes(repo.root)).toContain('EVAL_SOURCE');
   stamp('sha256-0');
   repo.json('evals-source.json', (v) =>
@@ -778,7 +789,7 @@ test('the evals stamp has one hash, and sidecut-evals-stamp checks it in any rep
       encoding: 'utf8',
     });
   expect(stamp().status).toBe(0);
-  repo.append('evals/demo-check-status-trigger/prompt.md', 'Edited here.\n');
+  repo.append('evals/demo-status-trigger/prompt.md', 'Edited here.\n');
   const edited = stamp();
   expect(edited.status).toBe(1);
   expect(edited.stderr).toContain("evals doesn't match the hash in evals-source.json.");
@@ -1107,7 +1118,7 @@ test('a freshly generated repo has no problems', () => {
 
 test('a plugin starts with a status trigger and a near miss about a different plugin', () => {
   const r = copy();
-  expect(r.read('evals/demo-check-status-trigger/prompt.md')).toContain(
+  expect(r.read('evals/demo-status-trigger/prompt.md')).toContain(
     'I just updated Sidecut Demo and its tools disappeared.',
   );
   expect(r.read('evals/negative-unrelated/prompt.md')).toContain(
@@ -1162,7 +1173,7 @@ test('a specialist eval does not cover the router', () => {
   const grader = r.read('evals/demo-trigger/graders/skill-fired.md');
   const pattern = new RegExp(grader.match(/^input_match: '(.*)'$/m)?.[1] ?? '');
   expect(pattern.test(JSON.stringify({ skill: `${ID}:demo` }))).toBe(true);
-  expect(pattern.test(JSON.stringify({ skill: `${ID}:demo-check-status` }))).toBe(false);
+  expect(pattern.test(JSON.stringify({ skill: `${ID}:demo-status` }))).toBe(false);
   expect(codes(r.root)).not.toContain('EVAL_MISSING');
   r.rm('evals/demo-trigger');
   expect(codes(r.root)).toContain('EVAL_MISSING');
@@ -1428,6 +1439,7 @@ describe('each rule catches its problem', () => {
           'README_OPENING',
           'SKILL_LONG_STEP',
           'SKILL_REPEATED_TEXT',
+          'SKILL_INVOKE_WORDS',
         ].includes(code)
       ) {
         expect(report.advisories.map((p) => p.code)).toContain(code);
@@ -2802,7 +2814,7 @@ describe('trustworthy blocking vs warning checks', () => {
     for (const file of ['README.md', `${P}/README.md`])
       tableFirst.write(
         file,
-        '# Sidecut Demo\n\n**Shows how a plugin works.**\n\n## What it does\n\n| Skill | Does |\n| --- | --- |\n| `demo-check-status` | Checks that Sidecut Demo is running and reports its version. |\n\n## Install\n\n```text\n/plugin install sidecut-demo@sidecut-plugins\n```\n',
+        '# Sidecut Demo\n\n**Shows how a plugin works.**\n\n## What it does\n\n| Skill | Does |\n| --- | --- |\n| `demo-status` | Checks that Sidecut Demo is running and reports its version. |\n\n## Install\n\n```text\n/plugin install sidecut-demo@sidecut-plugins\n```\n',
       );
     expect(found(run(tableFirst.root))).toContain(`README_SECTIONS ${P}/README.md`);
 
@@ -2810,7 +2822,7 @@ describe('trustworthy blocking vs warning checks', () => {
     for (const file of ['README.md', `${P}/README.md`])
       tableBeforeFeatures.write(
         file,
-        '# Sidecut Demo\n\n**Shows how a plugin works.**\n\n## Install\n\n```text\n/plugin install sidecut-demo@sidecut-plugins\n```\n\n## What it does\n\n| Skill | Does |\n| --- | --- |\n| `demo-check-status` | Checks that Sidecut Demo is running and reports its version. |\n\n## Features\n\n### Status check\n\nChecks status.\n',
+        '# Sidecut Demo\n\n**Shows how a plugin works.**\n\n## Install\n\n```text\n/plugin install sidecut-demo@sidecut-plugins\n```\n\n## What it does\n\n| Skill | Does |\n| --- | --- |\n| `demo-status` | Checks that Sidecut Demo is running and reports its version. |\n\n## Features\n\n### Status check\n\nChecks status.\n',
       );
     expect(found(run(tableBeforeFeatures.root))).toContain(`README_SECTIONS ${P}/README.md`);
 
@@ -2845,12 +2857,12 @@ describe('trustworthy blocking vs warning checks', () => {
       `${SKILL}/agents/openai.yaml`,
       [
         'interface:',
-        '  display_name: "Check status"',
+        '  display_name: "Status"',
         '  short_description: "Checks 3 MCP tools in the manifest."',
         '  icon_small: "../../assets/icon.png"',
         '  icon_large: "../../assets/icon.png"',
         '  brand_color: "#FF6B00"',
-        '  default_prompt: "Use $demo-check-status to check 3 MCP tools in the manifest."',
+        '  default_prompt: "Use $demo-status to check 3 MCP tools in the manifest."',
         '',
       ].join('\n'),
     );

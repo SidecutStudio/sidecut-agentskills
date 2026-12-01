@@ -179,7 +179,7 @@ process.stdin.on('end', () => {
           hookSpecificOutput: {
             hookEventName: 'PreToolUse',
             permissionDecision: 'deny',
-            permissionDecisionReason: `${reason} Test hosts only from throwaway folders, as codex-testing.md in agentskills-build-mcp-server describes, and never print what a host config holds.`,
+            permissionDecisionReason: `${reason} Test hosts only from throwaway folders, as codex-testing.md in agentskills-server describes, and never print what a host config holds.`,
           },
         }),
       );

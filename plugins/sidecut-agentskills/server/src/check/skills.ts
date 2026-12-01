@@ -554,7 +554,42 @@ export function checkSkills(
     );
   }
   checkRepeatedText(skillsDir, names, root, report);
+  checkInvokeWords(pluginDir, skillsDir, names, root, report);
   return infos;
+}
+
+/**
+ * Words an agent reads when a skill starts: its SKILL.md and each `server/data/*.md` guide it names.
+ * Superpowers' size test draws the line here; past it, move detail to a reference read on demand.
+ */
+const INVOKE_WORDS = 4000;
+
+function checkInvokeWords(
+  pluginDir: string,
+  skillsDir: string,
+  names: string[],
+  root: string,
+  report: Report,
+): void {
+  const words = (text: string) => text.split(/\s+/).filter(Boolean).length;
+  for (const name of names) {
+    const path = join(skillsDir, name, 'SKILL.md');
+    if (!existsSync(path)) continue;
+    const text = readFileSync(path, 'utf8');
+    const guides = [...new Set(text.match(/server\/data\/[\w./-]+\.md/g) ?? [])].filter((guide) =>
+      existsSync(join(pluginDir, guide)),
+    );
+    let total = words(text);
+    for (const guide of guides) total += words(readFileSync(join(pluginDir, guide), 'utf8'));
+    if (total > INVOKE_WORDS)
+      report.add(
+        'SKILL_INVOKE_WORDS',
+        relative(root, path),
+        undefined,
+        `Starting this skill reads ${total} words, its SKILL.md and the ${guides.length} guides it names, past ${INVOKE_WORDS}.`,
+        'Move detail the skill needs only sometimes into a reference it reads when that case comes up.',
+      );
+  }
 }
 
 /** A step or paragraph longer than this many words is several steps, or detail for a reference. */

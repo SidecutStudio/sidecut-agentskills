@@ -21869,6 +21869,7 @@ var ADVISORY_CODES = [
   "SCAN_TEXT",
   "SKILL_LONG_STEP",
   "SKILL_REPEATED_TEXT",
+  "SKILL_INVOKE_WORDS",
   "DEAD_ORPHAN",
   "DEAD_POINTER",
   "BLOAT_LINES",
@@ -21959,7 +21960,7 @@ var SOLO_BLOCK = `${SOLO_START}
 Follow \`solo-workflow.toml\`. Use the relevant Solo skill, or \`solo\` to route the request.
 ${SOLO_END}`;
 var SIDECUT_DOCS = ["pair-board.md", "docs/context-packs/"];
-var SOLO_SETUP = "Run solo-configure-project.";
+var SOLO_SETUP = "Run solo-setup.";
 var PRIVATE_ACTIONS = /SidecutStudio\/sidecut-ops\/\.github\/actions\//;
 var CI_LAYOUT = "CI, using sidecut-ops' runner picker";
 var SIDECUT_SETTINGS = {
@@ -22480,8 +22481,7 @@ context:
   }
   return files;
 }
-function pluginStarterEvals(id, key, displayName) {
-  const skill = `${key}-check-status`;
+function pluginStarterEvals(id, key, displayName, skill = `${key}-status`) {
   const operand = `${id}:${skill}`;
   const alternatePrompt = /calendar/i.test(displayName) ? other_plugin_status_default.input.prompt.replace(
     "calendar plugin\u2019s scheduling",
@@ -24861,7 +24861,30 @@ function checkSkills(pluginDir, root, report, tools, plugin, brandColor) {
     );
   }
   checkRepeatedText(skillsDir, names, root, report);
+  checkInvokeWords(pluginDir, skillsDir, names, root, report);
   return infos;
+}
+var INVOKE_WORDS = 4e3;
+function checkInvokeWords(pluginDir, skillsDir, names, root, report) {
+  const words = (text2) => text2.split(/\s+/).filter(Boolean).length;
+  for (const name of names) {
+    const path = join10(skillsDir, name, "SKILL.md");
+    if (!existsSync10(path)) continue;
+    const text2 = readFileSync10(path, "utf8");
+    const guides = [...new Set(text2.match(/server\/data\/[\w./-]+\.md/g) ?? [])].filter(
+      (guide) => existsSync10(join10(pluginDir, guide))
+    );
+    let total = words(text2);
+    for (const guide of guides) total += words(readFileSync10(join10(pluginDir, guide), "utf8"));
+    if (total > INVOKE_WORDS)
+      report.add(
+        "SKILL_INVOKE_WORDS",
+        relative7(root, path),
+        void 0,
+        `Starting this skill reads ${total} words, its SKILL.md and the ${guides.length} guides it names, past ${INVOKE_WORDS}.`,
+        "Move detail the skill needs only sometimes into a reference it reads when that case comes up."
+      );
+  }
 }
 var LONG_STEP_WORDS = 120;
 var REPEATED_LINE_WORDS = 12;
@@ -26034,8 +26057,11 @@ function planStarterEvals(root, id, key, kept) {
   if (existsSync12(join12(root, STAMP_FILE)) || !lstatSync3(evals, { throwIfNoEntry: false })?.isDirectory())
     return [];
   const title = displayNameOf(id);
-  const skill = `${key}-check-status`;
-  return [...pluginStarterEvals(id, key, title)].flatMap(([name, next]) => {
+  const legacy = `${key}-check-status`;
+  const skill = lstatSync3(join12(evals, `${legacy}-trigger`), {
+    throwIfNoEntry: false
+  })?.isDirectory() ? legacy : `${key}-status`;
+  return [...pluginStarterEvals(id, key, title, skill)].flatMap(([name, next]) => {
     const dir = join12(evals, name);
     const graders = join12(dir, "graders");
     const positive = name === `${skill}-trigger`;
@@ -27367,7 +27393,7 @@ server.registerTool(
     inputSchema: object({
       plugin: string2().describe("Absolute path to plugins/<plugin-id>"),
       name: string2().describe(
-        "Prefix, verb and object in kebab-case, such as agentskills-write-skill, or the prefix alone for the router"
+        "Prefix, verb and object in kebab-case, such as agentskills-write, or the prefix alone for the router"
       ),
       does: string2().describe("One sentence starting with a third-person verb")
     }),

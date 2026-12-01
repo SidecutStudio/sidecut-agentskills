@@ -320,7 +320,7 @@ server.registerTool(
       name: z
         .string()
         .describe(
-          'Prefix, verb and object in kebab-case, such as agentskills-write-skill, or the prefix alone for the router',
+          'Prefix, verb and object in kebab-case, such as agentskills-write, or the prefix alone for the router',
         ),
       does: z.string().describe('One sentence starting with a third-person verb'),
     }),
