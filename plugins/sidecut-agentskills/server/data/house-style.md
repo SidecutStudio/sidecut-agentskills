@@ -114,6 +114,7 @@ Exact rules block a merge. Heuristic rules can't tell intent, so they are adviso
 | Copies | The same Markdown in two places either has one copy generated (listed under `protected_paths` in the workflow settings) or becomes a link | yes |
 | Owned facts | A fact the profile's ownership map gives to one file (runner labels, plugin and CI action versions, the repo's merge gate) isn't written out elsewhere; point to the owning file. A repo may say its own version | yes |
 | Reserved ports | Another repo's reserved port written out is an advisory (`OWNED_PORT`), since reservations share numbers with framework defaults; a repo may say its own | advisory |
+| Taken ports | Code or config outside history and tests never listens on or defaults to a port the ownership map reserves for another repo (`PORT_TAKEN`), other than framework and database defaults such as 3000, 5173 and 5432; reserve one for the repo first | yes |
 | Retired names | None of the profile's retired names written as names in text people read; a URL, path or package name that still carries one is an identifier and stays. `sidecut-sync --fix` replaces a retired studio name | yes |
 | Dated notes | No "as of", "read on" or "last checked" note with a date; say what is true and link the source | advisory |
 | Pointer-only files | No Markdown file that only sends the reader to another | advisory |

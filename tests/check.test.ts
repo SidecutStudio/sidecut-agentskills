@@ -2227,7 +2227,10 @@ describe('facts another repo owns', () => {
       JSON.stringify({ label: 'sidecut-ci', light_label: 'sidecut-light' }),
     );
     put('sidecut-ops/package.json', '{ "version": "3.12.2" }\n');
-    put('sidecut-cookbook/ports.toml', '[demo-app]\ndev = 3000\n\n[other-app]\ndev = 3100\n');
+    put(
+      'sidecut-cookbook/ports.toml',
+      '[demo-app]\ndev = 3000\n\n[other-app]\ndev = 3100\npreview = 5173\n',
+    );
     put(
       'sidecut-plugins/bundled/sources.json',
       JSON.stringify({ 'sidecut-agent-issue': { repo: 'SidecutStudio/agent-issue' } }),
@@ -2290,6 +2293,38 @@ describe('facts another repo owns', () => {
       /^OWNED_PORT .*reserved for other-app/,
     );
     expect(factsIn('Open http://localhost:3000.')).toEqual([]);
+  });
+
+  function portsIn(file: string, text: string): string[] {
+    const { app, folder } = fleetWith();
+    mkdirSync(join(app.root, file, '..'), { recursive: true });
+    writeFileSync(join(app.root, file), text);
+    const before = process.env.SIDECUT_REPOS;
+    process.env.SIDECUT_REPOS = folder;
+    try {
+      return run(app.root)
+        .problems.filter((p) => p.code === 'PORT_TAKEN')
+        .map((p) => `${p.file}:${p.line} ${p.message}`);
+    } finally {
+      if (before === undefined) delete process.env.SIDECUT_REPOS;
+      else process.env.SIDECUT_REPOS = before;
+    }
+  }
+
+  test("code that uses another repo's reserved port blocks; its own, tests and prose don't", () => {
+    expect(portsIn('vite.config.ts', 'export default { server: { port: 3100 } };\n')[0]).toMatch(
+      /^vite\.config\.ts:1 Uses port 3100, .*reserves for other-app/,
+    );
+    expect(portsIn('src/dev.ts', 'const DEV_PORT = 3100;\n')).toHaveLength(1);
+    expect(portsIn('src/dev.ts', 'listen(Number(env.APP_PORT || 3100));\n')).toHaveLength(1);
+    expect(portsIn('scripts/dev.sh', 'bun run serve --port 3100\n')).toHaveLength(1);
+    expect(portsIn('src/api.ts', "fetch('http://127.0.0.1:3100/api');\n")).toHaveLength(1);
+    expect(portsIn('vite.config.ts', 'export default { server: { port: 3000 } };\n')).toEqual([]);
+    expect(portsIn('src/timing.ts', 'const durationMs = 3100;\n')).toEqual([]);
+    // A framework default another repo also reserved is most likely the framework's.
+    expect(portsIn('src/preview.ts', 'const port = Number(p.port) || 5173;\n')).toEqual([]);
+    expect(portsIn('tests/dev.test.ts', 'const port = 3100;\n')).toEqual([]);
+    expect(portsIn('docs/notes.txt', 'The other app listens on port 3100.\n')).toEqual([]);
   });
 
   test('a version of another plugin or the CI actions blocks', () => {

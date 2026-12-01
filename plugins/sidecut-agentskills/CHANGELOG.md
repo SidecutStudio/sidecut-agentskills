@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.22.0] - 2026-12-01
+
+### Added
+
+- `PORT_TAKEN` blocks code or config, outside history and tests, that listens on or defaults to a port the ownership map reserves for another repo, such as `port: 8750` or `DEV_PORT = 8750`. Framework and database defaults such as 3000, 5173 and 5432 are left out. Offloadr's `bun run dev` had taken Agent Issue's viewer port, and the prose-only `OWNED_PORT` advisory never saw it.
+
 ## [2.21.1] - 2026-11-30
 
 ### Fixed

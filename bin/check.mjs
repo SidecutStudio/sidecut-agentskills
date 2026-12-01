@@ -682,7 +682,7 @@ function checkDocs(root2, kind, fleet, report2) {
   checkDuplicates(root2, markdown, report2);
   checkCopy(texts, kind, report2);
   checkLeaks(root2, kind, texts, fleet, report2);
-  checkOwnedFacts(root2, markdown, fleet, report2);
+  checkOwnedFacts(root2, markdown, texts, fleet, report2);
 }
 function checkRetired(texts, report2) {
   if (current().workflow !== "solo") return;
@@ -1200,7 +1200,7 @@ function detectors(root2, fleet, me, report2) {
   if (unread.length) report2.notes.push(`Owned facts not checked: ${unread.join(", ")}.`);
   return found;
 }
-function checkOwnedFacts(root2, markdown, fleet, report2) {
+function checkOwnedFacts(root2, markdown, texts, fleet, report2) {
   if (current().workflow !== "solo") return;
   if (!fleet) {
     report2.notes.push(
@@ -1225,6 +1225,54 @@ function checkOwnedFacts(root2, markdown, fleet, report2) {
           `Writes out ${what}, which ${where2} owns, so this copy goes stale when it changes.`,
           `Point to ${where2} instead of repeating the value.`
         );
+      }
+    });
+  }
+  checkPortsTaken(texts, fleet, me, report2);
+}
+var PORT_IN_CODE = /\b(?:localhost|127\.0\.0\.1|0\.0\.0\.0):(\d{4,5})\b|(?<![a-z])port(?![a-z])[^\w\n]{0,12}(\d{4,5})\b/gi;
+var DEFAULT_PORTS = /* @__PURE__ */ new Set([
+  3e3,
+  3001,
+  4e3,
+  4173,
+  4200,
+  4321,
+  5e3,
+  5173,
+  5432,
+  6379,
+  8e3,
+  8080,
+  8443,
+  8888,
+  9e3,
+  27017
+]);
+function checkPortsTaken(texts, fleet, me, report2) {
+  const owner = fleet.owners.get("ports");
+  if (!owner || owner.repo === "*" || owner.repo === me) return;
+  const text = fleet.read(owner.repo, owner.path);
+  if (text === null) return;
+  const holder = /* @__PURE__ */ new Map();
+  for (const [repo, values2] of Object.entries(readToml(text)))
+    for (const port of Object.values(values2)) if (typeof port === "number") holder.set(port, repo);
+  const where2 = `${owner.path} in ${owner.repo}`;
+  for (const t of texts) {
+    if (MARKDOWN.test(t.file) || PROSE.test(t.file) || isHistoryOrTest(t.file)) continue;
+    t.text.split("\n").forEach((line, i) => {
+      for (const m of line.matchAll(PORT_IN_CODE)) {
+        const port = Number(m[1] ?? m[2]);
+        const of = holder.get(port);
+        if (!of || of === me || DEFAULT_PORTS.has(port)) continue;
+        report2.add(
+          "PORT_TAKEN",
+          t.file,
+          i + 1,
+          `Uses port ${port}, which ${where2} reserves for ${of}, so the two can't run at once.`,
+          `Use a port ${where2} reserves for ${me}, or reserve a free one there first.`
+        );
+        return;
       }
     });
   }
