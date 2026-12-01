@@ -54,7 +54,7 @@ function runSkillLog(env: Record<string, string>, call: object): string {
   }
 }
 
-const skill = '{{key}}-check-status';
+const skill = '{{key}}-status';
 const on = { {{NS}}_SKILL_LOG: '1' };
 // Claude Code runs a skill through its Skill tool; Codex reads the SKILL.md with a shell command.
 const claude = (name: string) => ({ tool_name: 'Skill', tool_input: { skill: name } });

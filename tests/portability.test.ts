@@ -62,11 +62,11 @@ const RULES: Rule[] = [
     allow: {
       files: [
         `${plugin}/server/data/house-style.md`,
-        `${plugin}/skills/agentskills-write-skill/SKILL.md`,
-        `${plugin}/skills/agentskills-write-skill/references/evals.md`,
+        `${plugin}/skills/agentskills-write/SKILL.md`,
+        `${plugin}/skills/agentskills-write/references/evals.md`,
         `${plugin}/CHANGELOG.md`,
       ],
-      why: 'the second-host trigger test runs on Agent Issue, which the house style and agentskills-write-skill name',
+      why: 'the second-host trigger test runs on Agent Issue, which the house style and agentskills-write name',
     },
   },
   {

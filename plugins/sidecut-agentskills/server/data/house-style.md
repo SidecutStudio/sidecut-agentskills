@@ -121,6 +121,7 @@ Exact rules block a merge. Heuristic rules can't tell intent, so they are adviso
 | AGENTS.md budget | 200 lines and 32 KiB at most: it loads on every task, and Codex stops reading at 32 KiB | advisory |
 | Unlinked Markdown | Every Markdown file is linked or named somewhere, unless a host loads it by name | advisory |
 | Long docs | A doc over 500 lines is split by what readers come for | advisory |
+| Words a skill loads | A skill's SKILL.md plus the `server/data/` guides it names stay at 4,000 words or fewer, from Superpowers' size test; past that, move detail it needs only sometimes into a reference (`SKILL_INVOKE_WORDS`) | advisory |
 | Small references | A reference file under 30 lines that only one skill reads goes into that SKILL.md, unless a test, script, server file or another skill reads it by its path | advisory |
 | Stock phrases and hedges | Say the specific thing instead ("seamless", "robust", "it's worth noting") | advisory |
 | The owner in public copy | READMEs and a site's pages (`src/`, `web/src/`, `public/`, `content/`, `pages/`) never describe the person behind the work, such as "built by a solo maker"; describing who it's for is fine | advisory |
@@ -384,8 +385,8 @@ The only telemetry a plugin made with Agentskills has.
 | Record | One JSON line per skill run with `time`, `plugin`, `skill`, `host` (`claude-code`, `codex` or `antigravity`) and nothing else | yes |
 | Location | `~/.<ns>/skill-log.jsonl`, never sent anywhere | yes |
 | Ownership | Records only this plugin's skills | yes |
-| Mentions in skills | None; skills never ask the agent to log, report or send feedback. A skill that reads usage back to the user, as `agentskills-show-usage` does, is the one exception | review |
-| Reading it | `agentskills-show-usage` reads this log for every plugin that keeps it, so no plugin ships its own reader for it. A plugin with richer usage data of its own may add a `<prefix>-show-usage` skill for that data. It checks recording still works before reporting | review |
+| Mentions in skills | None; skills never ask the agent to log, report or send feedback. A skill that reads usage back to the user, as `agentskills-usage` does, is the one exception | review |
+| Reading it | `agentskills-usage` reads this log for every plugin that keeps it, so no plugin ships its own reader for it. A plugin with richer usage data of its own may add a `<prefix>-usage` skill for that data. It checks recording still works before reporting | review |
 
 ## Wording
 
@@ -421,7 +422,7 @@ For agent tooling, these visuals fit:
 
 Keep the owning skill's review groups, severity, parity checks and verification requirements. Distinguish proposed behavior from observed results.
 
-A saved HTML report isn't an MCP App. Building a live chat view needs the view procedure in `agentskills-build-mcp-server` and separate host verification.
+A saved HTML report isn't an MCP App. Building a live chat view needs the view procedure in `agentskills-server` and separate host verification.
 
 ## Markdown
 

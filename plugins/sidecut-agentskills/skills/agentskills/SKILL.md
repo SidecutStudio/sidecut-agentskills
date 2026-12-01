@@ -14,18 +14,18 @@ Picks the one skill in this plugin that fits the request and hands over to it. E
 
 | Need | Skill |
 | --- | --- |
-| A new plugin or a new plugin repo | `agentskills-create-plugin` |
-| A new skill, or a skill that triggers badly, runs long or needs evals | `agentskills-write-skill` |
-| A new or changed MCP tool, a view drawn in the chat, or a hosted MCP server or managed app connector bundled | `agentskills-build-mcp-server` |
-| Something that happens on its own: a hook, a subagent or a CI job | `agentskills-design-workflow` |
-| A check of a plugin against the house style, changing nothing | `agentskills-review-plugin` |
-| An older plugin brought into the house style without losing anything | `agentskills-rebuild-plugin` |
-| A new version released to its marketplace | `agentskills-publish-plugin` |
-| Which plugin skills ran, in which host, and whether the log is on | `agentskills-show-usage` |
+| A new plugin or a new plugin repo | `agentskills-create` |
+| A new skill, or a skill that triggers badly, runs long or needs evals | `agentskills-write` |
+| A new or changed MCP tool, a view drawn in the chat, or a hosted MCP server or managed app connector bundled | `agentskills-server` |
+| Something that happens on its own: a hook, a subagent or a CI job | `agentskills-automate` |
+| A check of a plugin against the house style, changing nothing | `agentskills-review` |
+| An older plugin brought into the house style without losing anything | `agentskills-rebuild` |
+| A new version released to its marketplace | `agentskills-publish` |
+| Which plugin skills ran, in which host, and whether the log is on | `agentskills-usage` |
 
 When the purpose is missing and would change the route, ask before handing over. Follow `server/data/user-input.md` from the loaded plugin root.
 
-When a request spans several, start with the one whose result the others need: `agentskills-create-plugin` before `agentskills-write-skill`, and `agentskills-review-plugin` before `agentskills-rebuild-plugin`.
+When a request spans several, start with the one whose result the others need: `agentskills-create` before `agentskills-write`, and `agentskills-review` before `agentskills-rebuild`.
 
 For work that benefits from visual explanation, read `server/data/visual-reports.md` from the loaded plugin root. When it picks HTML, build the report with `server/data/visual-report-build.md` and the packaged layout and tokens.
 

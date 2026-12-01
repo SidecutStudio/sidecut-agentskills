@@ -24,6 +24,7 @@ import {
   planSync,
   usesBun,
 } from '../plugins/sidecut-agentskills/server/src/check/sync.ts';
+import { pluginStarterEvals } from '../plugins/sidecut-agentskills/server/src/eval-fixtures.ts';
 import { ownVersion, scaffoldPlugin } from '../plugins/sidecut-agentskills/server/src/scaffold.ts';
 
 const ID = 'sidecut-demo';
@@ -73,17 +74,30 @@ const pkg = (root: string, change: (v: Pkg) => void) => {
 };
 const files = (root: string) => planSync(root, vars).map((c) => c.file);
 
-const oldPrompt = 'evals/demo-check-status-trigger/prompt.md';
-const oldGrader = 'evals/demo-check-status-trigger/graders/skill-fired.md';
+// A plugin made before 2.25.0 calls its status skill demo-check-status; its starter evals keep that name.
+const oldCase = 'evals/demo-check-status-trigger';
+const oldPrompt = `${oldCase}/prompt.md`;
+const oldGrader = `${oldCase}/graders/skill-fired.md`;
+const legacyStarter = pluginStarterEvals(ID, 'demo', 'Sidecut Demo', 'demo-check-status').get(
+  'demo-check-status-trigger',
+);
 
 function legacyStatusCase(root: string): void {
+  rmSync(join(root, 'evals/demo-status-trigger'), { recursive: true });
+  mkdirSync(join(root, `${oldCase}/graders`), { recursive: true });
   write(
     root,
     oldPrompt,
-    read(base, oldPrompt).replace(
-      'I just updated Sidecut Demo and its tools disappeared. Can you check whether it is connected and what version is running?',
+    [
+      '---',
+      'tags: [trigger]',
+      'runs: 1',
+      'max_turns: 6',
+      'allowed_tools: [Read, Glob, Grep, Skill]',
+      '---',
       'Is Sidecut Demo working? Check its server.',
-    ),
+      '',
+    ].join('\n'),
   );
   write(
     root,
@@ -308,8 +322,9 @@ test('checker and sync agree on the untouched starter update and protect dirty f
   git(root, 'add', '-A');
   git(root, 'commit', '-qm', 'old starter');
   expect(cli(root).status).toBe(0);
-  expect(read(root, oldPrompt)).toBe(read(base, oldPrompt));
-  expect(read(root, oldGrader)).toBe(read(base, oldGrader));
+  expect(read(root, oldPrompt)).toBe(legacyStarter?.get('prompt.md'));
+  expect(read(root, oldGrader)).toBe(legacyStarter?.get('graders/skill-fired.md'));
+  expect(read(root, oldGrader)).toContain('sidecut-demo:demo-check-status');
   expect(planSync(root, vars)).toEqual([]);
 });
 
@@ -519,7 +534,7 @@ test('the usage log hook records skill reads from Claude Code, Codex and Antigra
   const root = copy();
   const home = mkdtempSync(join(tmpdir(), 'sidecut-hook-home-'));
   scratch.push(home);
-  const skill = `${root}/${P}/skills/demo-check-status/SKILL.md`;
+  const skill = `${root}/${P}/skills/demo-status/SKILL.md`;
   const run = (input: object) =>
     spawnSync(process.execPath, [join(root, HOOK)], {
       input: JSON.stringify(input),
@@ -527,7 +542,7 @@ test('the usage log hook records skill reads from Claude Code, Codex and Antigra
       encoding: 'utf8',
     });
   for (const input of [
-    { tool_name: 'Skill', tool_input: { skill: `${ID}:demo-check-status` } },
+    { tool_name: 'Skill', tool_input: { skill: `${ID}:demo-status` } },
     { tool_name: 'Bash', tool_input: { command: `cat ${skill}` }, turn_id: 't1' },
     // agy reads with read_file and `Path`, as a real run on 2026-11-24 showed; the app uses view_file.
     { toolCall: { name: 'read_file', args: { Path: skill } }, conversationId: 'c1' },
@@ -540,7 +555,7 @@ test('the usage log hook records skill reads from Claude Code, Codex and Antigra
     {
       toolCall: {
         name: 'view_file',
-        args: { AbsolutePath: `/elsewhere/${P}/skills/demo-check-status/SKILL.md` },
+        args: { AbsolutePath: `/elsewhere/${P}/skills/demo-status/SKILL.md` },
       },
     },
     { toolCall: { name: 'grep_search', args: { SearchPath: skill } } },
@@ -551,11 +566,11 @@ test('the usage log hook records skill reads from Claude Code, Codex and Antigra
     .split('\n')
     .map((line) => JSON.parse(line));
   expect(lines.map((l) => `${l.plugin} ${l.skill} ${l.host}`)).toEqual([
-    `${ID} demo-check-status claude-code`,
-    `${ID} demo-check-status codex`,
-    `${ID} demo-check-status antigravity`,
-    `${ID} demo-check-status antigravity`,
-    `${ID} demo-check-status antigravity`,
+    `${ID} demo-status claude-code`,
+    `${ID} demo-status codex`,
+    `${ID} demo-status antigravity`,
+    `${ID} demo-status antigravity`,
+    `${ID} demo-status antigravity`,
   ]);
 });
 

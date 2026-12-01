@@ -50,8 +50,16 @@ function triggerCase(name: string, fixture: Fixture, operand: string): EvalFiles
   return files;
 }
 
-export function pluginStarterEvals(id: string, key: string, displayName: string) {
-  const skill = `${key}-check-status`;
+/**
+ * The status skill's starter evals. A plugin made before 2.25.0 calls that skill
+ * `<key>-check-status`, so sync passes its name in.
+ */
+export function pluginStarterEvals(
+  id: string,
+  key: string,
+  displayName: string,
+  skill = `${key}-status`,
+) {
   const operand = `${id}:${skill}`;
   const alternatePrompt = /calendar/i.test(displayName)
     ? otherPluginStatus.input.prompt.replace(

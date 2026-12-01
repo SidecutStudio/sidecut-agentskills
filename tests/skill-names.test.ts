@@ -6,7 +6,7 @@ test.each([
   ['notes', 'notes'],
   ['notes-find', 'notes'],
   ['notes-find-note', 'notes'],
-  ['agentskills-write-skill', 'agentskills'],
+  ['agentskills-write', 'agentskills'],
   ['home-check-status', 'home'],
 ])('%s is a valid name for prefix %s', (name, prefix) => {
   expect(isSkillName(name, prefix)).toBe(true);

@@ -7,11 +7,7 @@ const skills = join(plugin, 'skills');
 const read = (path: string) => readFileSync(join(plugin, path), 'utf8');
 
 // Skills whose result is a review, rebuild comparison or measured summary.
-const reportSkills = [
-  'agentskills-review-plugin',
-  'agentskills-rebuild-plugin',
-  'agentskills-show-usage',
-];
+const reportSkills = ['agentskills-review', 'agentskills-rebuild', 'agentskills-usage'];
 
 test('report skills choose their format in a numbered step', () => {
   for (const skill of reportSkills) {
@@ -26,7 +22,7 @@ test('no skill ends a review in chat without offering the follow-ups', () => {
   for (const skill of readdirSync(skills)) {
     expect(read(`skills/${skill}/SKILL.md`), skill).not.toMatch(/ends with the report/i);
   }
-  expect(read('skills/agentskills-review-plugin/SKILL.md')).toContain('Offer follow-ups');
+  expect(read('skills/agentskills-review/SKILL.md')).toContain('Offer follow-ups');
 });
 
 test('the guides carry the format test and the follow-up rule', () => {

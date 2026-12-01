@@ -26,7 +26,7 @@ ${SOLO_END}`;
  */
 export const SIDECUT_DOCS = ['pair-board.md', 'docs/context-packs/'];
 /** The Solo skill that fills the section. */
-export const SOLO_SETUP = 'Run solo-configure-project.';
+export const SOLO_SETUP = 'Run solo-setup.';
 /** Actions from Sidecut Studio's private CI repo, which a public repo can't load. */
 export const PRIVATE_ACTIONS = /SidecutStudio\/sidecut-ops\/\.github\/actions\//;
 /** How a generated AGENTS.md describes the profile's CI. */

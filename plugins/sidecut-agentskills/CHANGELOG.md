@@ -1,5 +1,31 @@
 # Changelog
 
+## [2.25.0] - 2026-12-01
+
+### Added
+
+- `SKILL_INVOKE_WORDS`, an advisory for a skill whose SKILL.md plus the `server/data/` guides it names pass 4,000 words, the line Superpowers' size test draws. Past it, detail the skill needs only sometimes belongs in a reference it reads when that case comes up.
+- `agentskills-usage` counts a renamed skill's older log lines under its current name, from this release's renames and each other plugin's CHANGELOG.
+
+### Changed
+
+- **Breaking:** Agentskills' own skills follow its naming rule from 2.23.0, the prefix and one plain word. A request to an old name no longer loads a skill.
+
+| Was | Now |
+| --- | --- |
+| `agentskills-create-plugin` | `agentskills-create` |
+| `agentskills-write-skill` | `agentskills-write` |
+| `agentskills-build-mcp-server` | `agentskills-server` |
+| `agentskills-design-workflow` | `agentskills-automate` |
+| `agentskills-review-plugin` | `agentskills-review` |
+| `agentskills-rebuild-plugin` | `agentskills-rebuild` |
+| `agentskills-publish-plugin` | `agentskills-publish` |
+| `agentskills-show-usage` | `agentskills-usage` |
+
+- A new plugin's status skill is `<key>-status`, not `<key>-check-status`. `sidecut-sync` still updates the starter evals of a plugin made earlier, under the `<key>-check-status` name it keeps.
+- The Sidecut profile's AGENTS.md fix names the new setup skill, now that its workflow plugin renamed it.
+- Evals synced from sidecut-evals f3aad91, with the trigger cases under the new names.
+
 ## [2.24.0] - 2026-12-01
 
 ### Changed

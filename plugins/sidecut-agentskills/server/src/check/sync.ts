@@ -314,8 +314,14 @@ function planStarterEvals(
   )
     return [];
   const title = displayNameOf(id);
-  const skill = `${key}-check-status`;
-  return [...pluginStarterEvals(id, key, title)].flatMap(([name, next]) => {
+  // A repo made before 2.25.0 keeps its `<key>-check-status` skill and evals; adopt those in place.
+  const legacy = `${key}-check-status`;
+  const skill = lstatSync(join(evals, `${legacy}-trigger`), {
+    throwIfNoEntry: false,
+  })?.isDirectory()
+    ? legacy
+    : `${key}-status`;
+  return [...pluginStarterEvals(id, key, title, skill)].flatMap(([name, next]) => {
     const dir = join(evals, name);
     const graders = join(dir, 'graders');
     const positive = name === `${skill}-trigger`;
