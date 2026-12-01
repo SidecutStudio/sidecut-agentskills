@@ -65,7 +65,7 @@ Run every case after changing any description in the plugin. A case that fails t
 
 ## On a second host
 
-Claude Code's cases don't show whether other agents open the skill. Try each job phrase from the description on a cheaper agent, such as agy, with Agent Issue: write the definition with `sidecut-eval-bench:eval-bench-write-definition` and run it with `sidecut-eval-bench:eval-bench-start-run`. The description is what's under test, so keep the skill's name out of the prompt.
+Claude Code's cases don't show whether other agents open the skill. Try each job phrase from the description on a cheaper agent, such as agy, with Agent Issue: write the definition with `sidecut-agent-issue:agent-issue-write-definition` and run it with `sidecut-agent-issue:agent-issue-start-run`. The description is what's under test, so keep the skill's name out of the prompt.
 
 - Pair a plain prompt with a near miss that should leave the skill quiet, and compare the same agent with and without the plugin.
 - Give each definition its own fixture repo. Agents that share a folder read the other fixtures and their answers.

@@ -2230,7 +2230,7 @@ describe('facts another repo owns', () => {
     put('sidecut-cookbook/ports.toml', '[demo-app]\ndev = 3000\n\n[other-app]\ndev = 3100\n');
     put(
       'sidecut-plugins/bundled/sources.json',
-      JSON.stringify({ 'sidecut-eval-bench': { repo: 'SidecutStudio/sidecut-eval-bench' } }),
+      JSON.stringify({ 'sidecut-agent-issue': { repo: 'SidecutStudio/agent-issue' } }),
     );
     const app = appFolder();
     const root = join(folder, 'demo-app');
@@ -2293,7 +2293,7 @@ describe('facts another repo owns', () => {
   });
 
   test('a version of another plugin or the CI actions blocks', () => {
-    expect(factsIn('Needs Eval Bench 0.2.0.')[0]).toContain('Eval Bench 0.2.0');
+    expect(factsIn('Needs Agent Issue 0.2.0.')[0]).toContain('Agent Issue 0.2.0');
     expect(factsIn('Pinned to sidecut-ops v3.12.2.')[0]).toContain('sidecut-ops 3.12.2');
   });
 

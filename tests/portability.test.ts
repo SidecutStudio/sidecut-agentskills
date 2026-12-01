@@ -58,7 +58,16 @@ const RULES: Rule[] = [
   },
   {
     what: 'a Sidecut Studio product',
-    re: /\b(Sidecut Builder|Next Role|next-role|Pair Board|pair-board|Lovable Workbench|Eval Bench|sidecut-ci:)/i,
+    re: /\b(Sidecut Builder|Next Role|next-role|Pair Board|pair-board|Lovable Workbench|Agent Issue|sidecut-ci:)/i,
+    allow: {
+      files: [
+        `${plugin}/server/data/house-style.md`,
+        `${plugin}/skills/agentskills-write-skill/SKILL.md`,
+        `${plugin}/skills/agentskills-write-skill/references/evals.md`,
+        `${plugin}/CHANGELOG.md`,
+      ],
+      why: 'the second-host trigger test runs on Agent Issue, which the house style and agentskills-write-skill name',
+    },
   },
   {
     what: 'a SidecutStudio repo other than this one',

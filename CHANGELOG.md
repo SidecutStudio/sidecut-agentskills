@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.21.1] - 2026-11-30
+
+### Fixed
+
+- `agentskills-write-skill`'s second-host trigger test names Agent Issue's renamed skills, `sidecut-agent-issue:agent-issue-write-definition` and `sidecut-agent-issue:agent-issue-start-run`, now that Eval Bench is Agent Issue.
+
 ## [2.21.0] - 2026-11-30
 
 ### Added
