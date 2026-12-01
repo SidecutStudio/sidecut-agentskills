@@ -95,8 +95,9 @@ test('the shorter user-input guide keeps the phrases host behaviour depends on',
     'A follow-up offer with no answer runs nothing',
     'never treat a recommendation as permission',
     'ask yes or no for a single one',
-    'review-only work included',
-    "when the next step is the user's own, end with the result",
+    'review-only and read-only work included',
+    'With no decision to make now, give a recommendation directly',
+    "when the only next step is the user's own, end with the result",
     'a release or any other outside effect',
   ])
     expect(guide).toContain(phrase);

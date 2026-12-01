@@ -15,7 +15,7 @@ A question's answer records a task choice. It cannot satisfy a separate plan app
 
 ## Offer follow-ups
 
-When finished work leaves next actions, ask about them last, after the result, review-only work included. Offer 2 to 4, the recommended one first, or ask yes or no for a single one, and say when one publishes, merges or has another outside effect. Where the channel is chat, including Gemini/Antigravity when the result shows in the same turn, ask one short chat question that lists them. Never end on an open "want me to...?" line. With nothing to choose, or when the next step is the user's own, end with the result.
+When finished work leaves next actions, ask about them last, after the result, review-only and read-only work included. Offer 2 to 4, the recommended one first, or ask yes or no for a single one, and say when one publishes, merges or has another outside effect. Where the channel is chat, including Gemini/Antigravity when the result shows in the same turn, ask one short chat question that lists them. Never end on an open "want me to...?" line. With nothing to choose, or when the only next step is the user's own, end with the result.
 
 ## Handle the answer
 
