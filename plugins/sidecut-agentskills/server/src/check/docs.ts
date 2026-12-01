@@ -151,7 +151,7 @@ export function checkDocs(root: string, kind: Kind, fleet: Fleet | null, report:
   checkDuplicates(root, markdown, report);
   checkCopy(texts, kind, report);
   checkLeaks(root, kind, texts, fleet, report);
-  checkOwnedFacts(root, markdown, fleet, report);
+  checkOwnedFacts(root, markdown, texts, fleet, report);
 }
 
 function checkRetired(texts: Text[], report: Report): void {
@@ -810,6 +810,7 @@ function detectors(root: string, fleet: Fleet, me: string, report: Report): Dete
 function checkOwnedFacts(
   root: string,
   markdown: Text[],
+  texts: Text[],
   fleet: Fleet | null,
   report: Report,
 ): void {
@@ -837,6 +838,52 @@ function checkOwnedFacts(
           `Writes out ${what}, which ${where} owns, so this copy goes stale when it changes.`,
           `Point to ${where} instead of repeating the value.`,
         );
+      }
+    });
+  }
+  checkPortsTaken(texts, fleet, me, report);
+}
+
+/** A port set in code or config, such as `port: 4100`, `DEV_PORT = 4100` or `--port 4100`. */
+const PORT_IN_CODE =
+  /\b(?:localhost|127\.0\.0\.1|0\.0\.0\.0):(\d{4,5})\b|(?<![a-z])port(?![a-z])[^\w\n]{0,12}(\d{4,5})\b/gi;
+
+/**
+ * Framework and database defaults. A reservation can share one, but code using it usually means
+ * the framework or someone else's app, not another of the fleet's services.
+ */
+const DEFAULT_PORTS = new Set([
+  3000, 3001, 4000, 4173, 4200, 4321, 5000, 5173, 5432, 6379, 8000, 8080, 8443, 8888, 9000, 27017,
+]);
+
+/**
+ * Code or config that listens on, or defaults to, a port another repo reserved. Two of the fleet's
+ * services then fight over one address on the same machine, so it blocks, unlike a port in prose.
+ */
+function checkPortsTaken(texts: Text[], fleet: Fleet, me: string, report: Report): void {
+  const owner = fleet.owners.get('ports');
+  if (!owner || owner.repo === '*' || owner.repo === me) return;
+  const text = fleet.read(owner.repo, owner.path);
+  if (text === null) return;
+  const holder = new Map<number, string>();
+  for (const [repo, values] of Object.entries(readToml(text)))
+    for (const port of Object.values(values)) if (typeof port === 'number') holder.set(port, repo);
+  const where = `${owner.path} in ${owner.repo}`;
+  for (const t of texts) {
+    if (MARKDOWN.test(t.file) || PROSE.test(t.file) || isHistoryOrTest(t.file)) continue;
+    t.text.split('\n').forEach((line, i) => {
+      for (const m of line.matchAll(PORT_IN_CODE)) {
+        const port = Number(m[1] ?? m[2]);
+        const of = holder.get(port);
+        if (!of || of === me || DEFAULT_PORTS.has(port)) continue;
+        report.add(
+          'PORT_TAKEN',
+          t.file,
+          i + 1,
+          `Uses port ${port}, which ${where} reserves for ${of}, so the two can't run at once.`,
+          `Use a port ${where} reserves for ${me}, or reserve a free one there first.`,
+        );
+        return;
       }
     });
   }
