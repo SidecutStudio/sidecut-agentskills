@@ -517,8 +517,8 @@ export function checkSkills(
         'NAME_SKILL',
         relative(root, dir),
         undefined,
-        `Skill "${name}" is not ${prefix}- then a 2 or 3 word verb-object name.`,
-        `Rename it, for example \`${prefix}-write-skill\`, or \`${prefix}\` for the router.`,
+        `Skill "${name}" is not ${prefix}- then one plain word (at most 3, in kebab-case).`,
+        `Rename it, for example \`${prefix}-review\`, or \`${prefix}\` for the router.`,
       );
     }
     if (!existsSync(join(dir, 'SKILL.md'))) {

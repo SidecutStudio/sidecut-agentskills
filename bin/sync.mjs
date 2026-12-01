@@ -824,7 +824,7 @@ var ownVersion = JSON.parse(readFileSync4(join4(dataRoot, "..", "..", ".claude-p
 function pluginIdPattern(s = current()) {
   return new RegExp(`^${escapeRegExp(s.prefix)}[a-z0-9]+(-[a-z0-9]+)*$`);
 }
-var SKILL_NAME = /^[a-z]+(-[a-z]+){1,2}$/;
+var SKILL_NAME = /^[a-z]+(-[a-z]+){0,2}$/;
 function skillPrefixOf(pluginId, s = current()) {
   return pluginId.replace(new RegExp(`^${escapeRegExp(s.prefix)}`), "");
 }
@@ -2896,8 +2896,8 @@ function checkSkills(pluginDir, root2, report, tools, plugin, brandColor) {
         "NAME_SKILL",
         relative7(root2, dir),
         void 0,
-        `Skill "${name}" is not ${prefix}- then a 2 or 3 word verb-object name.`,
-        `Rename it, for example \`${prefix}-write-skill\`, or \`${prefix}\` for the router.`
+        `Skill "${name}" is not ${prefix}- then one plain word (at most 3, in kebab-case).`,
+        `Rename it, for example \`${prefix}-review\`, or \`${prefix}\` for the router.`
       );
     }
     if (!existsSync10(join10(dir, "SKILL.md"))) {

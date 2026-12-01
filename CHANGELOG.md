@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.23.0] - 2026-12-01
+
+### Changed
+
+- Skill names are the plugin prefix and then one plain word a user would say: `notes-find`, `agentskills-review`. Up to 3 words are still allowed when one would be unclear, so every existing name keeps passing `NAME_SKILL`. The rule used to require a verb and an object of 2 or 3 words, which made names like `agentskills-write-skill`. A survey of seven popular skill sets (Superpowers, mattpocock/skills, Compound Engineering, addyosmani/agent-skills, caveman, awesome-copilot and pstack) found none using verb-object names. Compound keeps a short prefix with one plain word (`ce-plan`, `ce-debug`); the rest use distinctive phrases with no prefix.
+
 ## [2.22.0] - 2026-12-01
 
 ### Added
