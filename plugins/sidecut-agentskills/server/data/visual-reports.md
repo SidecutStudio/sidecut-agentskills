@@ -17,7 +17,6 @@ One of these is enough, even with fewer than 5 findings. With none of them, answ
 
 With an HTML report, the chat reply still carries the verdict and the top three items, so nobody has to open the page to learn the answer. Don't create an empty dashboard, decorative chart or a page that repeats a short answer.
 
-
 ## Match the material
 
 | Material | Composition |

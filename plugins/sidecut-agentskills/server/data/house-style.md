@@ -398,7 +398,7 @@ Use [VOICE.md](templates/repo/VOICE.md.tmpl) as editorial guidance. It is not a 
 | When to use HTML | The test in [visual-reports.md](visual-reports.md): an HTML report for 5 or more findings, 3 or more options compared, a parity table, a diagram, measured data over 10 rows or a design comparison; otherwise chat | review |
 | Where the choice is made | A skill that ends in a review, audit, rebuild, research answer or comparison chooses its format in a numbered step that points to visual-reports.md, not in a note after the steps. A plugin for a product with its own viewer for that result, such as a results matrix, names that view as the visual in the step instead | review |
 | Follow-ups | A skill whose result leaves next actions to choose offers them as one question, following Offer follow-ups in [user-input.md](user-input.md), never as a prose "want me to" line | review |
-| Method and assets | Read [visual-reports.md](visual-reports.md); the sibling HTML, CSS and licensed Geist fonts provide the layout | review |
+| Method and assets | Choose with [visual-reports.md](visual-reports.md), then build with [visual-report-build.md](visual-report-build.md); the sibling HTML, CSS and licensed Geist fonts provide the layout | review |
 | Design and voice | Use the packaged tokens and the plain, specific voice in [VOICE.md](templates/repo/VOICE.md.tmpl); preserve the subject product's own design inside the report | review |
 | Authored skills | Give skills that benefit from visual outputs their own procedure and necessary packaged assets; don't depend on a maintainer checkout or another installed plugin | review |
 | Output boundaries | Save read-only reports outside the reviewed repository; an artifact doesn't grant implementation, publication or production-write permission | review |
@@ -462,7 +462,7 @@ sidecut-agentskills owns part of every plugin repo, and `npm exec --no -- sidecu
 | Starter status evals | Sync refreshes an exact copy of an older starter in a dedicated plugin repo | Edited, missing and stamped cases |
 | `.gitignore`, `AGENTS.md`, `SECURITY.md` | The block between `<ns>:start house-style` and `<ns>:end house-style` | Everything outside it |
 | `package.json` | `packageManager` and the versions of Biome, TypeScript, Lefthook, `@types/node` and `sidecut-agentskills`, which sync only ever raises | Everything else |
-| `server/data/visual-reports.md` and `visual-report.css` in a plugin that carries them | The whole file, so every plugin that makes reports reads the same guide | Nothing; the report page itself (`visual-report.html`) carries the plugin's own name |
+| `server/data/visual-reports.md`, `visual-report-build.md` and `visual-report.css` in a plugin that carries them (sync adds the build guide beside `visual-reports.md`) | The whole file, so every plugin that makes reports reads the same guide | Nothing; the report page itself (`visual-report.html`) carries the plugin's own name |
 | `hooks/post-tool-use-skill-log.mjs`, `.antigravity-plugin/plugin.json`, `mcp_config.json`, `hooks.json` in the plugin | The whole file: the hook is the template's copy, and Antigravity's files are written from the Claude Code and Codex ones. They're reported under their own rules (`HOOK_SKILL_LOG`, `ANTIGRAVITY_*`), and a keep under that rule or the file's path stops sync rewriting them | Nothing |
 
 | Item | Rule | Checked |

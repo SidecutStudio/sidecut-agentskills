@@ -1,6 +1,6 @@
 # Build a visual report
 
-Read this only when [visual-reports.md](visual-reports.md) says the result is an HTML report. The sibling `visual-report.html` and `visual-report.css` provide an adaptable layout and tokens. Bundled Latin Geist fonts keep typography available offline.
+Read this only when [visual-reports.md](visual-reports.md) says the result is an HTML report, from the loaded plugin's `server/data/` folder. The sibling `visual-report.html` and `visual-report.css` provide an adaptable layout and tokens. Bundled Latin Geist fonts keep typography available offline.
 
 ## Build the report
 

@@ -84,7 +84,21 @@ test('the shorter user-input guide keeps the phrases host behaviour depends on',
     'completed chat turn first',
     'cannot satisfy a separate plan approval',
     '## Offer follow-ups',
+    // Codex Default mode asks for required input and authorization in chat.
+    'In Default mode, use it only for optional questions',
+    // Gemini/Antigravity authorization and same-turn follow-ups go in chat.
+    'Ask yes/no confirmations and authorization in a short chat question',
+    'including Gemini/Antigravity when the result shows in the same turn',
+    'Stay in the active host mode and keep refusals',
+    // Silence never authorizes, and an unanswered follow-up runs nothing.
+    'A default, a dismissal, silence or elapsed time grants nothing',
+    'A follow-up offer with no answer runs nothing',
+    'never treat a recommendation as permission',
+    'ask yes or no for a single one',
+    'review-only work included',
+    "when the next step is the user's own, end with the result",
+    'a release or any other outside effect',
   ])
     expect(guide).toContain(phrase);
-  expect(guide.split(/\s+/).length).toBeLessThan(400);
+  expect(guide.split(/\s+/).length).toBeLessThan(450);
 });

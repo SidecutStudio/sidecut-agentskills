@@ -30,7 +30,7 @@
   "plugins/sidecut-demo/hooks/post-tool-use-skill-log.mjs": "941b6ffa8f4d3747402dcb89530a3da279016fbe7248eea49f28e9a6ef20a6d9",
   "plugins/sidecut-demo/mcp.json": "ad4db91c33688026f5ec84885e64b9a55cf685ae6f1f5e33c2c96888a53e7345",
   "plugins/sidecut-demo/mcp_config.json": "6dae0909873f69e22c4b44bf1d41c2bf206586d66cca852c1cbeefedeaeab008",
-  "plugins/sidecut-demo/server/data/user-input.md": "60028cf64c2c9822e045b1e73a2198c5aca968a46614c83e8c6c3157a72f898e",
+  "plugins/sidecut-demo/server/data/user-input.md": "ee6ec86ec1c826b5e0e737ca6504ca31b7d5635e07a638c1bb9a965ab9e53246",
   "plugins/sidecut-demo/server/src/index.ts": "a32304714cab94a94aef0fd65c92b18049e91c7c6c7dce28f339ed973535a8ee",
   "plugins/sidecut-demo/skills/demo-check-status/SKILL.md": "6e4ccbed66e1a5f03a24312bb47881f0f5a6a6c59cb74c2d776179b8f79c70f5",
   "plugins/sidecut-demo/skills/demo-check-status/agents/openai.yaml": "2b7ea451cfe0ad7ec3e58fc300179c31fd2b05f2cf0343a669fdc5e8e17590b4",
