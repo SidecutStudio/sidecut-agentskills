@@ -2338,6 +2338,15 @@ describe('facts another repo owns', () => {
   });
 });
 
+test('a plugin with the visual-reports guide but no build guide is told to sync', () => {
+  const repo = copy();
+  const shared = join(repoRoot, 'plugins/sidecut-agentskills/server/data/visual-reports.md');
+  repo.write(`${P}/server/data/visual-reports.md`, readFileSync(shared, 'utf8'));
+  const report = run(repo.root);
+  expect(found(report)).not.toContain(`REPO_SYNC ${P}/server/data/visual-reports.md`);
+  expect(found(report)).toContain(`REPO_SYNC ${P}/server/data/visual-report-build.md`);
+});
+
 test('a plugin keeps the shared visual-reports guide identical to the template', () => {
   const repo = copy();
   repo.write(`${P}/server/data/visual-reports.md`, '# Visual reports\n\nAn older copy.\n');

@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.24.0] - 2026-12-01
+
+### Changed
+
+- `server/data/user-input.md` is cut from 741 to 315 words with the same rules. The phrases hosts and tests depend on stay: `AskUserQuestion`, `request_user_input`, `ask_question`, "completed chat turn first" and "cannot satisfy a separate plan approval".
+- `server/data/visual-reports.md` now holds only the format choice and the material table, so a skill that names it loads about 390 words instead of about 1,000. Building, the shared design and voice, and checking a report move to a new `server/data/visual-report-build.md`, read only when the choice is an HTML report. Agentskills' own skills point at it where they build one.
+- `sidecut-sync` copies `visual-report-build.md` into every plugin that has `visual-reports.md`, and `REPO_SYNC` reports it when it's missing or differs. In a measured Solo prototype these two cuts took the mean words a skill run loads from 3,071 to 2,332.
+
 ## [2.23.0] - 2026-12-01
 
 ### Changed

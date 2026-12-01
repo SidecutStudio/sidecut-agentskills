@@ -39,9 +39,14 @@ export const OWNED_FILES = [
 ];
 /**
  * Files in a plugin's server/data/ that every plugin carrying them keeps identical to this one's, so a
- * fix to one reaches all. Only plugins that already have the file get it.
+ * fix to one reaches all. Only plugins that already have the file get it, except a companion, which
+ * comes with the file it belongs to.
  */
-export const SHARED_DATA = ['visual-reports.md', 'visual-report.css'];
+export const SHARED_DATA = ['visual-reports.md', 'visual-report-build.md', 'visual-report.css'];
+/** visual-reports.md points at its build guide (2.24.0), so a plugin with the first gets the second. */
+const SHARED_COMPANION: Record<string, string> = {
+  'visual-report-build.md': 'visual-reports.md',
+};
 export function pluginSharedFiles(id: string): string[] {
   return SHARED_DATA.map((name) => `plugins/${id}/server/data/${name}`);
 }
@@ -396,10 +401,20 @@ export function planSync(
   for (const name of SHARED_DATA) {
     const file = `plugins/${vars.id}/server/data/${name}`;
     const path = join(root, file);
-    if (kept(file) || !existsSync(path)) continue;
+    const companion = SHARED_COMPANION[name];
+    const carried =
+      existsSync(path) ||
+      (companion !== undefined &&
+        existsSync(join(root, `plugins/${vars.id}/server/data/${companion}`)));
+    if (kept(file) || !carried) continue;
     const want = readFileSync(join(dataRoot, name), 'utf8');
-    if (readFileSync(path, 'utf8') !== want)
-      changes.push({ file, what: `${file} differs from the shared copy.`, next: want });
+    const have = existsSync(path) ? readFileSync(path, 'utf8') : null;
+    if (have !== want)
+      changes.push({
+        file,
+        what: have === null ? `${file} is missing.` : `${file} differs from the shared copy.`,
+        next: want,
+      });
   }
   // The usage log hook is the template's copy, and Antigravity's files follow from the Claude Code
   // and Codex ones (2.6.0), so a plugin made before either gets them here.

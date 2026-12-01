@@ -54,3 +54,37 @@ test('installed house style exposes visual reports without a source checkout', (
     rmSync(scratch, { recursive: true, force: true });
   }
 });
+
+test('the format choice loads alone and points at the build guide', () => {
+  const data = join(import.meta.dirname, '../plugins/sidecut-agentskills/server/data');
+  const choose = readFileSync(join(data, 'visual-reports.md'), 'utf8');
+  const build = readFileSync(join(data, 'visual-report-build.md'), 'utf8');
+  expect(choose).toContain('## Choose the format');
+  expect(choose).toContain('## Match the material');
+  expect(choose).toContain('[visual-report-build.md](visual-report-build.md)');
+  expect(choose).not.toContain('## Build the report');
+  for (const heading of [
+    '## Build the report',
+    '## Use the shared design',
+    '## Use the shared voice',
+    '## Verify the result',
+  ])
+    expect(build).toContain(heading);
+  expect(build).toContain('[visual-reports.md](visual-reports.md)');
+  expect(build).toContain('visual-report.css');
+});
+
+test('the shorter user-input guide keeps the phrases host behaviour depends on', () => {
+  const data = join(import.meta.dirname, '../plugins/sidecut-agentskills/server/data');
+  const guide = readFileSync(join(data, 'user-input.md'), 'utf8');
+  for (const phrase of [
+    'AskUserQuestion',
+    'request_user_input',
+    'ask_question',
+    'completed chat turn first',
+    'cannot satisfy a separate plan approval',
+    '## Offer follow-ups',
+  ])
+    expect(guide).toContain(phrase);
+  expect(guide.split(/\s+/).length).toBeLessThan(400);
+});

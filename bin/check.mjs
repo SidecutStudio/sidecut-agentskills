@@ -828,7 +828,9 @@ function checkDuplicates(root2, markdown, report2) {
   const byText = /* @__PURE__ */ new Map();
   for (const t of markdown) {
     if (isHistoryOrTest(t.file) || t.text.split("\n").filter((l) => l.trim()).length < 10) continue;
-    if (/^plugins\/[^/]+\/server\/data\/(user-input\.md|visual-reports\.md)$/.test(t.file))
+    if (/^plugins\/[^/]+\/server\/data\/(user-input\.md|visual-reports\.md|visual-report-build\.md)$/.test(
+      t.file
+    ))
       continue;
     byText.set(t.text, [...byText.get(t.text) ?? [], t.file]);
   }
@@ -3980,7 +3982,10 @@ var OWNED_FILES = [
   "scripts/build-server.ts",
   "scripts/release.ts"
 ];
-var SHARED_DATA = ["visual-reports.md", "visual-report.css"];
+var SHARED_DATA = ["visual-reports.md", "visual-report-build.md", "visual-report.css"];
+var SHARED_COMPANION = {
+  "visual-report-build.md": "visual-reports.md"
+};
 function pluginOwnedFile(id) {
   return `plugins/${id}/${USER_INPUT_PATH}`;
 }
@@ -4226,10 +4231,17 @@ function planSync(root2, vars, kept = () => false) {
   for (const name of SHARED_DATA) {
     const file = `plugins/${vars.id}/server/data/${name}`;
     const path = join12(root2, file);
-    if (kept(file) || !existsSync12(path)) continue;
+    const companion = SHARED_COMPANION[name];
+    const carried = existsSync12(path) || companion !== void 0 && existsSync12(join12(root2, `plugins/${vars.id}/server/data/${companion}`));
+    if (kept(file) || !carried) continue;
     const want = readFileSync12(join12(dataRoot, name), "utf8");
-    if (readFileSync12(path, "utf8") !== want)
-      changes.push({ file, what: `${file} differs from the shared copy.`, next: want });
+    const have = existsSync12(path) ? readFileSync12(path, "utf8") : null;
+    if (have !== want)
+      changes.push({
+        file,
+        what: have === null ? `${file} is missing.` : `${file} differs from the shared copy.`,
+        next: want
+      });
   }
   const hook = `plugins/${vars.id}/hooks/${SKILL_LOG_HOOK}`;
   if (!kept(hook, "HOOK_SKILL_LOG") && existsSync12(join12(root2, hook))) {

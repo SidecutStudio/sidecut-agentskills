@@ -27,7 +27,7 @@ When the purpose is missing and would change the route, ask before handing over.
 
 When a request spans several, start with the one whose result the others need: `agentskills-create-plugin` before `agentskills-write-skill`, and `agentskills-review-plugin` before `agentskills-rebuild-plugin`.
 
-For work that benefits from visual explanation, read `server/data/visual-reports.md` from the loaded plugin root. Use the packaged layout and tokens.
+For work that benefits from visual explanation, read `server/data/visual-reports.md` from the loaded plugin root. When it picks HTML, build the report with `server/data/visual-report-build.md` and the packaged layout and tokens.
 
 ## Not this plugin
 
