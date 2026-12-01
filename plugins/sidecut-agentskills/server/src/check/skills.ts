@@ -576,18 +576,17 @@ function checkInvokeWords(
     const path = join(skillsDir, name, 'SKILL.md');
     if (!existsSync(path)) continue;
     const text = readFileSync(path, 'utf8');
-    const guides = new Set(text.match(/server\/data\/[\w./-]+\.md/g) ?? []);
+    const guides = [...new Set(text.match(/server\/data\/[\w./-]+\.md/g) ?? [])].filter((guide) =>
+      existsSync(join(pluginDir, guide)),
+    );
     let total = words(text);
-    for (const guide of guides) {
-      const file = join(pluginDir, guide);
-      if (existsSync(file)) total += words(readFileSync(file, 'utf8'));
-    }
+    for (const guide of guides) total += words(readFileSync(join(pluginDir, guide), 'utf8'));
     if (total > INVOKE_WORDS)
       report.add(
         'SKILL_INVOKE_WORDS',
         relative(root, path),
         undefined,
-        `Starting this skill reads ${total} words, its SKILL.md and the ${guides.size} guides it names, past ${INVOKE_WORDS}.`,
+        `Starting this skill reads ${total} words, its SKILL.md and the ${guides.length} guides it names, past ${INVOKE_WORDS}.`,
         'Move detail the skill needs only sometimes into a reference it reads when that case comes up.',
       );
   }

@@ -2989,18 +2989,17 @@ function checkInvokeWords(pluginDir, skillsDir, names, root2, report2) {
     const path = join10(skillsDir, name, "SKILL.md");
     if (!existsSync10(path)) continue;
     const text = readFileSync10(path, "utf8");
-    const guides = new Set(text.match(/server\/data\/[\w./-]+\.md/g) ?? []);
+    const guides = [...new Set(text.match(/server\/data\/[\w./-]+\.md/g) ?? [])].filter(
+      (guide) => existsSync10(join10(pluginDir, guide))
+    );
     let total = words(text);
-    for (const guide of guides) {
-      const file = join10(pluginDir, guide);
-      if (existsSync10(file)) total += words(readFileSync10(file, "utf8"));
-    }
+    for (const guide of guides) total += words(readFileSync10(join10(pluginDir, guide), "utf8"));
     if (total > INVOKE_WORDS)
       report2.add(
         "SKILL_INVOKE_WORDS",
         relative7(root2, path),
         void 0,
-        `Starting this skill reads ${total} words, its SKILL.md and the ${guides.size} guides it names, past ${INVOKE_WORDS}.`,
+        `Starting this skill reads ${total} words, its SKILL.md and the ${guides.length} guides it names, past ${INVOKE_WORDS}.`,
         "Move detail the skill needs only sometimes into a reference it reads when that case comes up."
       );
   }
