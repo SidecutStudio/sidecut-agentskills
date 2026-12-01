@@ -54,3 +54,52 @@ test('installed house style exposes visual reports without a source checkout', (
     rmSync(scratch, { recursive: true, force: true });
   }
 });
+
+test('the format choice loads alone and points at the build guide', () => {
+  const data = join(import.meta.dirname, '../plugins/sidecut-agentskills/server/data');
+  const choose = readFileSync(join(data, 'visual-reports.md'), 'utf8');
+  const build = readFileSync(join(data, 'visual-report-build.md'), 'utf8');
+  expect(choose).toContain('## Choose the format');
+  expect(choose).toContain('## Match the material');
+  expect(choose).toContain('[visual-report-build.md](visual-report-build.md)');
+  expect(choose).not.toContain('## Build the report');
+  for (const heading of [
+    '## Build the report',
+    '## Use the shared design',
+    '## Use the shared voice',
+    '## Verify the result',
+  ])
+    expect(build).toContain(heading);
+  expect(build).toContain('[visual-reports.md](visual-reports.md)');
+  expect(build).toContain('visual-report.css');
+});
+
+test('the shorter user-input guide keeps the phrases host behaviour depends on', () => {
+  const data = join(import.meta.dirname, '../plugins/sidecut-agentskills/server/data');
+  const guide = readFileSync(join(data, 'user-input.md'), 'utf8');
+  for (const phrase of [
+    'AskUserQuestion',
+    'request_user_input',
+    'ask_question',
+    'completed chat turn first',
+    'cannot satisfy a separate plan approval',
+    '## Offer follow-ups',
+    // Codex Default mode asks for required input and authorization in chat.
+    'In Default mode, use it only for optional questions',
+    // Gemini/Antigravity authorization and same-turn follow-ups go in chat.
+    'Ask yes/no confirmations and authorization in a short chat question',
+    'including Gemini/Antigravity when the result shows in the same turn',
+    'Stay in the active host mode and keep refusals',
+    // Silence never authorizes, and an unanswered follow-up runs nothing.
+    'A default, a dismissal, silence or elapsed time grants nothing',
+    'A follow-up offer with no answer runs nothing',
+    'never treat a recommendation as permission',
+    'ask yes or no for a single one',
+    'review-only and read-only work included',
+    'With no decision to make now, give a recommendation directly',
+    "when the only next step is the user's own, end with the result",
+    'a release or any other outside effect',
+  ])
+    expect(guide).toContain(phrase);
+  expect(guide.split(/\s+/).length).toBeLessThan(450);
+});

@@ -332,7 +332,11 @@ function checkDuplicates(root: string, markdown: Text[], report: Report): void {
   for (const t of markdown) {
     if (isHistoryOrTest(t.file) || t.text.split('\n').filter((l) => l.trim()).length < 10) continue;
     // Sync writes these into every plugin that carries them, so their copies are kept the same.
-    if (/^plugins\/[^/]+\/server\/data\/(user-input\.md|visual-reports\.md)$/.test(t.file))
+    if (
+      /^plugins\/[^/]+\/server\/data\/(user-input\.md|visual-reports\.md|visual-report-build\.md)$/.test(
+        t.file,
+      )
+    )
       continue;
     byText.set(t.text, [...(byText.get(t.text) ?? []), t.file]);
   }

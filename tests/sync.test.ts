@@ -3,6 +3,7 @@ import {
   chmodSync,
   cpSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -119,6 +120,32 @@ test('sync restores the packaged user-input guide from its source', () => {
   expect(files(root)).toEqual([guide]);
   applySync(root, planSync(root, vars));
   expect(read(root, guide)).toBe(read(base, guide));
+});
+
+test('a plugin with the visual-reports guide gets its build guide and the shared copies', () => {
+  const root = copy();
+  const data = `plugins/${ID}/server/data`;
+  const shared = join(import.meta.dirname, '../plugins/sidecut-agentskills/server/data');
+  mkdirSync(join(root, data), { recursive: true });
+  write(root, `${data}/visual-reports.md`, '# Visual reports\n\nAn older copy.\n');
+  write(root, `${data}/visual-report.css`, ':root {}\n');
+  expect(files(root).sort()).toEqual(
+    [
+      `${data}/visual-report-build.md`,
+      `${data}/visual-report.css`,
+      `${data}/visual-reports.md`,
+    ].sort(),
+  );
+  applySync(root, planSync(root, vars));
+  for (const name of ['visual-reports.md', 'visual-report-build.md', 'visual-report.css'])
+    expect(read(root, `${data}/${name}`), name).toBe(readFileSync(join(shared, name), 'utf8'));
+  expect(planSync(root, vars)).toEqual([]);
+});
+
+test('a plugin without the visual-reports guide gets no build guide', () => {
+  const root = copy();
+  expect(existsSync(join(root, `plugins/${ID}/server/data/visual-reports.md`))).toBe(false);
+  expect(files(root)).not.toContain(`plugins/${ID}/server/data/visual-report-build.md`);
 });
 
 test('sync moves the guide from its old name and points the skills at the new one', () => {
