@@ -22556,7 +22556,7 @@ var SettingsNeeded = class extends Error {
 function pluginIdPattern(s = current()) {
   return new RegExp(`^${escapeRegExp(s.prefix)}[a-z0-9]+(-[a-z0-9]+)*$`);
 }
-var SKILL_NAME = /^[a-z]+(-[a-z]+){1,2}$/;
+var SKILL_NAME = /^[a-z]+(-[a-z]+){0,2}$/;
 function skillPrefixOf(pluginId, s = current()) {
   return pluginId.replace(new RegExp(`^${escapeRegExp(s.prefix)}`), "");
 }
@@ -22600,7 +22600,7 @@ function checkSkillInput(input, prefix) {
   if (input.name !== prefix && !isSkillName(input.name, prefix)) {
     problems.push({
       code: "NAME_SKILL",
-      message: `Skill name "${input.name}" must be ${prefix}- then a verb and an object, 2 or 3 words in kebab-case, or ${prefix} alone for the router.`
+      message: `Skill name "${input.name}" must be ${prefix}- then one plain word (at most 3, in kebab-case), or ${prefix} alone for the router.`
     });
   }
   if (!/^[A-Z][a-z]+s /.test(input.does) || !input.does.endsWith(".") || input.does.split(". ").length > 1) {
@@ -24824,8 +24824,8 @@ function checkSkills(pluginDir, root, report, tools, plugin, brandColor) {
         "NAME_SKILL",
         relative7(root, dir),
         void 0,
-        `Skill "${name}" is not ${prefix}- then a 2 or 3 word verb-object name.`,
-        `Rename it, for example \`${prefix}-write-skill\`, or \`${prefix}\` for the router.`
+        `Skill "${name}" is not ${prefix}- then one plain word (at most 3, in kebab-case).`,
+        `Rename it, for example \`${prefix}-review\`, or \`${prefix}\` for the router.`
       );
     }
     if (!existsSync10(join10(dir, "SKILL.md"))) {

@@ -23,7 +23,7 @@ Agentskills' own markers, `package.json` key and usage log sit under one namespa
 | Repo | `<prefix><name>`, lowercase kebab-case | yes |
 | Plugin id | `<prefix><name>`, lowercase kebab-case, at most 64 characters; the same as the repo name when the repo exists to ship it | yes |
 | Plugin display name | The id with hyphens as spaces, each word capitalized and acronyms in capitals: `acme-notes` is `Acme Notes`, `acme-ci` is `Acme CI`. The acronyms are ai, api, aws, cdn, ci, cli, css, dns, gpu, html, http, json, llm, mcp, pdf, pr, sdk, sql, ssh, ui, url, ux and yaml | yes |
-| Skill | The plugin prefix, then a verb and a singular object of 2 or 3 words, kebab-case: `agentskills-write-skill`, `notes-find-note`. The prefix is the plugin id without the configured prefix (`acme-` in `acme-notes`). Skills from every installed plugin share one list of names, and Codex prompts and Claude Desktop show the bare name, so the prefix keeps it unique | yes |
+| Skill | The plugin prefix, then one plain word a user would say, kebab-case: `notes-find`, `notes-summarize`, `agentskills-review`. Use 2 or 3 words only when one word would be unclear. The prefix is the plugin id without the configured prefix (`acme-` in `acme-notes`). Plain words like build, review and plan clash between installed plugins, so the prefix keeps them apart, the way Compound's `ce-plan` and `ce-debug` do | yes |
 | Router skill | The prefix alone, `agentskills`, present only in plugins with 4 or more other skills | yes |
 | Subagent | A role noun, one word: `reviewer`, `verifier` | yes |
 | MCP server key | The plugin id without the configured prefix | yes |

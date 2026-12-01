@@ -24,7 +24,8 @@ Sources: Apify 1.0.2 (5 skills, remote MCP, one agent), Expo 1.13.9 (24 skills, 
 | Pattern | Seen in | Verdict | Why |
 | --- | --- | --- | --- |
 | Product prefix on every skill (`firecrawl-scrape`, `apify-actorization`) | Apify, Expo, Firecrawl | Adopt | Skills from every plugin share one list of names, so a bare `review-plugin` can clash (anthropics/claude-code#88838); Codex prompts and Claude Desktop show the bare name |
-| Mixed name shapes: nouns, verbs, adjectives (`ultimate-scraper`) | Apify, Vercel | Skip | Pick one shape: verb then object |
+| Mixed name shapes: nouns, verbs, adjectives (`ultimate-scraper`) | Apify, Vercel | Skip | Pick one shape and keep it |
+| Prefix plus one plain word (`ce-plan`, `ce-debug`, `ce-commit`) | Compound Engineering | Adopt | Short and easy to say, and the prefix keeps plain words apart. The other popular skill sets without a prefix use distinctive phrases instead (`writing-plans`, `to-spec`); none uses verb-plus-object names such as `notes-find-note` |
 | Only `name` and `description` plus host fields | Apify, Firecrawl | Adopt | Short frontmatter stays readable and checkable |
 | Per-skill `version` and `license` | Expo | Skip | Three skills lacked them and one said "MIT License"; the plugin version covers it |
 | Routing data in frontmatter (`pathPatterns`, `promptSignals`, `chainTo`, `validate`) | Vercel | Skip | Up to 507 frontmatter lines in one skill, a third of all lines, partly unused |

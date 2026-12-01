@@ -93,15 +93,15 @@ export type Problem = { code: string; message: string };
 export function pluginIdPattern(s: Settings = current()): RegExp {
   return new RegExp(`^${escapeRegExp(s.prefix)}[a-z0-9]+(-[a-z0-9]+)*$`);
 }
-/** The verb-object part of a skill name, after the plugin prefix: 2 or 3 words. */
-export const SKILL_NAME = /^[a-z]+(-[a-z]+){1,2}$/;
+/** The part of a skill name after the plugin prefix: one plain word, or up to 3 when one won't do. */
+export const SKILL_NAME = /^[a-z]+(-[a-z]+){0,2}$/;
 
 /** The prefix every skill name starts with: the plugin id without the settings' prefix. It alone names the router. */
 export function skillPrefixOf(pluginId: string, s: Settings = current()): string {
   return pluginId.replace(new RegExp(`^${escapeRegExp(s.prefix)}`), '');
 }
 
-/** Whether a skill name is the router or `<prefix>-<verb>-<object>`. */
+/** Whether a skill name is the router or `<prefix>-<word>`, with at most 3 words after the prefix. */
 export function isSkillName(name: string, prefix: string): boolean {
   return (
     name === prefix ||
@@ -149,7 +149,7 @@ export function checkSkillInput(input: SkillInput, prefix: string): Problem[] {
   if (input.name !== prefix && !isSkillName(input.name, prefix)) {
     problems.push({
       code: 'NAME_SKILL',
-      message: `Skill name "${input.name}" must be ${prefix}- then a verb and an object, 2 or 3 words in kebab-case, or ${prefix} alone for the router.`,
+      message: `Skill name "${input.name}" must be ${prefix}- then one plain word (at most 3, in kebab-case), or ${prefix} alone for the router.`,
     });
   }
   if (
