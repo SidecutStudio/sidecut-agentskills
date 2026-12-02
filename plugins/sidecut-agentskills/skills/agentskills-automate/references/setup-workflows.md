@@ -13,5 +13,3 @@ For a context pack workflow, give the project one discoverable index. Each entry
 For a docs scaffold, find existing guidance before choosing destinations. Draft missing standards and review policy from accepted fixes and current checks. Point the project's instructions and confirmed reviewers to the docs they need. Test repeated scaffold requests against an existing file and preserve its contents.
 
 For a docs refresh, use changes since the last substantive edit as the starting point. Ask the workflow to propose additions, revisions and retirements with sources, then check that it reports no change when the evidence is unchanged or insufficient. Exercise preview and apply separately, including when review history is unavailable.
-
-[Compound Engineering pack scaffold](https://github.com/EveryInc/compound-engineering-plugin/blob/main/skills/ce-setup/references/pack-scaffold.md) · [Compound Engineering setup](https://github.com/EveryInc/compound-engineering-plugin/blob/main/skills/ce-setup/SKILL.md) · [Project guidance](https://github.com/EveryInc/compound-engineering-plugin/blob/main/skills/ce-setup/references/project-docs.md)

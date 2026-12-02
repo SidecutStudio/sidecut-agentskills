@@ -3,9 +3,10 @@
 // block; the heuristic ones are advisories (see ADVISORY_CODES).
 import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { current, escapeRegExp } from '../settings.ts';
+import { current, escapeRegExp, packageConfig } from '../settings.ts';
 import {
   PUBLIC_SIDECUT_REPOS,
+  SIDECUT_LINK_ALLOW,
   SIDECUT_PRIVATE_GITHUB_LINK,
   SIDECUT_PRIVATE_SITE_PATTERNS,
   SIDECUT_RETIRED,
@@ -151,7 +152,95 @@ export function checkDocs(root: string, kind: Kind, fleet: Fleet | null, report:
   checkDuplicates(root, markdown, report);
   checkCopy(texts, kind, report);
   checkLeaks(root, kind, texts, fleet, report);
+  checkOutsideLinks(root, kind, files, texts, report);
   checkOwnedFacts(root, markdown, texts, fleet, report);
+}
+
+/** A link in Markdown, a template or YAML, with no host or placeholder part to read past. */
+const OUTSIDE_URL = /https?:\/\/[^\s)"'`<>\]|]+/g;
+const LINK_FILE = /\.(md|mdx|markdown|ya?ml)$|\.tmpl$/i;
+const OUTSIDE_SKIP =
+  /^(localhost|127\.|0\.0\.0\.0|\[|.*\.(example|test|invalid|local)$|(.*\.)?example\.(com|org|net)$)/i;
+
+/**
+ * Links outside the repo's own owner in files that ship or are public, under the sidecut profile:
+ * a pattern taken from another project is written as our own rule, so only the hosts' docs, specs
+ * and the template's tools are linked. A repo allows more under `sidecut.links` in package.json, each with its reason.
+ */
+function checkOutsideLinks(
+  root: string,
+  kind: Kind,
+  files: string[],
+  texts: Text[],
+  report: Report,
+): void {
+  const s = current();
+  if (s.profile !== 'sidecut' || kind === 'data') return;
+  let pkg: unknown = null;
+  try {
+    pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+  } catch {
+    pkg = null;
+  }
+  const allow = [
+    ...Object.keys(SIDECUT_LINK_ALLOW),
+    ...Object.keys(packageConfig(pkg).links ?? {}),
+    ...[s.homepage, s.authorUrl].map((u) => u.replace(/^https?:\/\//, '').replace(/\/$/, '')),
+  ]
+    .filter(Boolean)
+    .map((a) => a.toLowerCase());
+  const own = s.org.toLowerCase();
+  const allowed = (url: string): boolean => {
+    const bare = url
+      .replace(/^https?:\/\//i, '')
+      .replace(/[.,;:!?*]+$/, '')
+      .toLowerCase();
+    const host = bare.split('/')[0] ?? '';
+    if (OUTSIDE_SKIP.test(host) || /[{$]/.test(bare)) return true;
+    const path = bare.split('/').slice(1);
+    if (/^(www\.)?github\.com$|^raw\.githubusercontent\.com$/.test(host) && path[0] === own)
+      return true;
+    if (host === 'api.github.com' && path[0] === 'repos' && path[1] === own) return true;
+    return allow.some(
+      (a) =>
+        bare === a ||
+        bare.startsWith(`${a}/`) ||
+        (!a.includes('/') && (host === a || host.endsWith(`.${a}`))),
+    );
+  };
+  const isPublicRepo = isPublicRepository(root);
+  const inScope = (file: string): boolean =>
+    LINK_FILE.test(file) &&
+    isShippedOrPublic(file, kind, isPublicRepo) &&
+    (/(^|\/)CHANGELOG[^/]*$/i.test(file) || !isHistoryOrTest(file)) &&
+    !file.startsWith('dogfood/');
+  const sources: Text[] = [
+    ...texts.filter((t) => inScope(t.file)),
+    ...files
+      .filter((f) => /\.tmpl$/i.test(f) && inScope(f))
+      .flatMap((file) => {
+        const text = read(root, file);
+        return text === null ? [] : [{ file, text }];
+      }),
+  ];
+  for (const t of sources) {
+    const md = MARKDOWN.test(t.file);
+    const doc = md ? parseMarkdown(t.file, t.text) : null;
+    t.text.split('\n').forEach((line, i) => {
+      if (doc?.inCode[i]) return;
+      for (const m of (md ? prose(line) : line).matchAll(OUTSIDE_URL)) {
+        if (allowed(m[0])) continue;
+        report.add(
+          'LINK_OUTSIDE',
+          t.file,
+          i + 1,
+          `Links to ${m[0].replace(/[.,;:!?]+$/, '')}, outside ${s.org} and the hosts' docs.`,
+          "Write the idea as this repo's own rule and drop the link, or allow the domain under sidecut.links in package.json with its reason.",
+        );
+        return;
+      }
+    });
+  }
 }
 
 function checkRetired(texts: Text[], report: Report): void {

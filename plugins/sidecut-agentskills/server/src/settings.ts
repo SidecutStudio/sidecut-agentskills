@@ -435,7 +435,11 @@ export const NAMESPACE_RE = '(?:agentskills|sidecut)';
  * What `package.json` tells Agentskills, such as `keep` and `kind`: its `agentskills` key over its
  * `sidecut` key, so a repo can use either.
  */
-export function packageConfig(pkg: unknown): { keep?: Record<string, string>; kind?: unknown } {
+export function packageConfig(pkg: unknown): {
+  keep?: Record<string, string>;
+  kind?: unknown;
+  links?: Record<string, string>;
+} {
   const read = (key: string) => {
     const value = (pkg as Record<string, unknown> | null)?.[key];
     return value && typeof value === 'object' && !Array.isArray(value)
@@ -446,9 +450,11 @@ export function packageConfig(pkg: unknown): { keep?: Record<string, string>; ki
   const own = read('agentskills');
   const keep = { ...(old.keep as object), ...(own.keep as object) } as Record<string, string>;
   const kind = own.kind ?? old.kind;
+  const links = { ...(old.links as object), ...(own.links as object) } as Record<string, string>;
   return {
     ...(Object.keys(keep).length > 0 || 'keep' in old || 'keep' in own ? { keep } : {}),
     ...(kind !== undefined ? { kind } : {}),
+    ...(Object.keys(links).length > 0 ? { links } : {}),
   };
 }
 

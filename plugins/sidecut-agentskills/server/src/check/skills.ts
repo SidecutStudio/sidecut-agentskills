@@ -560,7 +560,7 @@ export function checkSkills(
 
 /**
  * Words an agent reads when a skill starts: its SKILL.md and each `server/data/*.md` guide it names.
- * Superpowers' size test draws the line here; past it, move detail to a reference read on demand.
+ * All of it loads every time the skill starts; past the line, move detail to a reference read on demand.
  */
 const INVOKE_WORDS = 4000;
 

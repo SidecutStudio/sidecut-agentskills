@@ -93,6 +93,37 @@ export const SIDECUT_RETIRED: { re: RegExp; name: string; use: string; autofix?:
   { re: /(?<![\w/.@-])Ship Properly(?![\w/-])/g, name: 'Ship Properly', use: 'Sidecut Solo' },
 ];
 
+/**
+ * Where the profile's links may point outside its own owner: the hosts' docs and specs a skill needs
+ * to operate, MCP and JSON Schema, and the docs and releases of tools the template configures. A
+ * repo adds more under `sidecut.links` in package.json, each with its reason (`LINK_OUTSIDE`).
+ */
+export const SIDECUT_LINK_ALLOW: Record<string, string> = {
+  'code.claude.com': 'Claude Code docs',
+  'docs.claude.com': 'Claude docs',
+  'docs.anthropic.com': 'Claude docs',
+  'support.claude.com': 'Claude help',
+  'claude.com': 'Claude docs',
+  'github.com/anthropics/claude-code': 'Claude Code issues',
+  'developers.openai.com': 'Codex and OpenAI docs',
+  'platform.openai.com': 'OpenAI docs',
+  'github.com/openai/codex': 'Codex issues',
+  'antigravity.google': 'Antigravity docs and schema',
+  'geminicli.com': 'Gemini CLI docs',
+  'github.com/google-gemini/gemini-cli': 'Gemini CLI issues',
+  'modelcontextprotocol.io': 'MCP spec',
+  'github.com/modelcontextprotocol': 'MCP SDKs',
+  'json-schema.org': 'JSON Schema',
+  'json.schemastore.org': 'JSON Schema store',
+  'docs.github.com': 'GitHub docs',
+  'github.com/trufflesecurity/trufflehog': 'secret scan the template runs',
+  'github.com/cli/cli': 'gh, which the template installs',
+  'biomejs.dev': 'Biome, which the template configures',
+  'lucide.dev': 'Lucide, which draws the icon',
+  'nodejs.org': 'Node docs',
+  'docs.npmjs.com': 'npm docs',
+};
+
 /** Sidecut Studio repositories that are intentionally public. */
 export const PUBLIC_SIDECUT_REPOS = new Set(['sidecut-agentskills', 'sidecut-solo']);
 
