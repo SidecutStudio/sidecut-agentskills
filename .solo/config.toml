@@ -1,0 +1,62 @@
+# solo-template-version: 1
+# Sidecut Solo settings for this repository, read by every Solo skill. Every key is optional:
+# a commented key keeps the default shown. One person's overrides go in .solo/config.local.toml
+# (gitignored), and personal defaults for every project in ~/.config/solo/preferences.toml.
+
+# --- Delivery ---
+
+base_branch = "main"
+merge = "when-green"
+merge_method = "squash"
+worktrees = "when-overlapping"
+protected_paths = [
+  "bin/check.mjs",  # node scripts/build-cli.ts
+  "bin/evals-stamp.mjs",  # node scripts/build-cli.ts
+  "bin/icon.mjs",  # node scripts/build-cli.ts
+  "bin/sync.mjs",  # node scripts/build-cli.ts
+  "bin/version.mjs",  # node scripts/build-cli.ts
+  "bin/evals-hash.mjs",  # node scripts/build-cli.ts
+  "plugins/sidecut-agentskills/scripts/server.mjs",  # node scripts/build-server.ts
+  "plugins/sidecut-agentskills/scripts/THIRD_PARTY_LICENSES.txt",  # node scripts/build-server.ts
+]
+
+# --- Checks ---
+
+# CI checks that gate a PR (.github/workflows/check.yml): gate covers check and secrets; the house-style checker also wants check listed.
+required_checks = ["gate", "check"]
+
+# --- Review ---
+
+# review = "auto"                  # auto | deep | light: how hard a review looks
+# review_model = "sonnet"          # Claude Code model for standard reviews
+# codex_review_model = ""          # Codex model for standard reviews, one the host lists; unset keeps the parent's
+# review_effort = "medium"         # low | medium | high, both hosts
+# deep_review_rounds = 3           # deep reviews of one change before solo review refuses another
+
+# --- Writing ---
+
+# voice_guide = ""                 # a guide's path from the repo root (absolute only in personal settings); "" uses Solo's own
+
+# --- Checks to run (name = command) ---
+
+[checks]
+check = "npm run check"
+
+# --- Integrations, only for services the project uses; "off" in a local file disables one ---
+
+# [integrations]
+# issue_tracker = "Your issue tracker"
+# task_board = "Your task board"
+# ci = "Your CI service or runner guide"
+
+# --- Packs: rules Solo reads and cites, declared here; local and personal files add more ---
+# With no [[packs]], docs/context-packs/ is read as before.
+
+# [[packs]]
+# source = "docs/context-packs"    # a folder in the repo, a git source (private ones over SSH), or a ~/ path in a local file
+# pack = "api"                     # one id or a list, when the folder holds several packs
+
+# [[packs]]
+# source = "ssh://git@example.com/your-org/house-rules.git"
+# ref = "v1.0.0"                   # required for a git source: a tag or a full commit sha
+# path = "packs"                   # the folder inside that repo that holds the packs
