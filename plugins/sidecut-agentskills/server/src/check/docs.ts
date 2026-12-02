@@ -182,25 +182,37 @@ function checkOutsideLinks(
   } catch {
     pkg = null;
   }
-  const allow = [
-    ...Object.keys(SIDECUT_LINK_ALLOW),
-    ...Object.keys(packageConfig(pkg).links ?? {}),
-    ...[s.homepage, s.authorUrl].map((u) => u.replace(/^https?:\/\//, '').replace(/\/$/, '')),
-  ]
+  const bareOf = (u: string) =>
+    u
+      .trim()
+      .toLowerCase()
+      .replace(/^https?:\/\//, '')
+      .replace(/^www\./, '')
+      .replace(/\/+$/, '');
+  const links = packageConfig(pkg).links ?? {};
+  for (const [key, reason] of Object.entries(links))
+    if (!String(reason ?? '').trim())
+      report.add(
+        'LINK_OUTSIDE',
+        'package.json',
+        undefined,
+        `sidecut.links allows ${key} with no reason.`,
+        'Say why the repo links there, such as the framework or tool it works with.',
+      );
+  const allow = [...Object.keys(SIDECUT_LINK_ALLOW), ...Object.keys(links), s.homepage, s.authorUrl]
     .filter(Boolean)
-    .map((a) => a.toLowerCase());
+    .map(bareOf);
   const own = s.org.toLowerCase();
   const allowed = (url: string): boolean => {
-    const bare = url
-      .replace(/^https?:\/\//i, '')
-      .replace(/[.,;:!?*]+$/, '')
-      .toLowerCase();
+    let bare = bareOf(url.replace(/[.,;:!?*]+$/, ''));
+    // raw files and the API name the same owner and repo as github.com.
+    bare = bare
+      .replace(/^raw\.githubusercontent\.com\//, 'github.com/')
+      .replace(/^api\.github\.com\/repos\//, 'github.com/');
     const host = bare.split('/')[0] ?? '';
-    if (OUTSIDE_SKIP.test(host) || /[{$]/.test(bare)) return true;
     const path = bare.split('/').slice(1);
-    if (/^(www\.)?github\.com$|^raw\.githubusercontent\.com$/.test(host) && path[0] === own)
-      return true;
-    if (host === 'api.github.com' && path[0] === 'repos' && path[1] === own) return true;
+    if (OUTSIDE_SKIP.test(host) || /[{$<]/.test(host)) return true;
+    if (host === 'github.com' && (path[0] === own || /^[{$<]/.test(path[0] ?? ''))) return true;
     return allow.some(
       (a) =>
         bare === a ||
@@ -212,7 +224,8 @@ function checkOutsideLinks(
   const inScope = (file: string): boolean =>
     LINK_FILE.test(file) &&
     isShippedOrPublic(file, kind, isPublicRepo) &&
-    (/(^|\/)CHANGELOG[^/]*$/i.test(file) || !isHistoryOrTest(file)) &&
+    !REAL_TEST_FILE.test(file) &&
+    !(!file.startsWith('plugins/') && HISTORY_DIR.test(file)) &&
     !file.startsWith('dogfood/');
   const sources: Text[] = [
     ...texts.filter((t) => inScope(t.file)),

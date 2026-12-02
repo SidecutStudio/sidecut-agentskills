@@ -1,6 +1,6 @@
 # Patterns behind the house style
 
-Read this when you need the reason behind a house-style rule. The rules themselves are in [house-style.md](house-style.md). Each pattern was seen in published plugins or in our own; the verdict is adopt, adapt or skip, and the reason is what we saw happen.
+Read this when you need the reason behind a house-style rule. The rules themselves are in [house-style.md](house-style.md). Each pattern was seen in published plugins or in our own; the verdict is adopt, adapt or skip, and the reason is what we saw or why we chose it.
 
 ## Manifests
 
@@ -23,7 +23,7 @@ Read this when you need the reason behind a house-style rule. The rules themselv
 | --- | --- | --- |
 | Product prefix on every skill (`notes-find`, `notes-export`) | Adopt | Skills from every plugin share one list of names, so a bare `review-plugin` can clash (anthropics/claude-code#88838); Codex prompts and Claude Desktop show the bare name |
 | Mixed name shapes: nouns, verbs, adjectives (`ultimate-scraper`) | Skip | Pick one shape and keep it |
-| Prefix plus one plain word (`notes-plan`, `notes-debug`, `notes-commit`) | Adopt | Short and easy to say, and the prefix keeps plain words apart. Skill sets without a prefix need a distinctive phrase for each name instead, and verb-plus-object names such as `notes-find-note` read as noise |
+| Prefix plus one plain word (`notes-plan`, `notes-debug`, `notes-commit`) | Adopt | Short and easy to say, and the prefix keeps plain words apart. Skill sets without a prefix need a distinctive phrase for each name instead, and none of the skill sets we read used verb-plus-object names such as `notes-find-note` |
 | Only `name` and `description` plus host fields | Adopt | Short frontmatter stays readable and checkable |
 | Per-skill `version` and `license` | Skip | Three skills lacked them and one said "MIT License"; the plugin version covers it |
 | Routing data in frontmatter (`pathPatterns`, `promptSignals`, `chainTo`, `validate`) | Skip | Up to 507 frontmatter lines in one skill, a third of all lines, partly unused |
@@ -89,7 +89,7 @@ Read this when you need the reason behind a house-style rule. The rules themselv
 | --- | --- | --- |
 | Hooks as plain Node scripts run from `${CLAUDE_PLUGIN_ROOT}` | Adopt | No build step, no dependencies |
 | TypeScript hooks compiled to committed `.mjs` | Skip | Drift checked only by function names |
-| Timeout on every hook, exit 0 on own failure | Adopt | Session-start hooks without one could spend about 9 seconds before the first prompt |
+| Timeout on every hook, exit 0 on own failure | Adopt | Session-start hooks without one could spend about 9 seconds |
 | Hooks that scan the repo and inject context at session start | Skip | Costs every session, including unrelated projects |
 | Skill-use event on `PostToolUse` with matcher `Skill` | Adapt | Keep the event, write a local file only |
 | Opt-in marker file, `DO_NOT_TRACK` and CI turn it off | Adapt | Keep the off switches and add `<NS>_SKILL_LOG=0`, but start the log on: it is local-only, so nothing leaves the machine without a yes |

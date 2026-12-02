@@ -2660,6 +2660,7 @@ describe('trustworthy blocking vs warning checks', () => {
         '',
         'See [hooks](https://code.claude.com/docs/en/hooks), [MCP](https://modelcontextprotocol.io/specification), [our repo](https://github.com/SidecutStudio/sidecut-solo) and [Biome](https://biomejs.dev/reference).',
         'Templates use `https://github.com/{{org}}/{{id}}` and https://acme.example/docs.',
+        'Codex issues at https://www.github.com/openai/codex/issues and https://raw.githubusercontent.com/openai/codex/main/README.md.',
         '',
         '```text',
         'https://github.com/someone/inside-a-fence',
@@ -2679,9 +2680,15 @@ describe('trustworthy blocking vs warning checks', () => {
       'plugins/demo/templates/readme.md.tmpl',
       '# {{name}}\n\nSee https://other.dev/guide.\n',
     );
+    repo.write(
+      'plugins/demo/skills/demo-run/examples/sample.md',
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: a shell placeholder in the sample, not JS.
+      '# Sample\n\nFrom https://raw.githubusercontent.com/someone/skills/${REF}/SKILL.md.\n',
+    );
     expect(outside(run(repo.root))).toEqual([
       'LINK_OUTSIDE plugins/demo/README.md',
       'LINK_OUTSIDE plugins/demo/agents/openai.yaml',
+      'LINK_OUTSIDE plugins/demo/skills/demo-run/examples/sample.md',
       'LINK_OUTSIDE plugins/demo/templates/readme.md.tmpl',
     ]);
 
@@ -2692,6 +2699,12 @@ describe('trustworthy blocking vs warning checks', () => {
       };
     });
     expect(outside(run(repo.root))).toEqual([]);
+
+    repo.json('package.json', (v) => {
+      const sidecut = v.sidecut as { links: Record<string, string> };
+      sidecut.links['https://more.dev/'] = '';
+    });
+    expect(outside(run(repo.root))).toEqual(['LINK_OUTSIDE package.json']);
   });
 
   test('shipped CHANGELOG and skill examples still fail on leaks while real test fixtures are skipped', () => {

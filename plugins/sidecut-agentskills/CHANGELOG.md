@@ -1,6 +1,6 @@
 # Changelog
 
-## [2.25.1] - 2026-12-02
+## [2.25.1] - 2026-12-01
 
 ### Added
 
@@ -12,13 +12,13 @@
 
 ### Removed
 
-- Links to other projects' skills from `agentskills-write` and `agentskills-automate`, with each idea they pointed at kept in the skill's own words.
+- Links to other projects' skills from `agentskills-write` and `agentskills-automate`, with each idea they pointed at kept in the skill's own words. The trigger cases are synced from sidecut-evals, where one names no outside product now.
 
 ## [2.25.0] - 2026-12-01
 
 ### Added
 
-- `SKILL_INVOKE_WORDS`, an advisory for a skill whose SKILL.md plus the `server/data/` guides it names pass 4,000 words, since all of it loads every time the skill starts. Past it, detail the skill needs only sometimes belongs in a reference it reads when that case comes up.
+- `SKILL_INVOKE_WORDS`, an advisory for a skill whose SKILL.md plus the `server/data/` guides it names pass 4,000 words, the most one run of the skill can read. Past it, detail the skill needs only sometimes belongs in a reference it reads when that case comes up.
 - `agentskills-usage` counts a renamed skill's older log lines under its current name, from this release's renames and each other plugin's CHANGELOG.
 
 ### Changed
@@ -52,7 +52,7 @@
 
 ### Changed
 
-- Skill names are the plugin prefix and then one plain word a user would say: `notes-find`, `agentskills-review`. Up to 3 words are still allowed when one would be unclear, so every existing name keeps passing `NAME_SKILL`. The rule used to require a verb and an object of 2 or 3 words, which made names like `agentskills-write-skill`. Popular skill sets don't use verb-object names: they keep a short prefix with one plain word, or use a distinctive phrase with no prefix.
+- Skill names are the plugin prefix and then one plain word a user would say: `notes-find`, `agentskills-review`. Up to 3 words are still allowed when one would be unclear, so every existing name keeps passing `NAME_SKILL`. The rule used to require a verb and an object of 2 or 3 words, which made names like `agentskills-write-skill`. Of seven popular skill sets we read, none used verb-object names; one kept a short prefix with one plain word, and the rest used distinctive phrases.
 
 ## [2.22.0] - 2026-12-01
 

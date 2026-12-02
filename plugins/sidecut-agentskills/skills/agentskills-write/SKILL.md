@@ -24,7 +24,7 @@ Produces one skill folder that passes `check_plugin` and has trigger evals that 
 1. For a new skill, call `add_skill` with the plugin folder, a verb-then-object name and the one-sentence summary. It writes `SKILL.md`, `agents/openai.yaml` and starter cases when the repo owns its evals. For the router a plugin needs once it has 4 or more other skills, pass the prefix alone as the name; it writes a router skeleton.
 2. Write the description: the summary, then "Use when" with the trigger situations, then "Not for" with the near misses and the sibling skill that handles each one. Name every job the body handles in "Use when", and never exclude one in "Not for". Follow [descriptions.md](references/descriptions.md).
 3. Write the body around the actual work. Put constraints and recovery beside the relevant steps, and make completion verifiable when proof matters. Use only headings that help. When the skill wraps an action in a checked command, name the plain commands it replaces and forbid them. When it also handles a smaller job, say near the top which section a request for only that job goes straight to.
-4. Move anything the agent only needs sometimes into `references/`, one topic per file, and add a row for it to the References table saying when to read it. For a skill that teaches writing, ship its fill-in templates and worked examples as `references/`, written as the plugin's own, recording only the repo's own decisions. When a pattern comes from an outside skill, follow [writing-skills.md](references/writing-skills.md): it becomes the skill's own rule and example, and names and links no outside source.
+4. Move anything the agent only needs sometimes into `references/`, one topic per file, and add a row for it to the References table saying when to read it. For a skill that teaches writing, ship its fill-in templates and worked examples as `references/`, written as the plugin's own, recording only the repo's own decisions. When a pattern comes from an outside skill, or the skill packages framework or domain guidance, follow [writing-skills.md](references/writing-skills.md): it becomes the skill's own rule and example, and names and links no outside source.
 5. Update `agents/openai.yaml` so its title, summary and starter prompt match the new H1 and description.
 6. Tailor the starter cases and cover each trigger request and near miss. Then try each job phrase on a second, cheaper host with Agent Issue. Follow [evals.md](references/evals.md).
 7. Run `npm run style`, fix every problem it names, then run the evals.
@@ -56,6 +56,6 @@ Keep the skill instructions in Markdown.
 
 | Read | When |
 | --- | --- |
-| [writing-skills.md](references/writing-skills.md) | Writing a skill that teaches writing, drafting READMEs and plugin copy, or turning a pattern seen elsewhere into the skill's own guidance |
+| [writing-skills.md](references/writing-skills.md) | Writing a skill that teaches writing, drafting READMEs and plugin copy, turning a pattern seen elsewhere into the skill's own guidance, or packaging domain-specific guidance |
 | [descriptions.md](references/descriptions.md) | Writing or fixing a description |
 | [evals.md](references/evals.md) | Adding or running trigger evals, on Claude Code and on a second host |

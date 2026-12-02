@@ -437,6 +437,7 @@ var SIDECUT_LINK_ALLOW = {
   "github.com/openai/codex": "Codex issues",
   "antigravity.google": "Antigravity docs and schema",
   "geminicli.com": "Gemini CLI docs",
+  "ai.google.dev": "Gemini API docs",
   "github.com/google-gemini/gemini-cli": "Gemini CLI issues",
   "modelcontextprotocol.io": "MCP spec",
   "github.com/modelcontextprotocol": "MCP SDKs",
@@ -445,6 +446,13 @@ var SIDECUT_LINK_ALLOW = {
   "docs.github.com": "GitHub docs",
   "github.com/trufflesecurity/trufflehog": "secret scan the template runs",
   "github.com/cli/cli": "gh, which the template installs",
+  "github.com/actions": "the GitHub Actions the template uses",
+  "lefthook.dev": "Lefthook, which the template configures",
+  "github.com/evilmartians/lefthook": "Lefthook, which the template configures",
+  "vitest.dev": "Vitest, which the template configures",
+  "esbuild.github.io": "esbuild, which builds the bundled server",
+  "www.typescriptlang.org": "TypeScript, which the template configures",
+  "typescriptlang.org": "TypeScript, which the template configures",
   "biomejs.dev": "Biome, which the template configures",
   "lucide.dev": "Lucide, which draws the icon",
   "nodejs.org": "Node docs",
@@ -1386,26 +1394,32 @@ function checkOutsideLinks(root2, kind, files, texts, report) {
   } catch {
     pkg = null;
   }
-  const allow = [
-    ...Object.keys(SIDECUT_LINK_ALLOW),
-    ...Object.keys(packageConfig(pkg).links ?? {}),
-    ...[s.homepage, s.authorUrl].map((u) => u.replace(/^https?:\/\//, "").replace(/\/$/, ""))
-  ].filter(Boolean).map((a) => a.toLowerCase());
+  const bareOf = (u) => u.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/+$/, "");
+  const links = packageConfig(pkg).links ?? {};
+  for (const [key, reason] of Object.entries(links))
+    if (!String(reason ?? "").trim())
+      report.add(
+        "LINK_OUTSIDE",
+        "package.json",
+        void 0,
+        `sidecut.links allows ${key} with no reason.`,
+        "Say why the repo links there, such as the framework or tool it works with."
+      );
+  const allow = [...Object.keys(SIDECUT_LINK_ALLOW), ...Object.keys(links), s.homepage, s.authorUrl].filter(Boolean).map(bareOf);
   const own = s.org.toLowerCase();
   const allowed = (url) => {
-    const bare = url.replace(/^https?:\/\//i, "").replace(/[.,;:!?*]+$/, "").toLowerCase();
+    let bare = bareOf(url.replace(/[.,;:!?*]+$/, ""));
+    bare = bare.replace(/^raw\.githubusercontent\.com\//, "github.com/").replace(/^api\.github\.com\/repos\//, "github.com/");
     const host = bare.split("/")[0] ?? "";
-    if (OUTSIDE_SKIP.test(host) || /[{$]/.test(bare)) return true;
     const path = bare.split("/").slice(1);
-    if (/^(www\.)?github\.com$|^raw\.githubusercontent\.com$/.test(host) && path[0] === own)
-      return true;
-    if (host === "api.github.com" && path[0] === "repos" && path[1] === own) return true;
+    if (OUTSIDE_SKIP.test(host) || /[{$<]/.test(host)) return true;
+    if (host === "github.com" && (path[0] === own || /^[{$<]/.test(path[0] ?? ""))) return true;
     return allow.some(
       (a) => bare === a || bare.startsWith(`${a}/`) || !a.includes("/") && (host === a || host.endsWith(`.${a}`))
     );
   };
   const isPublicRepo = isPublicRepository(root2);
-  const inScope = (file) => LINK_FILE.test(file) && isShippedOrPublic(file, kind, isPublicRepo) && (/(^|\/)CHANGELOG[^/]*$/i.test(file) || !isHistoryOrTest(file)) && !file.startsWith("dogfood/");
+  const inScope = (file) => LINK_FILE.test(file) && isShippedOrPublic(file, kind, isPublicRepo) && !REAL_TEST_FILE.test(file) && !(!file.startsWith("plugins/") && HISTORY_DIR.test(file)) && !file.startsWith("dogfood/");
   const sources = [
     ...texts.filter((t) => inScope(t.file)),
     ...files.filter((f) => /\.tmpl$/i.test(f) && inScope(f)).flatMap((file) => {
