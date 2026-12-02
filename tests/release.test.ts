@@ -4,6 +4,7 @@ import {
   missingAssets,
   newerVersion,
   onMain,
+  RELEASE_READ_DELAYS,
   releaseCommit,
   releasePlan,
   releaseSource,
@@ -143,6 +144,12 @@ describe('release script', () => {
         [1],
       ),
     ).toBeUndefined();
+  });
+
+  test('a read waits minutes, not seconds, for GitHub to show a write', () => {
+    const total = RELEASE_READ_DELAYS.reduce((a, b) => a + b, 0);
+    expect(total).toBeGreaterThanOrEqual(120_000);
+    expect(total).toBeLessThanOrEqual(300_000);
   });
 
   test('a commit main has moved past is still on main', () => {

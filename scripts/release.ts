@@ -110,10 +110,16 @@ export function findRelease(repo: string, tag: string, provider = gh): Release |
   return matches[0];
 }
 
+/**
+ * How long a read waits for GitHub to show a write: about three minutes in all. On 2 Dec 2026 a
+ * just-created draft took minutes to show, and the 15 seconds this used to wait failed two releases.
+ */
+export const RELEASE_READ_DELAYS = [1_000, 2_000, 4_000, 8_000, 15_000, 30_000, 60_000, 60_000];
+
 export async function waitForRelease(
   lookup: () => Release | undefined,
   ready: (release: Release) => boolean,
-  delays = [1_000, 2_000, 4_000, 8_000],
+  delays = RELEASE_READ_DELAYS,
 ) {
   let current = lookup();
   for (const delay of delays) {

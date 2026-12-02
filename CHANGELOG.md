@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.29.2] - 2026-12-02
+
+### Fixed
+
+- Release waits about three minutes, not 15 seconds, for GitHub to show a draft or an upload it just made. On 2 Dec the drafts for Solo 0.50.0 and Agentskills 2.29.0 and 2.29.1 took longer than that to appear, and each release failed with "The draft is unavailable" until it was rerun.
+
 ## [2.29.1] - 2026-12-02
 
 ### Fixed
