@@ -11,9 +11,9 @@ Each case is a folder in the repository-root `evals/` folder, outside the instal
 Read `assets/eval-examples/` from the loaded plugin root for the portable cases and schema.
 
 - Use `plugin-status.json` and `other-plugin-status.json` to test whether a plugin's status skill stays quiet when the request names another plugin.
-- Use `summarize-notes.json` and `count-notes-words.json` to test two intents over the same file. A scaffolded `<prefix>-summarize-notes` skill gets both cases. Their `case.yaml` names a setup script that stages the identical `notes.md` for each run. Run this pair with `--scaffold` after reviewing the setup script.
-- For other skills, revise the generated trigger prompt into a request a user would make. Use the notes pair as a pattern for writing a near miss with the same starting context and a different intent.
-- Open the remaining JSON cases for examples of checking an edit, an approval boundary, a recap, or an instruction inside an input file. Keep expected outcomes and grader notes out of the agent's prompt. Use workspace or tool evidence for checks that depend on edits or attempted actions.
+- Use `export-week-notes.json` and `summarize-one-note.json` to test two intents over the same three notes: the export skill's request, and a near miss that a neighbouring skill owns. A scaffolded `<prefix>-export` skill gets both cases, the second as `negative-<prefix>-export-summarize-one-note`. Their `case.yaml` names a setup script that stages the identical notes for each run. Run this pair with `--scaffold` after reviewing the setup script.
+- For other skills, revise the generated trigger prompt into a request a user would make. Use the export pair as a pattern for writing a near miss with the same starting context and a different intent.
+- Open the remaining JSON cases for examples of an approval boundary, a recap, or an instruction inside an input file. Keep expected outcomes and grader notes out of the agent's prompt. Use workspace or tool evidence for checks that depend on edits or attempted actions.
 
 If `evals-source.json` owns the repo's cases, add them at their source and sync the copy.
 

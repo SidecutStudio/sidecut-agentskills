@@ -1,13 +1,14 @@
-// Keeps this plugin's subagents, such as the reviewer, out of the user's own host config. Their
-// `codex` and `claude` commands must name a throwaway home (CODEX_HOME, CLAUDE_CONFIG_DIR) in the
-// command itself, and they never read ~/.codex, ~/.claude or ~/.claude.json directly. Those hold
-// sign-ins and MCP settings, and `codex mcp list` / `codex mcp get` print the tokens in them.
-// Claude Code and Codex both send the subagent's name as agent_type; a call without one, from the
-// main session, passes untouched. A denied call says what to run instead.
+// Keeps subagents, such as the reviewer this plugin's skills start, out of the user's own host
+// config. Their `codex` and `claude` commands must name a throwaway home (CODEX_HOME,
+// CLAUDE_CONFIG_DIR) in the command itself, and they never read ~/.codex, ~/.claude or
+// ~/.claude.json directly. Those hold sign-ins and MCP settings, and `codex mcp list` /
+// `codex mcp get` print the tokens in them. Claude Code and Codex both send a subagent's name as
+// agent_type. Since 2.27.0 the reviewer starts as a general subagent, so every subagent is held to
+// the rule while this plugin is enabled; a call without agent_type, from the main session, passes
+// untouched. A denied call says what to run instead.
 import { homedir } from 'node:os';
 import { basename, resolve } from 'node:path';
 
-const OWN_AGENT = /^(?:sidecut-agentskills:|agentskills_)/;
 const HOSTS = {
   codex: { variable: 'CODEX_HOME', packages: /^(?:@openai\/)?codex(?:@|$)/ },
   claude: {
@@ -150,7 +151,7 @@ function problem(line, env, cwd, inherited = {}) {
 
 // What the tool call would touch: a shell line, or a path a file tool reads.
 function check(input, env) {
-  if (!OWN_AGENT.test(String(input.agent_type ?? ''))) return undefined;
+  if (String(input.agent_type ?? '').trim() === '') return undefined;
   const tool = input.tool_input ?? {};
   const cwd = input.cwd ?? process.cwd();
   if (typeof tool.command === 'string') return problem(tool.command, env, cwd);

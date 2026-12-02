@@ -75,10 +75,15 @@ test.each([
   expect(decide(bash(command))).toBeUndefined();
 });
 
-test('applies to the Codex profile and leaves other agents and the main session alone', () => {
+test('applies to every subagent, the general one the skills start included, and leaves the main session alone', () => {
   expect(decide(bash('codex mcp list', 'agentskills_reviewer'))).toBe('deny');
-  expect(decide(bash('codex mcp list', 'Explore'))).toBeUndefined();
+  expect(decide(bash('codex mcp list', 'general-purpose'))).toBe('deny');
+  expect(decide(bash('codex mcp list', 'Explore'))).toBe('deny');
+  expect(decide(bash('CODEX_HOME=$(mktemp -d) codex mcp list', 'general-purpose'))).toBeUndefined();
   expect(decide({ tool_name: 'Bash', tool_input: { command: 'codex mcp list' } })).toBeUndefined();
+  expect(
+    decide({ agent_type: '', tool_name: 'Bash', tool_input: { command: 'codex mcp list' } }),
+  ).toBeUndefined();
 });
 
 test('resolves a relative path against the folder the call runs in', () => {

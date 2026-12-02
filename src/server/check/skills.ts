@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import {
   defaultPromptOf,
   isSkillName,
@@ -762,8 +762,15 @@ function checkRepeatedText(skillsDir: string, names: string[], root: string, rep
     const seenHere = new Set<string>();
     doc.lines.forEach((line, i) => {
       if (doc.inCode[i] || stepWords(line) < REPEATED_LINE_WORDS) return;
-      // A pointer to the plugin root or a shared file is meant to be in every skill that needs it.
-      if (/plugin root|CLAUDE_PLUGIN_ROOT|server\/data\/|references\//.test(line)) return;
+      // A pointer to the plugin root or a shared file is meant to be in every skill that needs it: a
+      // plugin-level guide in references/, never a skill's own references/.
+      if (/plugin root|CLAUDE_PLUGIN_ROOT|server\/data\//.test(line)) return;
+      if (
+        [...line.matchAll(/references\/([\w.-]+\.md)/g)].some((m) =>
+          existsSync(join(dirname(skillsDir), 'references', m[1] ?? '')),
+        )
+      )
+        return;
       const key = line.replace(/^\s*(- |\d+\. )/, '').trim();
       if (seenHere.has(key)) return;
       seenHere.add(key);

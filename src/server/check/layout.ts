@@ -9,7 +9,7 @@ import {
   rmdirSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, join, posix } from 'node:path';
+import { dirname, join, posix, relative } from 'node:path';
 import { SOLO_FILE } from '../sidecut-profile.ts';
 
 /**
@@ -140,6 +140,75 @@ function escapingImport(sourceDir: string, files: string[]): string | null {
 }
 
 /**
+ * A path the code builds into its own data folder: `join(here, 'data')`, `'../data/x'`, a template
+ * such as `${here}/data/${topic}.md`, or a readdir over it. A file read by a name the code works out
+ * can't be found by its file name, so any of these keeps every file in server/data/ where it is.
+ */
+const DATA_PATH =
+  /(?:join|resolve|URL)\s*\([^)]*['"`]\.{0,2}\/?data['"`/]|['"`][^'"`\s]*\/data(?:\/|['"`])|['"`]data\/|readdir(?:Sync)?\([^)]*data/i;
+/** A hook or skill script that builds the old path from segments, which sync can't rewrite. */
+const SEGMENT_PATH = /['"`]server['"`]\s*,\s*['"`](?:data|index\.mjs|src)['"`]/;
+
+/** The known template line that finds the manifest from the server's source, before and after the move. */
+const MANIFEST_FROM_SOURCE = (id: string): [string, string][] =>
+  ['"', "'"].flatMap((q) => [
+    [
+      `${q}../../.claude-plugin/plugin.json${q}`,
+      `${q}../../plugins/${id}/.claude-plugin/plugin.json${q}`,
+    ],
+  ]) as [string, string][];
+const MANIFEST_COMMENT: [string, string] = [
+  '// The Claude Code manifest, from the bundled server/index.mjs or from server/src/.',
+  '// The Claude Code manifest, from the bundled scripts/server.mjs or from src/server/.',
+];
+
+/**
+ * A `..` path in source that also reads `import.meta`, other than the template's manifest line: it
+ * means something else once the source moves from plugins/<id>/server/src/ to src/server/.
+ */
+function metaParent(sourceDir: string, files: string[], id: string): string | null {
+  const known = new Set([
+    '../.claude-plugin/plugin.json',
+    '../../.claude-plugin/plugin.json',
+    `../../plugins/${id}/.claude-plugin/plugin.json`,
+  ]);
+  for (const file of files) {
+    if (!/\.[cm]?[jt]sx?$/.test(file)) continue;
+    const text = readFileSync(join(sourceDir, file), 'utf8');
+    if (!text.includes('import.meta')) continue;
+    for (const m of text.matchAll(/(from\s+|import\s*\(\s*)?['"`](\.\.\/[^'"`]*|\.\.)['"`]/g)) {
+      if (m[1]) continue;
+      if (!known.has(m[2] ?? '')) return `${file} finds ${m[2]} from import.meta`;
+    }
+  }
+  return null;
+}
+
+/** AGENTS.md lines outside sync's marked blocks that still name the old layout, for the author. */
+function agentsLines(root: string, plugin: string): Listed[] {
+  const file = join(root, 'AGENTS.md');
+  if (!existsSync(file)) return [];
+  const listed: Listed[] = [];
+  let inBlock = false;
+  readFileSync(file, 'utf8')
+    .split(/\r?\n/)
+    .forEach((line, i) => {
+      if (/<!--\s*[\w-]+:start\b/.test(line)) inBlock = true;
+      else if (/<!--\s*[\w-]+:end\b/.test(line)) inBlock = false;
+      else if (
+        !inBlock &&
+        (/server\/(?:data|src|index\.mjs)|codex\/agents|Codex profile/i.test(line) ||
+          line.includes(`${plugin}/agents/`))
+      )
+        listed.push({
+          file: `AGENTS.md:${i + 1}`,
+          why: 'Outside the blocks sync owns, it still names the layout before 2.27.0: update it by hand.',
+        });
+    });
+  return listed;
+}
+
+/**
  * The moves that take plugin `id` from the pre-2.27.0 `server/` layout to the plugin layout. It moves
  * only what it knows: the shared guides and report kit, the plugin's own Markdown guides the server
  * doesn't read, the server's source, bundle and licences, and lists everything else for the author.
@@ -162,18 +231,53 @@ export function planLayout(
     .join('\n');
   const dataFiles = filesUnder(join(pluginDir, LEGACY_DATA));
   const taken = (to: string) => existsSync(join(root, to));
+  const bundleFile = join(pluginDir, LEGACY_BUNDLE);
+  // With no source to read, the bundle is what the server runs, so it's what sync reads.
+  const serverText =
+    sourceFiles.length > 0
+      ? sourceText
+      : existsSync(bundleFile)
+        ? readFileSync(bundleFile, 'utf8')
+        : '';
+  const scripts = [
+    ...filesUnder(join(pluginDir, 'hooks')).map((f) => join(pluginDir, 'hooks', f)),
+    ...filesUnder(join(pluginDir, 'skills'))
+      .filter((f) => f.split('/')[1] === 'scripts')
+      .map((f) => join(pluginDir, 'skills', f)),
+  ].filter((f) => /\.(?:[cm]?[jt]sx?|sh|py)$/.test(f));
+  const segmented = scripts.find((f) => SEGMENT_PATH.test(readFileSync(f, 'utf8')));
+  // The server finds its data by a path it builds, or a script builds the old path from segments:
+  // nothing in server/data/ can be moved without breaking it, and the server stays too.
+  const dataBlocked = DATA_PATH.test(serverText)
+    ? 'The server builds paths into its data folder, so a file it reads by a worked-out name could move.'
+    : segmented
+      ? `${relative(root, segmented)} builds the old server/ path from segments, which sync can't rewrite.`
+      : null;
+  const isPointer = (file: string) =>
+    file.endsWith('.md') &&
+    /^This guide moved to `[^`]+`/.test(readFileSync(join(pluginDir, LEGACY_DATA, file), 'utf8'));
+  if (dataBlocked) {
+    const live = dataFiles.filter((f) => !isPointer(f));
+    if (live.length > 0)
+      plan.listed.push({
+        file: `${plugin}/${LEGACY_DATA}/ (${live.length} files)`,
+        why: `${dataBlocked} Move them, and the code that finds them, by hand: guides to references/, files used as they are to assets/.`,
+      });
+  }
 
   // The plugin's own guides and the files Agentskills shares, unless the server reads them.
   const movedData = new Set<string>();
-  for (const file of dataFiles) {
+  for (const file of dataBlocked ? [] : dataFiles) {
     const from = `${plugin}/${LEGACY_DATA}/${file}`;
+    // A pointer left by an earlier sync has nothing left to move, and its new home exists by design.
+    if (isPointer(file)) continue;
     // A spec is no guide: it leaves the plugin for docs/, which only the author can place.
     const home =
       file.includes('/') || SPEC_NAME.test(file)
         ? undefined
         : (SHARED_HOMES[file] ?? (file.endsWith('.md') ? `references/${file}` : undefined));
     if (!home) continue;
-    if (sourceText.includes(file)) {
+    if (serverText.includes(file)) {
       plan.listed.push({
         file: from,
         why: `The server reads it, so it stays until its path code moves it to ${plugin}/${home}.`,
@@ -185,9 +289,6 @@ export function planLayout(
       plan.listed.push({ file: from, why: `${to} already exists; keep one of the two.` });
       continue;
     }
-    // A guide that is only a pointer left by an earlier sync has nothing left to move.
-    const text = file.endsWith('.md') ? readFileSync(join(root, from), 'utf8') : '';
-    if (/^This guide moved to `[^`]+`/.test(text)) continue;
     plan.moves.push({ from, to });
     movedData.add(file);
     plan.replace.push([`${LEGACY_DATA}/${file}`, home]);
@@ -199,12 +300,11 @@ export function planLayout(
   }
   // What stays is listed once per top-level entry of server/data/, so a folder of recipes is one line.
   const stays = new Map<string, string[]>();
-  for (const file of dataFiles) {
+  for (const file of dataBlocked ? [] : dataFiles) {
     if (movedData.has(file)) continue;
     const from = `${plugin}/${LEGACY_DATA}/${file}`;
     if (plan.listed.some((l) => l.file === from)) continue;
-    const text = file.endsWith('.md') ? readFileSync(join(root, from), 'utf8') : '';
-    if (/^This guide moved to `[^`]+`/.test(text)) continue;
+    if (isPointer(file)) continue;
     const top = file.split('/')[0] ?? file;
     stays.set(top, [...(stays.get(top) ?? []), file]);
   }
@@ -214,7 +314,7 @@ export function planLayout(
       file: `${plugin}/${LEGACY_DATA}/${top}${folder ? `/ (${files.length} files)` : ''}`,
       why: SPEC_NAME.test(top)
         ? 'A spec: move it to docs/ at the repo root, outside the plugin.'
-        : sourceText.includes(top)
+        : serverText.includes(top)
           ? 'The server reads it: move it under assets/ with the code that finds it.'
           : 'Not a file sync knows: move it to references/ (a guide skills read), assets/ (used as it is) or out of the plugin (source, specs, tests).',
     });
@@ -227,12 +327,13 @@ export function planLayout(
   if (hasServer) {
     // The bundle moves from server/ to scripts/, the same depth, so paths from it to the plugin root
     // still hold; only a path into server/data/ for a file left there would break.
-    const left = dataFiles.filter((f) => !movedData.has(f));
+    const left = dataFiles.filter((f) => !movedData.has(f) && !isPointer(f));
     const readsLeftData =
       left.length > 0 &&
       (/['"`/]data['"`/]/.test(sourceText) ||
         left.some((f) => sourceText.includes(f.split('/')[0] ?? f)));
-    const escapes = escapingImport(sourceDir, sourceFiles);
+    const escapes =
+      escapingImport(sourceDir, sourceFiles) ?? metaParent(sourceDir, sourceFiles, id);
     const why =
       options.server === false
         ? 'The plugin ships beside other work, whose src/ is its own.'
@@ -242,9 +343,11 @@ export function planLayout(
             ? 'The repo already keeps its own code in src/.'
             : escapes
               ? `Its source reaches outside server/src/ (${escapes}).`
-              : readsLeftData
-                ? 'Its source reads server/data/, which keeps files sync left.'
-                : null;
+              : dataBlocked
+                ? dataBlocked
+                : readsLeftData
+                  ? 'Its source reads server/data/, which keeps files sync left.'
+                  : null;
     if (why) {
       for (const f of [bundle, `${plugin}/${LEGACY_SOURCE}/`])
         plan.listed.push({
@@ -270,6 +373,8 @@ export function planLayout(
         [LEGACY_BUNDLE, SERVER_BUNDLE],
         [LEGACY_LICENCES, SERVER_LICENCES],
         ["'server', 'index.mjs'", "'scripts', 'server.mjs'"],
+        ...MANIFEST_FROM_SOURCE(id),
+        MANIFEST_COMMENT,
       );
     }
   }
@@ -282,6 +387,7 @@ export function planLayout(
             ? "Move the subagent's prompt beside the skill that starts it, as skills/<skill>/references/<role>-agent.md, and have the skill start a general subagent with it."
             : 'A Codex profile built from agents/: it goes once agents/ is empty and `npm run build` runs.',
       });
+  plan.listed.push(...agentsLines(root, plugin));
   plan.replace.sort((a, b) => b[0].length - a[0].length);
   return plan;
 }
@@ -293,8 +399,11 @@ function rewriteTargets(root: string, id: string): string[] {
   const tsconfigs = readdirSync(root).filter((f) => /^tsconfig(?:\.[\w-]+)?\.json$/.test(f));
   const repoFiles = [
     ...tsconfigs,
-    'AGENTS.md',
     'README.md',
+    'SECURITY.md',
+    'RELEASING.md',
+    'CONTRIBUTING.md',
+    '.gitattributes',
     'CLAUDE.md',
     'package.json',
     'biome.json',
@@ -317,7 +426,30 @@ function rewriteTargets(root: string, id: string): string[] {
         !f.startsWith(`${plugin}/${LEGACY_DATA}/`) &&
         !f.startsWith(`${plugin}/scripts/`),
     ),
-  ].filter((f) => text.test(f));
+  ].filter((f) => text.test(f) || f === '.gitattributes');
+}
+
+/**
+ * The replacements for one file: inside the plugin a path relative to it is the plugin's own, but
+ * outside it only the `plugins/<id>/`-prefixed forms and the known build-script segments are ours, so
+ * an app beside the plugin keeps its own `server/data/` mentions.
+ */
+function replacementsFor(
+  file: string,
+  id: string,
+  replace: [string, string][],
+): [string, string][] {
+  const plugin = `plugins/${id}/`;
+  if (file.startsWith(plugin)) return replace;
+  return replace
+    .map(([old, now]): [string, string] =>
+      old.startsWith('plugins/') || /['"]/.test(old) || old.startsWith('//')
+        ? [old, now]
+        : now.startsWith(`${SERVER_SOURCE}`)
+          ? [old, now]
+          : [`${plugin}${old}`, `${plugin}${now}`],
+    )
+    .sort((a, b) => b[0].length - a[0].length);
 }
 
 /** Moves a file with `git mv`, or renames it when the folder isn't a git checkout. */
@@ -354,7 +486,8 @@ export function applyLayout(root: string, id: string, plan: LayoutPlan): string[
   for (const file of rewriteTargets(root, id)) {
     const before = readFileSync(join(root, file), 'utf8');
     let after = before;
-    for (const [old, now] of plan.replace) after = after.replaceAll(old, now);
+    for (const [old, now] of replacementsFor(file, id, plan.replace))
+      after = after.replaceAll(old, now);
     if (plan.moves.some((m) => m.to === file) && file.endsWith('.md'))
       after = after.replace(/\]\((\.\/)?([\w.-]+)\)/g, (link, _dot, name: string) => {
         const target = homes.get(name);

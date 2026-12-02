@@ -792,6 +792,17 @@ function legacyLayout(root: string): void {
   for (const f of ['.mcp.json', 'mcp.json', 'mcp_config.json'])
     edit(`plugins/${ID}/${f}`, 'scripts/server.mjs', 'server/index.mjs');
   edit('tsconfig.json', '"src"', '"plugins/*/server/src"');
+  // The source finds the manifest as the template before 2.27.0 did, from two folders deeper.
+  edit(
+    `plugins/${ID}/server/src/index.ts`,
+    `../../plugins/${ID}/.claude-plugin/plugin.json`,
+    '../../.claude-plugin/plugin.json',
+  );
+  edit(
+    `plugins/${ID}/server/src/index.ts`,
+    'from the bundled scripts/server.mjs or from src/server/.',
+    'from the bundled server/index.mjs or from server/src/.',
+  );
   edit('biome.json', 'plugins/*/scripts/server.mjs', 'plugins/*/server/index.mjs');
   edit('tests/plugin.test.ts', "'scripts', 'server.mjs'", "'server', 'index.mjs'");
   write(
@@ -850,10 +861,117 @@ test('sync moves a plugin to the 2.27.0 layout, leaves pointers and lists what i
     '${CLAUDE_PLUGIN_ROOT}/scripts/server.mjs',
   ]);
   expect(read(root, 'tsconfig.json')).toContain('"src/server"');
+  expect(read(root, 'src/server/index.ts')).toContain(
+    `"../../plugins/${ID}/.claude-plugin/plugin.json"`,
+  );
+  expect(read(root, 'src/server/index.ts')).toContain(
+    'from the bundled scripts/server.mjs or from src/server/.',
+  );
   expect(read(root, `${P}/skills/demo-status/SKILL.md`)).toContain('`references/notes-guide.md`');
   // git sees renames, so the move keeps each file's history.
   const status = spawnSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' });
   expect(status.stdout).toContain(`R  ${P}/server/index.mjs -> ${P}/scripts/server.mjs`);
   expect(planSync(root, vars)).toEqual([]);
   expect(planLayout(root, ID, ownVersion).moves).toEqual([]);
+});
+
+test('a plugin still on the layout before 2.27.0 has no blocking problem the new layout lacks', () => {
+  const fresh = new Report();
+  checkRepo(copy(), fresh);
+  const root = copy();
+  legacyLayout(root);
+  // Like the fresh scaffold, it carries no bundle until it is built.
+  rmSync(join(root, `plugins/${ID}/server/index.mjs`));
+  rmSync(join(root, `plugins/${ID}/server/THIRD_PARTY_LICENSES.txt`));
+  const old = new Report();
+  checkRepo(root, old);
+  const before = new Set(fresh.problems.map((p) => p.code));
+  expect(old.problems.filter((p) => !before.has(p.code))).toEqual([]);
+  expect(old.advisories.map((p) => p.code)).toContain('LAYOUT_LEGACY');
+});
+
+test('a server that reads its data by a worked-out name keeps every data file and itself in place', () => {
+  const root = copy();
+  legacyLayout(root);
+  const P = `plugins/${ID}`;
+  const src = `${P}/server/src/index.ts`;
+  write(
+    root,
+    src,
+    `${read(root, src)}\nexport const topic = (name: string) =>\n  readFileSync(join(import.meta.dirname, 'data', \`\${name}.md\`), 'utf8');\n`,
+  );
+  const plan = planLayout(root, ID, ownVersion);
+  expect(plan.moves).toEqual([]);
+  expect(plan.pointers).toEqual([]);
+  const listed = plan.listed.map((l) => l.file);
+  expect(listed).toContain(`${P}/server/data/ (3 files)`);
+  expect(listed).toContain(`${P}/server/index.mjs`);
+});
+
+test('a bundle with no source that builds a data path keeps its data where it is', () => {
+  const root = copy();
+  legacyLayout(root);
+  const P = `plugins/${ID}`;
+  rmSync(join(root, P, 'server', 'src'), { recursive: true });
+  write(root, `${P}/server/index.mjs`, 'const d=join(here,"data");export{d};\n');
+  const plan = planLayout(root, ID, ownVersion);
+  expect(plan.moves).toEqual([]);
+  expect(plan.listed.map((l) => l.file)).toContain(`${P}/server/data/ (3 files)`);
+});
+
+test('a hook that builds the old server path from segments stops the data moves', () => {
+  const root = copy();
+  legacyLayout(root);
+  const P = `plugins/${ID}`;
+  write(
+    root,
+    `${P}/hooks/read-guide.mjs`,
+    "const g = join(root, 'server', 'data', 'notes-guide.md');\n",
+  );
+  const plan = planLayout(root, ID, ownVersion);
+  expect(plan.moves.filter((m) => m.from.includes('/server/data/'))).toEqual([]);
+  expect(plan.listed.find((l) => l.file === `${P}/server/data/ (3 files)`)?.why).toContain(
+    'hooks/read-guide.mjs',
+  );
+});
+
+test('source that finds another file from import.meta keeps the server in place', () => {
+  const root = copy();
+  legacyLayout(root);
+  const P = `plugins/${ID}`;
+  const src = `${P}/server/src/index.ts`;
+  write(
+    root,
+    src,
+    `${read(root, src)}\nexport const icon = new URL('../../assets/icon.png', import.meta.url);\n`,
+  );
+  const plan = planLayout(root, ID, ownVersion);
+  expect(plan.moves.map((m) => m.from)).not.toContain(`${P}/server/index.mjs`);
+  expect(plan.listed.find((l) => l.file === `${P}/server/index.mjs`)?.why).toContain(
+    '../../assets/icon.png from import.meta',
+  );
+});
+
+test('a second sync reports no pointer as a clash, and AGENTS.md outside the blocks is listed', () => {
+  const root = copy();
+  legacyLayout(root);
+  write(
+    root,
+    'AGENTS.md',
+    `${read(root, 'AGENTS.md')}\nThe server lives in server/src/ and builds a Codex profile.\n`,
+  );
+  write(root, 'docs/app-notes.md', 'The app keeps its own server/data/notes-guide.md.\n');
+  git(root, 'init', '-q');
+  git(root, 'add', '-A');
+  git(root, 'commit', '-qm', 'old layout');
+  const synced = cli(root);
+  expect(synced.status, synced.stderr).toBe(0);
+  expect(synced.stdout).toMatch(/Left for you: AGENTS\.md:\d+/);
+  // Outside the plugin only the plugins/<id>/ forms are ours, so an app's own mention stays.
+  expect(read(root, 'docs/app-notes.md')).toContain('server/data/notes-guide.md');
+  git(root, 'add', '-A');
+  git(root, 'commit', '-qm', 'synced');
+  const again = planLayout(root, ID, ownVersion);
+  expect(again.moves).toEqual([]);
+  expect(again.listed.filter((l) => l.why.includes('already exists'))).toEqual([]);
 });

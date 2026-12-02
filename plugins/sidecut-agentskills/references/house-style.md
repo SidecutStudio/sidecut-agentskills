@@ -90,7 +90,7 @@ tsconfig.json
 | `docs/skills/<skill>.md` | any repo with plugins, optional | One page per skill: exactly `## What it does`, `## When to reach for it` and `## It's working if`; a repo that keeps one keeps one for every skill (`SKILL_DOCS`) |
 | `docs/domain.md`, `docs/domain/<context>.md`, `docs/decisions/NNNN-<slug>.md` | app, site, plugin, optional | The domain model's glossary, one file per context only when a word means different things in two areas, and a record for each decision that is hard to reverse; each is created when first needed |
 
-Every file in the set has a skeleton, with each section's job in one line: a kind's AGENTS.md is `templates/kinds/<kind>.md.tmpl` (a plugin repo's is `templates/repo/AGENTS.md.tmpl`), and the rest are under `templates/kinds/files/`. `sidecut-sync --fix` starts a missing file from its skeleton. Any other Markdown at the repo root or under `docs/` is a stray doc. The licence, `SECURITY.md`, a plugin repo's `RELEASING.md`, generated files and settings files sit beside the set and aren't strays; a profile may add its own tools' files. `templates/kinds/lefthook.yml.tmpl` is the pre-push guard a repo that isn't a plugin repo adds: `sidecut-check --fast`, the quick exact rules. A plugin repo follows the rest of this house style too.
+Every file in the set has a skeleton, with each section's job in one line: a kind's AGENTS.md is `assets/templates/kinds/<kind>.md.tmpl` in Agentskills' plugin (a plugin repo's is `assets/templates/repo/AGENTS.md.tmpl`), and the rest are under `assets/templates/kinds/files/`. `sidecut-sync --fix` starts a missing file from its skeleton. Any other Markdown at the repo root or under `docs/` is a stray doc. The licence, `SECURITY.md`, a plugin repo's `RELEASING.md`, generated files and settings files sit beside the set and aren't strays; a profile may add its own tools' files. `assets/templates/kinds/lefthook.yml.tmpl` is the pre-push guard a repo that isn't a plugin repo adds: `sidecut-check --fast`, the quick exact rules. A plugin repo follows the rest of this house style too.
 
 | Item | Rule | Checked |
 | --- | --- | --- |
@@ -222,6 +222,7 @@ plugins/<plugin-id>/
 | Copies of repo files | Byte-identical to the repo root | yes |
 | Empty folders | None | yes |
 | What ships | Only the entries above. Source goes to `src/` at the repo root (`src/server/` for the MCP server), specs to `docs/`, test fixtures to `tests/fixtures/`; a guide one skill reads sits in that skill's `references/`. `PLUGIN_LAYOUT` reports TypeScript, a spec, a test fixture, or anything but flat Markdown in `references/` (advisory in 2.27.0, exact from 2.28.0) | yes |
+| One server per repo | A repo builds one MCP server, from `src/server/`; a repo with several plugins keeps its servers on the old layout or out of `src/server/`, and the checker notes a second plugin that would build from the same source | yes |
 | Pointing at a shared guide | A skill names it as `references/<name>.md` "from the loaded plugin root", or `assets/<kit>/<file>` for a kit file | yes |
 | The old layout | `server/`, `agents/` and `codex/` are the layout before 2.27.0, reported as `LAYOUT_LEGACY` for one release; `sidecut-sync --fix` moves the files it knows, leaves a one-line pointer at each moved guide's old path, and lists the rest for the author | yes |
 | Icon | `npm exec --no -- sidecut-icon <lucide-name>` draws it: a near-black rounded tile, one white [Lucide](https://lucide.dev/icons) mark and a full stop in the brand color. One mark per plugin, never another plugin's | no |
@@ -363,12 +364,13 @@ Use ordinary Markdown. Keep examples realistic and references easy to find. Supp
 
 | Item | Rule | Checked |
 | --- | --- | --- |
-| Where it lives | Its prompt is `references/<role>-agent.md` beside the one skill that starts it, or in the plugin's `references/` when more than one does; the plugin has no `agents/` folder and no Codex profiles | yes |
+| Where it lives | Its prompt is `references/<role>-agent.md` beside the one skill that starts it, or in the plugin's `references/` when more than one does; the plugin has no `agents/` folder and no Codex profiles. While a plugin still keeps an `agents/` folder from before 2.27.0, each role in it needs its Codex profile (`AGENT_CODEX_PROFILE`), until sync's move empties it | yes |
+| Naming one in a skill | A `<plugin id>:<name>` pointer in a skill must name one of the plugin's skills, or a role still in its `agents/` folder (`SKILL_POINTER`); a prompt in `references/` is named by its file | yes |
 | Starting it | The skill starts a general subagent with the whole file as its prompt, then the exact subject and a narrow brief, and verifies its claims; it names the file, never a host-specific agent name | review |
 | Model | A skill that starts a reviewer picks its model from the change's review level, as the repo's own workflow sets it (standard when it sets none): no reviewer at light, a cheaper model such as `sonnet` at standard, the parent's at deep | review |
 | Body | `# <Role>`, a paragraph that says it is a subagent's prompt and states its limits, then `## Steps` and `## Return`; no frontmatter | review |
 | Limits | A general subagent gets the parent's tools, so the prompt's limits are instructions, not a sandbox, and it says so | review |
-| Host config | A subagent that tries a plugin in a host runs `codex` and `claude` only with `CODEX_HOME` or `CLAUDE_CONFIG_DIR` set to an empty folder in the same command, and never reads the user's own host config. Agentskills' own subagents are held to it by its `pre-tool-use-host-home.mjs` hook, which both hosts run with the subagent's name | review |
+| Host config | A subagent that tries a plugin in a host runs `codex` and `claude` only with `CODEX_HOME` or `CLAUDE_CONFIG_DIR` set to an empty folder in the same command, and never reads the user's own host config. Agentskills holds every subagent to it while it's enabled, through its `pre-tool-use-host-home.mjs` hook, which both hosts run with the subagent's name; the main session passes untouched | review |
 
 ## Evals
 
@@ -450,7 +452,7 @@ Use standard Markdown with readable headings and code fences. The checker fails 
 
 ## README
 
-A README is for the people using the repo, in every kind. People scan it, so install commands, requests and settings go in code blocks and tables, with at most a line or two of prose around each. Its skeleton is `templates/kinds/files/README.md.tmpl`. Sections go in this order, and a section the repo has nothing for is left out:
+A README is for the people using the repo, in every kind. People scan it, so install commands, requests and settings go in code blocks and tables, with at most a line or two of prose around each. Its skeleton is `assets/templates/kinds/files/README.md.tmpl` in Agentskills' plugin. Sections go in this order, and a section the repo has nothing for is left out:
 
 1. `# <Display name>`, then what it is and what you do with it in one sentence (or one bold line), then one plain promise with its proof. Never open with a table or a list of guarantees before saying what it is, and keep machinery words (`worktree`, `MCP`, `manifest`, `CI`, `trace`, `harness`, `orchestration`, `pipeline`, `lifecycle`, `workflow`, `seamless`, `production-grade`, `powerful`, `robust`) and hand-typed counts out of the first screen.
 2. `## Install`: what it needs, then the install commands in a code block, with a short `#` comment naming the host where it helps. A plugin's install follows Install source: in a public repo, its own marketplace; in a private repo, the shared marketplace that lists it, in Claude Code and Codex. Antigravity installs the plugin folder from a clone with `agy plugin install`. No command output.

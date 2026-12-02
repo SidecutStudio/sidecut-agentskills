@@ -1,8 +1,8 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { basename, join, relative } from 'node:path';
 import type { buildSync } from 'esbuild';
 import { listFiles, templatesRoot } from '../scaffold.ts';
 import { current, namespaceOf } from '../settings.ts';
@@ -100,6 +100,22 @@ export function checkServer(pluginDir: string, root: string, report: Report): Se
   const bundleName = relative(pluginDir, bundle);
   const licenceName = relative(pluginDir, paths.licences);
   const where = relative(root, paths.legacy ? join(pluginDir, 'server') : bundle);
+  // One server per repo: src/server/ builds one bundle, so a second plugin on the layout would build
+  // from the same source.
+  if (!paths.legacy) {
+    const plugins = join(root, 'plugins');
+    const others = existsSync(plugins)
+      ? readdirSync(plugins).filter(
+          (id) =>
+            id !== basename(pluginDir) && existsSync(join(plugins, id, 'scripts', 'server.mjs')),
+        )
+      : [];
+    // Said once, from the first plugin by name.
+    if (others.length > 0 && others.every((id) => id > basename(pluginDir)))
+      report.notes.push(
+        `plugins/${basename(pluginDir)} and plugins/${others.join(', plugins/')} both build from src/server/; a repo builds one server there, so keep the others on the old layout or give them their own source.`,
+      );
+  }
   if (!existsSync(source) || !existsSync(bundle)) {
     report.add(
       'SERVER_FILES',
