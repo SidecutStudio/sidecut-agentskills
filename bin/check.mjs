@@ -2363,7 +2363,7 @@ var SHARED_HOMES = {
   "visual-report-geist-license.txt": "assets/visual-report/visual-report-geist-license.txt",
   "visual-report-geist-mono-license.txt": "assets/visual-report/visual-report-geist-mono-license.txt"
 };
-var SPEC_NAME = /^(?:spec|specification)(?:[.-].*)?\.md$|\.spec\.[a-z]+$/i;
+var SPEC_NAME = /^(?:spec|specification)\.md$|\.spec\.[cm]?[jt]sx?$/i;
 var FIXTURE_NAME = /^fixtures?$|^fixture\.|\.(?:test|fixture)\.[a-z]+$/i;
 function serverPaths(root2, pluginDir) {
   const old = join9(pluginDir, "server");

@@ -61,7 +61,7 @@ export const SHARED_HOMES: Record<string, string> = {
 };
 
 /** A file name that marks a spec or a test fixture, which never ships in a plugin. */
-export const SPEC_NAME = /^(?:spec|specification)(?:[.-].*)?\.md$|\.spec\.[a-z]+$/i;
+export const SPEC_NAME = /^(?:spec|specification)\.md$|\.spec\.[cm]?[jt]sx?$/i;
 export const FIXTURE_NAME = /^fixtures?$|^fixture\.|\.(?:test|fixture)\.[a-z]+$/i;
 
 export type ServerPaths = {
@@ -167,9 +167,11 @@ export function planLayout(
   const movedData = new Set<string>();
   for (const file of dataFiles) {
     const from = `${plugin}/${LEGACY_DATA}/${file}`;
-    const home = file.includes('/')
-      ? undefined
-      : (SHARED_HOMES[file] ?? (file.endsWith('.md') ? `references/${file}` : undefined));
+    // A spec is no guide: it leaves the plugin for docs/, which only the author can place.
+    const home =
+      file.includes('/') || SPEC_NAME.test(file)
+        ? undefined
+        : (SHARED_HOMES[file] ?? (file.endsWith('.md') ? `references/${file}` : undefined));
     if (!home) continue;
     if (sourceText.includes(file)) {
       plan.listed.push({
@@ -195,17 +197,26 @@ export function planLayout(
         text: `This guide moved to \`${home}\` in Agentskills ${version}; read it there, from the loaded plugin root.\n`,
       });
   }
+  // What stays is listed once per top-level entry of server/data/, so a folder of recipes is one line.
+  const stays = new Map<string, string[]>();
   for (const file of dataFiles) {
     if (movedData.has(file)) continue;
     const from = `${plugin}/${LEGACY_DATA}/${file}`;
     if (plan.listed.some((l) => l.file === from)) continue;
     const text = file.endsWith('.md') ? readFileSync(join(root, from), 'utf8') : '';
     if (/^This guide moved to `[^`]+`/.test(text)) continue;
+    const top = file.split('/')[0] ?? file;
+    stays.set(top, [...(stays.get(top) ?? []), file]);
+  }
+  for (const [top, files] of stays) {
+    const folder = files.some((f) => f.includes('/'));
     plan.listed.push({
-      file: from,
-      why: sourceText.includes(file.split('/')[0] ?? file)
-        ? 'The server reads it: move it under assets/ with the code that finds it.'
-        : 'Not a file sync knows: move it to references/ (a guide skills read), assets/ (used as it is) or out of the plugin (source, specs, tests).',
+      file: `${plugin}/${LEGACY_DATA}/${top}${folder ? `/ (${files.length} files)` : ''}`,
+      why: SPEC_NAME.test(top)
+        ? 'A spec: move it to docs/ at the repo root, outside the plugin.'
+        : sourceText.includes(top)
+          ? 'The server reads it: move it under assets/ with the code that finds it.'
+          : 'Not a file sync knows: move it to references/ (a guide skills read), assets/ (used as it is) or out of the plugin (source, specs, tests).',
     });
   }
 
@@ -227,8 +238,8 @@ export function planLayout(
         ? 'The plugin ships beside other work, whose src/ is its own.'
         : sourceFiles.length === 0
           ? 'There is no server/src/ to build it from.'
-          : taken(SERVER_SOURCE)
-            ? `${SERVER_SOURCE}/ already exists.`
+          : existsSync(join(root, 'src'))
+            ? 'The repo already keeps its own code in src/.'
             : escapes
               ? `Its source reaches outside server/src/ (${escapes}).`
               : readsLeftData
@@ -279,12 +290,13 @@ export function planLayout(
 function rewriteTargets(root: string, id: string): string[] {
   const plugin = `plugins/${id}`;
   const text = /\.(?:md|json|jsonc|toml|ya?ml|[cm]?[jt]sx?)$/;
+  const tsconfigs = readdirSync(root).filter((f) => /^tsconfig(?:\.[\w-]+)?\.json$/.test(f));
   const repoFiles = [
+    ...tsconfigs,
     'AGENTS.md',
     'README.md',
     'CLAUDE.md',
     'package.json',
-    'tsconfig.json',
     'biome.json',
     'biome.jsonc',
     'knip.json',

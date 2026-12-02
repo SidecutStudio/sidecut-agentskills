@@ -1,5 +1,24 @@
 # Changelog
 
+## [2.27.0] - 2026-12-02
+
+### Added
+
+- The plugin layout: a shipped plugin holds only `skills/`, `references/` (guides more than one skill reads, and subagent prompts more than one skill starts), `assets/` (files the server or skills use as they are, one folder per kit), `scripts/` (the bundled server and helpers), `hooks/`, its manifests, README, LICENSE and CHANGELOG. The MCP server's source moves to `src/server/` at the repo root and its bundle to `plugins/<plugin-id>/scripts/server.mjs`; the template, `.mcp.json`, `mcp.json`, `mcp_config.json` and `scripts/build-server.ts` follow.
+- `PLUGIN_LAYOUT`, an advisory in this release and exact from 2.28.0: TypeScript, a spec, a test fixture, or anything but flat Markdown in `references/` inside a plugin. `LAYOUT_LEGACY`, an advisory for one release: a plugin's `server/`, `agents/` or `codex/` folder from the layout before.
+- `sidecut-sync` moves a plugin to the layout with `git mv`: the shared guides and report kit, the plugin's own Markdown guides the server doesn't read, and the server's source, bundle and licences when its code doesn't read files left in `server/data/`. It rewrites the old paths across the repo, leaves a one-line pointer at each moved guide's old path for one release, and lists every file it doesn't know for the author. A plugin beside other work, or a repo that keeps its own `src/`, keeps its server where it is.
+- `SKILL_OVERLAP`, an advisory: two skills whose descriptions or pages share most of their words. `agentskills-review` also compares every pair of skills by job.
+
+### Changed
+
+- Agentskills itself follows the layout: the house style, patterns and shared guides are in `references/`, the templates, profiles, report kit and eval examples in `assets/`, and the reviewer subagent's prompt is `references/reviewer-agent.md`, which review and rebuild start as a general subagent. A subagent's prompt sits beside the skill that starts it; the house style drops the `agents/` folder and Codex profiles.
+- The scaffold's eval examples come from the plugin north stars: an export skill's request and a near miss over the same three notes replace the summarize and count-words pair.
+- Until a plugin moves, the checker and the build script read the old `server/` layout, and shared guides still in `server/data/` stay in sync there. The Sidecut profile finds Home's fleet data in `plugins/sidecut-home/assets/fleet/`, then `server/data/`.
+
+### Removed
+
+- The reviewer's Codex profile, `codex/agents/agentskills-reviewer.toml`, and the eval examples `count-notes-words`, `summarize-notes` and `revise-one-price`.
+
 ## [2.26.0] - 2026-12-01
 
 ### Added

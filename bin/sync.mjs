@@ -162,7 +162,7 @@ var SHARED_HOMES = {
   "visual-report-geist-license.txt": "assets/visual-report/visual-report-geist-license.txt",
   "visual-report-geist-mono-license.txt": "assets/visual-report/visual-report-geist-mono-license.txt"
 };
-var SPEC_NAME = /^(?:spec|specification)(?:[.-].*)?\.md$|\.spec\.[a-z]+$/i;
+var SPEC_NAME = /^(?:spec|specification)\.md$|\.spec\.[cm]?[jt]sx?$/i;
 var FIXTURE_NAME = /^fixtures?$|^fixture\.|\.(?:test|fixture)\.[a-z]+$/i;
 function serverPaths(root2, pluginDir) {
   const old = join(pluginDir, "server");
@@ -219,7 +219,7 @@ function planLayout(root2, id2, version, options = {}) {
   const movedData = /* @__PURE__ */ new Set();
   for (const file of dataFiles) {
     const from = `${plugin}/${LEGACY_DATA}/${file}`;
-    const home = file.includes("/") ? void 0 : SHARED_HOMES[file] ?? (file.endsWith(".md") ? `references/${file}` : void 0);
+    const home = file.includes("/") || SPEC_NAME.test(file) ? void 0 : SHARED_HOMES[file] ?? (file.endsWith(".md") ? `references/${file}` : void 0);
     if (!home) continue;
     if (sourceText.includes(file)) {
       plan.listed.push({
@@ -245,15 +245,21 @@ function planLayout(root2, id2, version, options = {}) {
 `
       });
   }
+  const stays = /* @__PURE__ */ new Map();
   for (const file of dataFiles) {
     if (movedData.has(file)) continue;
     const from = `${plugin}/${LEGACY_DATA}/${file}`;
     if (plan.listed.some((l) => l.file === from)) continue;
     const text = file.endsWith(".md") ? readFileSync(join(root2, from), "utf8") : "";
     if (/^This guide moved to `[^`]+`/.test(text)) continue;
+    const top = file.split("/")[0] ?? file;
+    stays.set(top, [...stays.get(top) ?? [], file]);
+  }
+  for (const [top, files] of stays) {
+    const folder = files.some((f) => f.includes("/"));
     plan.listed.push({
-      file: from,
-      why: sourceText.includes(file.split("/")[0] ?? file) ? "The server reads it: move it under assets/ with the code that finds it." : "Not a file sync knows: move it to references/ (a guide skills read), assets/ (used as it is) or out of the plugin (source, specs, tests)."
+      file: `${plugin}/${LEGACY_DATA}/${top}${folder ? `/ (${files.length} files)` : ""}`,
+      why: SPEC_NAME.test(top) ? "A spec: move it to docs/ at the repo root, outside the plugin." : sourceText.includes(top) ? "The server reads it: move it under assets/ with the code that finds it." : "Not a file sync knows: move it to references/ (a guide skills read), assets/ (used as it is) or out of the plugin (source, specs, tests)."
     });
   }
   const bundle = `${plugin}/${LEGACY_BUNDLE}`;
@@ -262,7 +268,7 @@ function planLayout(root2, id2, version, options = {}) {
     const left2 = dataFiles.filter((f) => !movedData.has(f));
     const readsLeftData = left2.length > 0 && (/['"`/]data['"`/]/.test(sourceText) || left2.some((f) => sourceText.includes(f.split("/")[0] ?? f)));
     const escapes = escapingImport(sourceDir, sourceFiles);
-    const why = options.server === false ? "The plugin ships beside other work, whose src/ is its own." : sourceFiles.length === 0 ? "There is no server/src/ to build it from." : taken(SERVER_SOURCE) ? `${SERVER_SOURCE}/ already exists.` : escapes ? `Its source reaches outside server/src/ (${escapes}).` : readsLeftData ? "Its source reads server/data/, which keeps files sync left." : null;
+    const why = options.server === false ? "The plugin ships beside other work, whose src/ is its own." : sourceFiles.length === 0 ? "There is no server/src/ to build it from." : existsSync(join(root2, "src")) ? "The repo already keeps its own code in src/." : escapes ? `Its source reaches outside server/src/ (${escapes}).` : readsLeftData ? "Its source reads server/data/, which keeps files sync left." : null;
     if (why) {
       for (const f of [bundle, `${plugin}/${LEGACY_SOURCE}/`])
         plan.listed.push({
@@ -303,12 +309,13 @@ function planLayout(root2, id2, version, options = {}) {
 function rewriteTargets(root2, id2) {
   const plugin = `plugins/${id2}`;
   const text = /\.(?:md|json|jsonc|toml|ya?ml|[cm]?[jt]sx?)$/;
+  const tsconfigs = readdirSync(root2).filter((f) => /^tsconfig(?:\.[\w-]+)?\.json$/.test(f));
   const repoFiles2 = [
+    ...tsconfigs,
     "AGENTS.md",
     "README.md",
     "CLAUDE.md",
     "package.json",
-    "tsconfig.json",
     "biome.json",
     "biome.jsonc",
     "knip.json",
