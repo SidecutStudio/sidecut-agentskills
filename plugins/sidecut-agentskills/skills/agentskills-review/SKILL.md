@@ -1,6 +1,6 @@
 ---
 name: agentskills-review
-description: "Reviews a plugin repo against the house style, listing what breaks it most serious first without changing anything. Use when the user asks for a plugin review, wants to know if a plugin is ready to publish, or another agent changed one. Not for fixing what it finds unless asked, or for reworking a whole plugin (use `agentskills-rebuild`)."
+description: "Reviews a plugin repo against the house style, listing what breaks it most serious first without changing anything. Use when the user asks for a plugin review, asks whether a plugin is ready to publish or ready to release, or another agent changed one. Not for fixing what it finds unless asked, or for reworking a whole plugin (use `agentskills-rebuild`)."
 allowed-tools:
   - mcp__plugin_sidecut-agentskills_agentskills__check_plugin
   - mcp__plugin_sidecut-agentskills_agentskills__get_house_style
@@ -35,6 +35,25 @@ Produces a short report of everything in a plugin repo that breaks the house sty
 - Leave the reviewed repository unchanged. When the user asks for fixes, make them, run `npm run check`, and report what changed.
 - Report each problem once, even when the checker finds it in both copies of a file.
 
+## Red flags
+
+- Approves a shortened guide or skill without finding each old rule in the new text (review, 2.24.0).
+- Lets the reviewer run `codex` or `claude` against the owner's real config instead of a throwaway one (2.11.0).
+- Reports a rule break where the house style allows an exception, such as a product naming its own results view (2.7.0).
+- Calls the plugin clean because `check_plugin` came back clean (0.9.1).
+
+## Rationalizations
+
+| What the agent tells itself | What's true |
+| --- | --- |
+| "Tests pass, so nothing was lost." | No test guarded the four rules a shortened guide dropped; only a line-by-line read caught them. |
+| "I need to see the installed MCP list." | `codex mcp list` against the real config printed a live token. Use a throwaway `CODEX_HOME` and `CLAUDE_CONFIG_DIR`. |
+| "The rule says visual report." | A product with its own results viewer may name that view for its comparisons. |
+| "The checker found only one problem." | A checker rule can miss a case, and a stale `node_modules` can pass a check that CI fails (`REPO_CHECKER_VERSION`). |
+
 ## Done when
 
-The user has the three groups, each problem with its file and fix, in the format step 10 chose, the one-line verdict, and any follow-ups offered as a question.
+- [ ] The user has the three groups, in the format step 10 chose.
+- [ ] Each problem has its file and its fix.
+- [ ] The one-line verdict is given.
+- [ ] Any follow-ups are offered as a question.

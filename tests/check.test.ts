@@ -249,6 +249,31 @@ const iface = (change: (ui: Record<string, unknown>) => void) => (value: Record<
 const cases: [string, (repo: Repo) => void][] = [
   ['MD_LINK_TARGET', (r) => md(r, 'See [the notes](NOTES.md).')],
   [
+    'SKILL_SHAPE',
+    (r) => {
+      // A second task skill with Red flags the starter doesn't carry.
+      r.write(
+        `${P}/skills/demo-export/SKILL.md`,
+        r
+          .read(skillMd)
+          .replaceAll('demo-status', 'demo-export')
+          .replace('# Status', '# Export')
+          .replace('## Resolve', '## Red flags\n\n- Gives a version from memory.\n\n## Resolve'),
+      );
+      r.write(
+        `${P}/skills/demo-export/agents/openai.yaml`,
+        r
+          .read(`${SKILL}/agents/openai.yaml`)
+          .replaceAll('demo-status', 'demo-export')
+          .replace('"Status"', '"Export"'),
+      );
+    },
+  ],
+  [
+    'SKILL_DOCS',
+    (r) => r.write('docs/skills/demo-gone.md', '# Gone\n\n## What it does\n\nNothing.\n'),
+  ],
+  [
     'LINK_OUTSIDE',
     (r) =>
       r.edit(
@@ -1431,6 +1456,43 @@ test('a hosted-only workflow with a job that calls another workflow still needs 
   expect(codes(repo.root)).toContain('CI_PICKER');
 });
 
+test('skill pages need every skill and exactly the three headings', () => {
+  const repo = copy();
+  expect(codes(repo.root)).not.toContain('SKILL_DOCS');
+  repo.edit('docs/skills/demo-status.md', (t) => t.replace("## It's working if", '## Proof'));
+  expect(codes(repo.root)).toContain('SKILL_DOCS');
+  rmSync(join(repo.root, 'docs/skills/demo-status.md'));
+  expect(codes(repo.root)).toContain('SKILL_DOCS');
+  rmSync(join(repo.root, 'docs/skills'), { recursive: true });
+  expect(codes(repo.root)).not.toContain('SKILL_DOCS');
+});
+
+test('a skill title may write its name word as an all-caps acronym', () => {
+  const repo = copy();
+  repo.edit(skillMd, (t) => t.replace('# Status', '# STATUS'));
+  repo.edit(`${SKILL}/agents/openai.yaml`, (t) => t.replace('"Status"', '"STATUS"'));
+  expect(codes(repo.root)).not.toContain('SKILL_TITLE');
+  expect(codes(repo.root)).not.toContain('SKILL_OPENAI_YAML');
+  repo.edit(skillMd, (t) => t.replace('# STATUS', '# Stat'));
+  expect(codes(repo.root)).toContain('SKILL_TITLE');
+});
+
+test('the domain model and decision records are part of the doc set', () => {
+  const repo = copy();
+  repo.write('docs/domain.md', '# Domain\n\nNotes, exports.\n');
+  repo.write('docs/domain/billing.md', '# Billing\n\nInvoices.\n');
+  repo.write('docs/decisions/0001-one-store.md', '# One store\n\nWhy one.\n');
+  const report = new Report();
+  checkRepo(repo.root, report);
+  expect(report.advisories.filter((p) => p.code === 'DOC_STRAY').map((p) => p.file)).toEqual([]);
+  repo.write('docs/decisions/first.md', '# First\n\nNo number.\n');
+  const again = new Report();
+  checkRepo(repo.root, again);
+  expect(again.advisories.filter((p) => p.code === 'DOC_STRAY').map((p) => p.file)).toEqual([
+    'docs/decisions/first.md',
+  ]);
+});
+
 describe('each rule catches its problem', () => {
   for (const [code, mutate] of cases) {
     test(code, () => {
@@ -1448,6 +1510,7 @@ describe('each rule catches its problem', () => {
           'SKILL_LONG_STEP',
           'SKILL_REPEATED_TEXT',
           'SKILL_INVOKE_WORDS',
+          'SKILL_SHAPE',
         ].includes(code)
       ) {
         expect(report.advisories.map((p) => p.code)).toContain(code);
@@ -1666,6 +1729,33 @@ test('add_skill writes a router whose display-name title passes the checker', ()
   ]) {
     expect(found).not.toContain(code);
   }
+});
+
+test('add_skill starts the skill page and its routing requests when the repo keeps them', () => {
+  const r = copy();
+  const files = addSkill(join(r.root, P), { name: 'demo-export', does: 'Exports the notes.' });
+  expect(files).toContain('../../docs/skills/demo-export.md');
+  expect(files).toContain('../../tests/fixtures/routing.json');
+  const page = r.read('docs/skills/demo-export.md');
+  expect(page).toContain("## It's working if");
+  const fixture = JSON.parse(r.read('tests/fixtures/routing.json'));
+  expect(fixture.skills['demo-export'].requests).toHaveLength(3);
+  expect(fixture.skills['demo-export'].negatives[0].owner).toBe('demo-status');
+  // The TODOs fail the check until the author writes the page.
+  expect(codes(r.root)).toContain('WORD_TODO');
+  expect(codes(r.root)).not.toContain('SKILL_DOCS');
+});
+
+test('a repo whose build script does not minify still compares like with like', () => {
+  const r = copy();
+  r.edit('scripts/build-server.ts', (t) =>
+    t.replace(/\n\s*\/\/ Smaller installs[^\n]*\n\s*minify: true,/, ''),
+  );
+  expect(r.read('scripts/build-server.ts')).not.toContain('minify');
+  const report = new Report();
+  checkRepo(r.root, report);
+  // The bundle was built minified, so the unminified build no longer matches it.
+  expect(report.problems.map((p) => p.code)).toContain('SERVER_BUNDLE_STALE');
 });
 
 describe('host-created Codex folder', () => {

@@ -24,6 +24,22 @@ Count the plugin skills that ran over a period, by plugin, skill and host, and s
 
 Read only: don't edit the log, hooks or settings. Changing a host's settings needs the user's yes. The log holds no prompts, commands or file paths, so the answer can't include them.
 
+## Red flags
+
+- Reports a skill as unused on a host whose skill reads the hook didn't log (0.2.0, 2.6.1, 2.7.0).
+- Counts a renamed skill's older lines as a different skill (2.25.0).
+
+## Rationalizations
+
+| What the agent tells itself | What's true |
+| --- | --- |
+| "No lines, no runs." | The hook once missed the Antigravity CLI's file reads and macOS `/private/var` paths, and once logged Codex as Claude Code. |
+| "A quiet week." | Recording may have stopped in that host. Give each host's newest line before reading a gap as no use. |
+| "Old lines are a different skill." | Older lines count under the skill's current name. |
+
 ## Done when
 
-The answer gives the period, counts by plugin, skill and host without this run, whether recording is confirmed in each host, and what the log can't see.
+- [ ] The answer gives the period.
+- [ ] It counts by plugin, skill and host, leaving out this run.
+- [ ] It says whether recording is confirmed in each host.
+- [ ] It says what the log can't see.

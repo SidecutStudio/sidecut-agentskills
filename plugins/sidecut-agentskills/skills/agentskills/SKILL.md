@@ -1,6 +1,6 @@
 ---
 name: agentskills
-description: "Routes a request about plugins, skills, MCP servers or plugin repos to the right Agentskills skill. Use when the user wants agent tooling made, fixed, checked or shipped but hasn't said which part. Not for using an installed plugin or configuring someone else's MCP server."
+description: "Routes a request about plugins, skills, MCP servers or plugin repos to the right Agentskills skill. Use when the user wants agent tooling made, fixed, checked or shipped but hasn't said which part or isn't sure where to start. Not for using an installed plugin or configuring someone else's MCP server."
 allowed-tools:
   - mcp__plugin_sidecut-agentskills_agentskills__get_house_style
   - mcp__plugin_sidecut-agentskills_agentskills__get_settings
@@ -37,4 +37,4 @@ For work that benefits from visual explanation, read `server/data/visual-reports
 
 ## Done when
 
-The user's request is in the hands of one named skill, or the user knows it belongs outside this plugin.
+- [ ] The user's request is in the hands of one named skill, or the user knows it belongs outside this plugin.

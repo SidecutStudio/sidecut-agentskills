@@ -63,6 +63,20 @@ After the marketplace syncs, start a new Claude Code session and confirm the plu
 - Leave a commit-pinned plugin pinned by commit; it has no tags to point at.
 - Never edit a marketplace's copy of a plugin by hand. Change the plugin in its own repo, release it and point the marketplace at that version.
 
+## Red flags
+
+- Releases a plugin whose hosted server signs in, with sign-in proven only by a scripted client (2.11.0).
+- Takes a merged version bump as released without checking its tag and GitHub Release (2.8.1).
+- Picks the next version from `main` alone while another open PR claims the same number (0.8.5).
+
+## Rationalizations
+
+| What the agent tells itself | What's true |
+| --- | --- |
+| "The OAuth flow works." | A scripted client proved only the server; the broken Codex sign-in reached the owner. |
+| "Each merged bump got its release." | When PRs merged faster than Check, two merged versions were never tagged. |
+| "Next minor after main." | Two sessions claimed the same version at once. A release counts only when its repo, version and commit match. |
+
 ## Recover a release
 
 - **`VERSION_SYNC`:** one of the version fields or the CHANGELOG still has the old version.
@@ -74,11 +88,11 @@ After the marketplace syncs, start a new Claude Code session and confirm the plu
 
 ## Done when
 
-- A tag release is published with its ZIP and checksum, or the commit pin is merged.
-- A shared marketplace names the new tag or merge commit, and that change is merged.
-- A plugin whose hosted server signs in was signed in through each host before release, or the unproven host is named in its CHANGELOG entry.
-- A public repo's README install steps work from clean profiles in both hosts, or the unproven host is named.
-- A new session shows the plugin at the new version.
+- [ ] A tag release is published with its ZIP and checksum, or the commit pin is merged.
+- [ ] A shared marketplace names the new tag or merge commit, and that change is merged.
+- [ ] A plugin whose hosted server signs in was signed in through each host before release, or the unproven host is named in its CHANGELOG entry.
+- [ ] A public repo's README install steps work from clean profiles in both hosts, or the unproven host is named.
+- [ ] A new session shows the plugin at the new version.
 
 ## References
 

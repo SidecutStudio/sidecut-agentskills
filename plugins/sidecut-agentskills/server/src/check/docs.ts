@@ -119,6 +119,8 @@ function hostLoaded(file: string): boolean {
       name,
     ) ||
     /^(\.github|\.claude|\.agents|\.codex|\.cursor|evals)\//.test(file) ||
+    // Skill pages are found by the skill's name, like a host finds SKILL.md.
+    file.startsWith('docs/skills/') ||
     /(^|\/)(agents|commands|rules)\/[^/]+\.md$/.test(file)
   );
 }

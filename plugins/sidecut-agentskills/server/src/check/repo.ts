@@ -24,6 +24,7 @@ import { checkDocSet, checkShape, repoKind } from './kinds.ts';
 import { checkMarkdown, parseMarkdown, sections, tableAfter } from './markdown.ts';
 import { checkPlugin } from './plugin.ts';
 import type { Report } from './report.ts';
+import { checkSkillDocs } from './skills.ts';
 import { planSync } from './sync.ts';
 import { checkTestGitEnv } from './test-git-env.ts';
 
@@ -868,6 +869,7 @@ export function checkRepo(root: string, report: Report, options: CheckOptions = 
     }
     if (kind !== 'plugin') checkShape(root, kind, report);
     else checkDocSet(root, kind, report);
+    checkSkillDocs(root, report);
     checkDocs(root, kind, fleet, report);
     report.applyKeep(keep);
     return;
@@ -889,6 +891,7 @@ export function checkRepo(root: string, report: Report, options: CheckOptions = 
     if (plugin) reportSync(root, { id: plugin, repo: repoName, scope: 'beside' }, report);
     checkTestGitEnv(root, report);
     checkDocSet(root, kind, report);
+    checkSkillDocs(root, report);
     checkDocs(root, kind, fleet, report);
     report.applyKeep(keep);
     return;
@@ -933,6 +936,7 @@ export function checkRepo(root: string, report: Report, options: CheckOptions = 
     checkMarkdown(parseMarkdown(security, text), text, root, report);
   }
   checkDocSet(root, kind, report);
+  checkSkillDocs(root, report);
   checkDocs(root, kind, fleet, report);
   report.applyKeep(keep);
 }

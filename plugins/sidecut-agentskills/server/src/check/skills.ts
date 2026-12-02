@@ -336,7 +336,7 @@ function checkSections(
   const prefix = skillPrefixOf(plugin);
   const title = skillTitleOf(name, prefix);
   const h1 = doc.headings.find((h) => h.level === 1);
-  if (h1 && h1.text !== title) {
+  if (h1 && !titleMatches(h1.text, title)) {
     report.add('SKILL_TITLE', file, h1.line, `H1 is "${h1.text}".`, `Make it "# ${title}".`);
   }
   const support = supportFiles(dir);
@@ -536,7 +536,9 @@ export function checkSkills(
     const info = checkFrontmatter(name, doc.frontmatter, file, report, tools, plugin);
     checkSections(dir, name, root, report, tools, targets, plugin);
     if (info) {
-      checkOpenAiYaml(dir, info, skillTitleOf(name, prefix), brandColor, root, report);
+      const title = skillTitleOf(name, prefix);
+      const h1 = doc.headings.find((h) => h.level === 1)?.text ?? '';
+      checkOpenAiYaml(dir, info, titleMatches(h1, title) ? h1 : title, brandColor, root, report);
       infos.push(info);
     }
   }
@@ -555,7 +557,141 @@ export function checkSkills(
   }
   checkRepeatedText(skillsDir, names, root, report);
   checkInvokeWords(pluginDir, skillsDir, names, root, report);
+  checkShape(
+    skillsDir,
+    names.filter((n) => n !== prefix && existsSync(join(skillsDir, n, 'SKILL.md'))),
+    root,
+    report,
+  );
   return infos;
+}
+
+/**
+ * An H1 that is the expected title, or the same words with one written as an all-caps acronym
+ * (`# QA` for a skill named `notes-qa`).
+ */
+export function titleMatches(h1: string, title: string): boolean {
+  if (h1 === title) return true;
+  const a = h1.split(' ');
+  const b = title.split(' ');
+  return (
+    a.length === b.length &&
+    a.every((w, i) => w === b[i] || (/^[A-Z]{2,6}$/.test(w) && w === b[i]?.toUpperCase()))
+  );
+}
+
+/** The sections every task skill carries, from the skill skeleton in the house style. */
+const SHAPE = ['Red flags', 'Rationalizations', 'Done when'];
+
+/**
+ * A plugin's task skills share one skeleton: Red flags, a Rationalizations table and a Done when
+ * checklist. Advisory: a skill with too little evidence for Red flags may leave them out on purpose.
+ */
+function checkShape(skillsDir: string, names: string[], root: string, report: Report): void {
+  const shapes = names.map((name) => {
+    const path = join(skillsDir, name, 'SKILL.md');
+    const doc = parseMarkdown(path, readFileSync(path, 'utf8'));
+    const h2 = doc.headings.filter((h) => h.level === 2);
+    const body = (title: string) => {
+      const at = h2.findIndex((h) => h.text === title);
+      if (at < 0) return null;
+      const end = h2[at + 1]?.line ?? doc.lines.length + 1;
+      return doc.lines.slice(h2[at]?.line ?? 0, end - 1);
+    };
+    const done = body('Done when');
+    const table = body('Rationalizations');
+    return {
+      file: relativePosix(root, path),
+      has: SHAPE.filter((t) => h2.some((h) => h.text === t)),
+      checklist: done !== null && done.some((l) => /^- \[[ x]\] /.test(l)),
+      twoColumns: table === null || table.some((l) => /^\|[^|]+\|[^|]+\|$/.test(l.trim())),
+    };
+  });
+  const wanted = SHAPE.filter((t) => shapes.some((s) => s.has.includes(t)));
+  const checklists = shapes.some((s) => s.checklist);
+  for (const s of shapes) {
+    const missing = wanted.filter((t) => !s.has.includes(t));
+    if (missing.length > 0)
+      report.add(
+        'SKILL_SHAPE',
+        s.file,
+        undefined,
+        `The plugin's other skills carry ${missing.map((m) => `## ${m}`).join(', ')}; this one doesn't.`,
+        'Give every task skill the same skeleton: Steps, its own sections, Red flags, Rationalizations, the Resolve section, then a Done when checklist.',
+      );
+    else if (checklists && s.has.includes('Done when') && !s.checklist)
+      report.add(
+        'SKILL_SHAPE',
+        s.file,
+        undefined,
+        "Done when isn't a `- [ ]` checklist like the plugin's other skills.",
+        'Write each condition as a `- [ ]` item the agent ticks before it reports.',
+      );
+    else if (!s.twoColumns)
+      report.add(
+        'SKILL_SHAPE',
+        s.file,
+        undefined,
+        "Rationalizations isn't a two-column table.",
+        "Use `| What the agent tells itself | What's true |` with one row each.",
+      );
+  }
+}
+
+/** The headings a skill page carries, exactly and in order. */
+export const SKILL_PAGE = ['What it does', 'When to reach for it', "It's working if"];
+
+/**
+ * `docs/skills/<skill>.md`: when a repo keeps skill pages, it keeps one for every skill of every
+ * plugin it holds, none for anything else, and each with exactly the three headings.
+ */
+export function checkSkillDocs(root: string, report: Report): void {
+  const dir = join(root, 'docs', 'skills');
+  if (!existsSync(dir)) return;
+  const plugins = join(root, 'plugins');
+  const skills = new Set<string>();
+  if (existsSync(plugins))
+    for (const p of readdirSync(plugins)) {
+      const d = join(plugins, p, 'skills');
+      if (!existsSync(d)) continue;
+      for (const n of readdirSync(d)) if (existsSync(join(d, n, 'SKILL.md'))) skills.add(n);
+    }
+  // Skills that live somewhere other than plugins/ aren't this rule's to judge.
+  if (skills.size === 0) return;
+  const pages = readdirSync(dir).filter((f) => f.endsWith('.md'));
+  for (const name of [...skills].sort())
+    if (!pages.includes(`${name}.md`))
+      report.add(
+        'SKILL_DOCS',
+        `docs/skills/${name}.md`,
+        undefined,
+        `docs/skills/ has no page for ${name}.`,
+        `Add it with ${SKILL_PAGE.map((h) => `## ${h}`).join(', ')}.`,
+      );
+  for (const page of pages.sort()) {
+    const file = `docs/skills/${page}`;
+    if (!skills.has(page.slice(0, -3))) {
+      report.add(
+        'SKILL_DOCS',
+        file,
+        undefined,
+        `No skill is named ${page.slice(0, -3)}.`,
+        'Rename the page to its skill, or delete it.',
+      );
+      continue;
+    }
+    const doc = parseMarkdown(join(dir, page), readFileSync(join(dir, page), 'utf8'));
+    const h2 = doc.headings.filter((h) => h.level === 2).map((h) => h.text);
+    const deeper = doc.headings.some((h) => h.level > 2);
+    if (h2.join('\n') !== SKILL_PAGE.join('\n') || deeper)
+      report.add(
+        'SKILL_DOCS',
+        file,
+        undefined,
+        `The page's headings are ${h2.map((h) => `"${h}"`).join(', ') || 'none'}.`,
+        `Use exactly ${SKILL_PAGE.map((h) => `## ${h}`).join(', ')}, in that order.`,
+      );
+  }
 }
 
 /**

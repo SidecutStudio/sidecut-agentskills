@@ -48,6 +48,20 @@ Use `server/data/visual-reports.md` from the loaded plugin root for useful archi
 - Rename a published tool only in a new minor or major version, and say so in the CHANGELOG.
 - The server runs on Node. When a tool calls a program that needs another runtime, such as Bun, the plugin's README lists it under what the plugin needs.
 
+## Red flags
+
+- Ships a new hosted server to Codex as a plain server entry when the user asked for an app (2.11.0).
+- Writes the id in `.app.json` with the `plugin_` prefix the ChatGPT page shows (2.12.1).
+- Tests the server with `codex` in the owner's real profile instead of an isolated one (2.11.0).
+
+## Rationalizations
+
+| What the agent tells itself | What's true |
+| --- | --- |
+| "The hosted-server reference leads to the direct shape." | A request for an app needs the registered-app route; without it the server shows in Codex as a plain entry. |
+| "That's what the ChatGPT page shows." | Codex takes the id as `asdk_app_…`, without the `plugin_` prefix. |
+| "It's a quick check." | A check in the real profile printed a live token. Sign-in testing goes in an isolated profile. |
+
 ## Recover a failed build
 
 - **`SERVER_BUNDLE_STALE`:** run `npm run build` and commit `server/index.mjs`.
@@ -58,7 +72,12 @@ Use `server/data/visual-reports.md` from the loaded plugin root for useful archi
 
 ## Done when
 
-The repo's checks and relevant regressions pass, and the affected connection or tool works in its intended host. State the installed version and which authentication and view behavior was actually exercised; an unavailable live check remains unverified.
+- [ ] The repo's checks pass.
+- [ ] The relevant regressions pass.
+- [ ] The affected connection or tool works in its intended host.
+- [ ] The report states the installed version.
+- [ ] The report states which authentication and view behavior was actually exercised.
+- [ ] An unavailable live check is reported as unverified.
 
 ## References
 

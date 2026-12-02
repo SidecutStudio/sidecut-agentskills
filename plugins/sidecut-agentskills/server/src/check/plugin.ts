@@ -936,7 +936,19 @@ function checkReadme(
   }
   const whatItDoes = found.find((h) => h.text === 'What it does');
   if (whatItDoes) {
-    const rows = tableAfter(doc, whatItDoes);
+    // A name cell may link to the skill's page: [`name`](.../docs/skills/name.md).
+    const rows = tableAfter(doc, whatItDoes).map((row, i) =>
+      i === 0
+        ? row
+        : row.map((cell, j) =>
+            j === 0
+              ? cell.replace(
+                  /^\[`([^`]+)`\]\((?:[^)\s]*\/)?docs\/skills\/([^)\s/]+)\.md\)$/,
+                  (m, name: string, page: string) => (name === page ? `\`${name}\`` : m),
+                )
+              : cell,
+          ),
+    );
     const want = [['Skill', 'Does'], ...skills.map((s) => [`\`${s.name}\``, s.firstSentence])];
     if (!sameJson(rows, want)) {
       report.add(

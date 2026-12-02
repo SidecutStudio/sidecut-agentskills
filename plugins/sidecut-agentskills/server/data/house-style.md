@@ -86,6 +86,8 @@ tsconfig.json
 | `docs/architecture.md`, `development.md`, `shipping.md`, `settings.md` | app | Its parts and where code and data live; local setup and tests; merging, deploys and dependencies; every setting and address |
 | `CHANGELOG.md` | plugin, marketplace | What changed in each version, under CHANGELOG |
 | `VOICE.md` | any kind, optional | The lines meant to sell, approved and rejected |
+| `docs/skills/<skill>.md` | any repo with plugins, optional | One page per skill: exactly `## What it does`, `## When to reach for it` and `## It's working if`; a repo that keeps one keeps one for every skill (`SKILL_DOCS`) |
+| `docs/domain.md`, `docs/domain/<context>.md`, `docs/decisions/NNNN-<slug>.md` | app, site, plugin, optional | The domain model's glossary, one file per context only when a word means different things in two areas, and a record for each decision that is hard to reverse; each is created when first needed |
 
 Every file in the set has a skeleton, with each section's job in one line: a kind's AGENTS.md is `templates/kinds/<kind>.md.tmpl` (a plugin repo's is `templates/repo/AGENTS.md.tmpl`), and the rest are under `templates/kinds/files/`. `sidecut-sync --fix` starts a missing file from its skeleton. Any other Markdown at the repo root or under `docs/` is a stray doc. The licence, `SECURITY.md`, a plugin repo's `RELEASING.md`, generated files and settings files sit beside the set and aren't strays; a profile may add its own tools' files. `templates/kinds/lefthook.yml.tmpl` is the pre-push guard a repo that isn't a plugin repo adds: `sidecut-check --fast`, the quick exact rules. A plugin repo follows the rest of this house style too.
 
@@ -93,7 +95,8 @@ Every file in the set has a skeleton, with each section's job in one line: a kin
 | --- | --- | --- |
 | Kind | `<ns>.kind`, when set, is one of the six kinds | yes |
 | Doc set | Every file in the kind's set is there (`DOC_MISSING`); a plugin repo's layout names its own | yes |
-| Stray docs | Markdown at the root or under `docs/` outside the set: merge it into one of the set's files, or delete it (`DOC_STRAY`) | advisory |
+| Stray docs | Markdown at the root or under `docs/` outside the set: merge it into one of the set's files, or delete it (`DOC_STRAY`). Skill pages and the domain files above are part of the set | advisory |
+| Skill pages | With `docs/skills/`, a page for every skill and none for anything else, each with exactly the three headings (`SKILL_DOCS`) | yes |
 | Sections | AGENTS.md keeps the kind template's H2 sections in order, with the repo's own between them; `sidecut-sync --fix` adds a missing Read this when or Decisions section from the template | yes |
 | Workflow block | With a workflow profile, AGENTS.md carries the workflow's block word for word; `sidecut-sync --fix` writes it | yes |
 | CLAUDE.md | The one line `@AGENTS.md`, so the two never drift; `sidecut-sync --fix` adds it when the import is missing | yes |
@@ -262,7 +265,7 @@ Antigravity reads `.antigravity-plugin/plugin.json`, the manifest a plugin that 
 | App routing | A direct MCP fallback uses the same declaration key and a remote HTTP server; it must not shadow a local stdio server; an app can omit the direct fallback | yes |
 | Connection and views | App declarations package a registered connection; building, deploying, authenticating and rendering MCP Apps views are separate outcomes | review |
 | Finding its own files | The server resolves paths from `import.meta.url`, never from the working directory, which is the user's project in Claude Code | yes |
-| Source and build | TypeScript in `server/src/`, bundled with esbuild to `server/index.mjs` with every dependency inlined, built file committed; CI rebuilds and fails on any difference. The checker builds with the repo's own esbuild, so a Bun-only repo adds esbuild to its devDependencies too: Bun's bundler writes different bytes | yes |
+| Source and build | TypeScript in `server/src/`, bundled and minified with esbuild to `server/index.mjs` with every dependency inlined, built file committed; CI rebuilds and fails on any difference. The checker builds with the repo's own esbuild, so a Bun-only repo adds esbuild to its devDependencies too: Bun's bundler writes different bytes | yes |
 | Build script | `npm run build` is `node scripts/build-server.ts`, the same file in every plugin repo; it also writes `server/THIRD_PARTY_LICENSES.txt` with the licence of every package the bundle inlines, and the Codex profile of each subagent | yes |
 | Transport | stdio for local servers; a remote server is hosted elsewhere and only configured here | review |
 | Tool annotations | Every tool sets `title`, `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint` explicitly | yes |
@@ -323,6 +326,18 @@ When the user's input can change the work, point the skill to [user-input.md](us
 
 Keep procedures in SKILL.md and move detail into references when it is useful. A skill that teaches writing ships its templates and real examples in `references/`, asks for the user's own reference pages and saved verdicts before writing, writes a pattern seen elsewhere as the plugin's own rule and example in its own words, quotes and names no outside source, links only host docs and specs and the docs of the tools it works with, and records only the repo's own decisions. Reference supporting files where they are needed. A router maps requests to actual skills and makes ambiguous routing clear. Cross-skill and tool pointers must resolve.
 
+Every task skill follows one skeleton, so an agent finds the same parts in the same place:
+
+1. The opening and `## Steps`, then the skill's own sections, with headings that name the work (`## Rules`, `## Check UI and routing conventions`).
+2. `## Red flags`: observable things the agent does wrong, one line each, at most five. Each comes from a real incident: a fix in the CHANGELOG, a review finding or a failed eval. Once the plugin has releases, each ends with where it was fixed in parentheses: the release (`(2.21.0)`), or `(review, 2.24.0)` for one a reviewer caught before that release. Never invent one; a skill with little history has few or none.
+3. `## Rationalizations`: a two-column table, `| What the agent tells itself | What's true |`, at most five rows, from the same incidents.
+4. The skill's `## Resolve … problems` section, when it has one.
+5. `## Done when` as a `- [ ]` checklist the agent ticks before it reports, then `## References`.
+
+A repo with `tests/routing.test.ts` gives every skill three requests a user would type and a negative owned by a neighbouring skill in `tests/fixtures/routing.json`; the test fails when the right skill ranks first for fewer than 95% of them, when a negative reaches the skill it must not, or when swapping two skills' descriptions, names left in place, doesn't break it. `add_skill` adds a new skill's requests to fill in. Fix a miss in the description, not the request.
+
+A router keeps its table and ends with the same Done when checklist. A Red flag's release is the one place a skill names a version: it says where the lesson came from, not what is current.
+
 SKILL.md is the skill's source: write it by hand, never generate it from code, a template string or another file. When something else needs the same instructions, such as an MCP prompt or a command's help, it reads the SKILL.md at run time. A repo rule or test that regenerates skills is drift to remove, not a rule to follow.
 
 | Item | Rule | Checked |
@@ -332,7 +347,9 @@ SKILL.md is the skill's source: write it by hand, never generate it from code, a
 | Checked commands | A skill that wraps an action in a checked command names the plain commands it replaces and forbids them, so the agent can't fall back to the unchecked route | review |
 | Smaller jobs | A workflow skill that also handles a smaller job says near the top which section a request for only that job goes straight to | review |
 | Shared text | Said once, in a file under `server/data/` that each skill points to, or in the skill that owns it; a line of 12 or more words two skills both carry is flagged | advisory |
-| The set | A plugin's skills, and the user's plugins in one marketplace, share one shape: headings that name the work, the same failure handling, the usage log | review |
+| The set | A plugin's skills, and the user's plugins in one marketplace, share one shape: the skeleton above, headings that name the work, the same failure handling, the usage log | review |
+| Skeleton | A task skill lacking `## Red flags`, `## Rationalizations` or `## Done when` while the plugin's other task skills carry it, a Done when that isn't a `- [ ]` checklist, or a Rationalizations section that isn't a two-column table (`SKILL_SHAPE`) | advisory |
+| Title | The H1 is the skill's name word, or the same word as an all-caps acronym (`# QA` for `notes-qa`); `agents/openai.yaml` uses the same | yes |
 
 ## Reference and example files
 
@@ -435,7 +452,7 @@ A README is for the people using the repo, in every kind. People scan it, so ins
 1. `# <Display name>`, then what it is and what you do with it in one sentence (or one bold line), then one plain promise with its proof. Never open with a table or a list of guarantees before saying what it is, and keep machinery words (`worktree`, `MCP`, `manifest`, `CI`, `trace`, `harness`, `orchestration`, `pipeline`, `lifecycle`, `workflow`, `seamless`, `production-grade`, `powerful`, `robust`) and hand-typed counts out of the first screen.
 2. `## Install`: what it needs, then the install commands in a code block, with a short `#` comment naming the host where it helps. A plugin's install follows Install source: in a public repo, its own marketplace; in a private repo, the shared marketplace that lists it, in Claude Code and Codex. Antigravity installs the plugin folder from a clone with `agy plugin install`. No command output.
 3. Every command, its flags and exit codes, a real config file and worked examples (a plugin's `## Features` and `## Use`), where data lives, then `## Tests`.
-4. In a plugin, `## What it does` (optional), a `Skill` and `Does` table listing every skill once in name order using each description's first sentence, then `## Settings`, `## Privacy`, `## Develop` and `## License` (`MIT. See [LICENSE](LICENSE).`) when used.
+4. In a plugin, `## What it does` (optional), a `Skill` and `Does` table listing every skill once in name order using each description's first sentence (a public repo that keeps `docs/skills/` may link each name to its page), then `## Settings`, `## Privacy`, `## Develop` and `## License` (`MIT. See [LICENSE](LICENSE).`) when used.
 
 | Item | Rule | Checked |
 | --- | --- | --- |

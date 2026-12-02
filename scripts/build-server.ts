@@ -106,6 +106,8 @@ function generated(): string[] {
     platform: 'node',
     format: 'esm',
     target: 'node24',
+    // Smaller installs; the bundle is generated, so nobody reads it.
+    minify: true,
     preserveSymlinks: true,
     outfile: join(output, 'server', 'index.mjs'),
     metafile: true,
