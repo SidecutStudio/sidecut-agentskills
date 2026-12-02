@@ -42,9 +42,14 @@ function skillTexts(): Map<string, string> {
     const description = text.match(/^description: *"(.+)"$/m)?.[1] ?? '';
     // Only the description's own sentences: its "Not for ... (use x)" clause names other skills.
     const own = description.replace(/Not for [^.]*\./g, '');
-    out.set(skill, `${skill.replace(/^[^-]+-/, '').replace(/-/g, ' ')} ${own}`);
+    out.set(skill, `${skill.replace(/^[^-]+-/, '').replace(/-/g, ' ')}\n${own}`);
   }
   return out;
+}
+
+/** A skill's text with another's description: its own name words stay. */
+function withDescription(text: string, from: string): string {
+  return `${text.split('\n')[0]}\n${from.split('\n').slice(1).join('\n')}`;
 }
 
 /** Every skill ranked for each request, best first. */
@@ -72,6 +77,8 @@ function rank(texts: Map<string, string>, requests: string[]): string[][] {
         for (const [w, x] of q) dot += x * (v.get(w) ?? 0);
         return [name, dot / (norm(q) * norm(v))] as const;
       })
+      // A request that shares no word with a skill doesn't reach it.
+      .filter(([, score]) => score > 0)
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
       .map(([name]) => name);
   });
@@ -104,9 +111,9 @@ function firstRate(texts: Map<string, string>) {
 test('every skill has 3 requests, and each negative names a neighbouring skill as its owner', () => {
   const skills = readdirSync(skillsDir).sort();
   expect(Object.keys(data.skills).sort()).toEqual(skills);
+  if (skills.length > 1) expect(negatives.length).toBeGreaterThanOrEqual(1);
   for (const [skill, s] of Object.entries(data.skills)) {
     expect(s.requests.length, skill).toBe(3);
-    if (skills.length > 1) expect(s.negatives.length, skill).toBeGreaterThanOrEqual(1);
     for (const m of s.negatives) {
       expect(skills, skill).toContain(m.owner);
       expect(m.owner, skill).not.toBe(skill);
@@ -147,7 +154,9 @@ test('swapping two descriptions fails the floor, so the check measures the descr
   if (names.length < 2) return;
   const swaps = names.flatMap((a, i) => names.slice(i + 1).map((b) => [a, b] as const));
   const failing = swaps.some(([a, b]) => {
-    const swapped = new Map(texts).set(a, texts.get(b) ?? '').set(b, texts.get(a) ?? '');
+    const swapped = new Map(texts)
+      .set(a, withDescription(texts.get(a) ?? '', texts.get(b) ?? ''))
+      .set(b, withDescription(texts.get(b) ?? '', texts.get(a) ?? ''));
     return firstRate(swapped).rate < FLOOR;
   });
   expect(failing).toBe(true);

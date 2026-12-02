@@ -942,7 +942,10 @@ function checkReadme(
         ? row
         : row.map((cell, j) =>
             j === 0
-              ? cell.replace(/^\[(`[^`]+`)\]\([^)\s]*\/docs\/skills\/[^)\s]+\.md\)$/, '$1')
+              ? cell.replace(
+                  /^\[`([^`]+)`\]\((?:[^)\s]*\/)?docs\/skills\/([^)\s/]+)\.md\)$/,
+                  (m, name: string, page: string) => (name === page ? `\`${name}\`` : m),
+                )
               : cell,
           ),
     );

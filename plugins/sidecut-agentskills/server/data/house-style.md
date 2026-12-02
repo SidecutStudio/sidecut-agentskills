@@ -334,7 +334,7 @@ Every task skill follows one skeleton, so an agent finds the same parts in the s
 4. The skill's `## Resolve … problems` section, when it has one.
 5. `## Done when` as a `- [ ]` checklist the agent ticks before it reports, then `## References`.
 
-A repo with `tests/routing.test.ts` gives every skill three requests a user would type and a negative owned by a neighbouring skill in `tests/fixtures/routing.json`; the test fails when the right skill ranks first for fewer than 95% of them, when a negative reaches the skill it must not, or when swapping two descriptions doesn't break it. Fix a miss in the description, not the request.
+A repo with `tests/routing.test.ts` gives every skill three requests a user would type and a negative owned by a neighbouring skill in `tests/fixtures/routing.json`; the test fails when the right skill ranks first for fewer than 95% of them, when a negative reaches the skill it must not, or when swapping two skills' descriptions, names left in place, doesn't break it. `add_skill` adds a new skill's requests to fill in. Fix a miss in the description, not the request.
 
 A router keeps its table and ends with the same Done when checklist. A Red flag's release is the one place a skill names a version: it says where the lesson came from, not what is current.
 
@@ -348,7 +348,7 @@ SKILL.md is the skill's source: write it by hand, never generate it from code, a
 | Smaller jobs | A workflow skill that also handles a smaller job says near the top which section a request for only that job goes straight to | review |
 | Shared text | Said once, in a file under `server/data/` that each skill points to, or in the skill that owns it; a line of 12 or more words two skills both carry is flagged | advisory |
 | The set | A plugin's skills, and the user's plugins in one marketplace, share one shape: the skeleton above, headings that name the work, the same failure handling, the usage log | review |
-| Skeleton | Every task skill of a plugin carries the same of `## Red flags`, `## Rationalizations` and `## Done when`, the Done when as a `- [ ]` checklist and the Rationalizations as a two-column table (`SKILL_SHAPE`) | advisory |
+| Skeleton | A task skill lacking `## Red flags`, `## Rationalizations` or `## Done when` while the plugin's other task skills carry it, a Done when that isn't a `- [ ]` checklist, or a Rationalizations section that isn't a two-column table (`SKILL_SHAPE`) | advisory |
 | Title | The H1 is the skill's name word, or the same word as an all-caps acronym (`# QA` for `notes-qa`); `agents/openai.yaml` uses the same | yes |
 
 ## Reference and example files
@@ -452,7 +452,7 @@ A README is for the people using the repo, in every kind. People scan it, so ins
 1. `# <Display name>`, then what it is and what you do with it in one sentence (or one bold line), then one plain promise with its proof. Never open with a table or a list of guarantees before saying what it is, and keep machinery words (`worktree`, `MCP`, `manifest`, `CI`, `trace`, `harness`, `orchestration`, `pipeline`, `lifecycle`, `workflow`, `seamless`, `production-grade`, `powerful`, `robust`) and hand-typed counts out of the first screen.
 2. `## Install`: what it needs, then the install commands in a code block, with a short `#` comment naming the host where it helps. A plugin's install follows Install source: in a public repo, its own marketplace; in a private repo, the shared marketplace that lists it, in Claude Code and Codex. Antigravity installs the plugin folder from a clone with `agy plugin install`. No command output.
 3. Every command, its flags and exit codes, a real config file and worked examples (a plugin's `## Features` and `## Use`), where data lives, then `## Tests`.
-4. In a plugin, `## What it does` (optional), a `Skill` and `Does` table listing every skill once in name order using each description's first sentence, with each name linked to its page when the repo keeps `docs/skills/`, then `## Settings`, `## Privacy`, `## Develop` and `## License` (`MIT. See [LICENSE](LICENSE).`) when used.
+4. In a plugin, `## What it does` (optional), a `Skill` and `Does` table listing every skill once in name order using each description's first sentence (a public repo that keeps `docs/skills/` may link each name to its page), then `## Settings`, `## Privacy`, `## Develop` and `## License` (`MIT. See [LICENSE](LICENSE).`) when used.
 
 | Item | Rule | Checked |
 | --- | --- | --- |

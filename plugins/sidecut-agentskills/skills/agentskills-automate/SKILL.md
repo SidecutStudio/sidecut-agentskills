@@ -1,6 +1,6 @@
 ---
 name: agentskills-automate
-description: "Designs what a plugin does on its own: hooks that run at set moments, subagents it hands work to, and the CI jobs that check it. Use when the user wants something to happen automatically every time a skill or tool runs, work split across agents, or a plugin check added to CI. Not for a project's own agent rules or a repeated mistake in an app repo, which belong to that repo's own workflow."
+description: "Designs what a plugin does on its own: hooks that run at set moments, subagents it hands work to, and the CI jobs that check it. Use when the user wants something to happen automatically, such as at session start or every time a skill or tool runs, work split across agents, or a plugin check added to CI. Not for a project's own agent rules or a repeated mistake in an app repo, which belong to that repo's own workflow."
 allowed-tools:
   - mcp__plugin_sidecut-agentskills_agentskills__get_house_style
   - mcp__plugin_sidecut-agentskills_agentskills__get_settings

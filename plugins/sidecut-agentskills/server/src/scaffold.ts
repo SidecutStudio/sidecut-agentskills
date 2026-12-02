@@ -512,5 +512,28 @@ function writeSkill(pluginDir: string, input: SkillInput): string[] {
   if (!existsSync(join(pluginDir, USER_INPUT_PATH))) {
     files.set(USER_INPUT_PATH, userInput());
   }
+  // A repo that keeps skill pages and a routing fixture gets the new skill's, to fill in.
+  if (basename(dirname(pluginDir)) === 'plugins') {
+    const page = join(repo, 'docs', 'skills', `${input.name}.md`);
+    if (existsSync(join(repo, 'docs', 'skills')) && !existsSync(page))
+      files.set(
+        relative(pluginDir, page),
+        `# ${vars.skillTitle}\n\n## What it does\n\nTODO: two or three sentences in the user's words.\n\n## When to reach for it\n\n- TODO: a request the way a person types it.\n\n## It's working if\n\n- TODO: what a person sees when it works.\n`,
+      );
+    const fixture = join(repo, 'tests', 'fixtures', 'routing.json');
+    if (existsSync(fixture)) {
+      const data = JSON.parse(readFileSync(fixture, 'utf8')) as {
+        skills?: Record<string, unknown>;
+      };
+      if (data.skills && !(input.name in data.skills)) {
+        const owner = Object.keys(data.skills).find((k) => k !== input.name) ?? '';
+        data.skills[input.name] = {
+          requests: [1, 2, 3].map((n) => ({ request: `TODO: request ${n} a user would type` })),
+          negatives: owner ? [{ request: `TODO: a request that belongs to ${owner}`, owner }] : [],
+        };
+        files.set(relative(pluginDir, fixture), `${JSON.stringify(data, null, 2)}\n`);
+      }
+    }
+  }
   return writeAll(pluginDir, files);
 }

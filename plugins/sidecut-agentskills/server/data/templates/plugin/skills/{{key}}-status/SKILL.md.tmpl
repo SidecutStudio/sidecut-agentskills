@@ -14,18 +14,6 @@ Confirms the {{displayName}} MCP server answers and tells the user which version
 1. Call the `get_status` tool.
 2. Tell the user the plugin name and version from the result.
 
-## Red flags
-
-- Gives a version from memory or the manifest instead of from `get_status`.
-- Calls a failing tool again and again instead of reporting its error once.
-
-## Rationalizations
-
-| What the agent tells itself | What's true |
-| --- | --- |
-| "The manifest names the version, so that's what is running." | Only `get_status` shows what the running server is. |
-| "One more try might work." | A tool that errors twice needs a restart or reinstall, which only the user can do. |
-
 ## Resolve connection problems
 
 - **Tool missing:** tell the user the MCP server isn't loaded and that restarting the session or reinstalling the plugin usually fixes it. Stop.

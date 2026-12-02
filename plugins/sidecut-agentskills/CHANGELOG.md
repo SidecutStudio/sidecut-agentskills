@@ -4,11 +4,11 @@
 
 ### Added
 
-- One skeleton for every task skill: Steps, the skill's own sections, `## Red flags` (one line each, each from a real incident and the release that fixed it), `## Rationalizations` (a two-column table), the Resolve section, then `## Done when` as a `- [ ]` checklist. `SKILL_SHAPE`, an advisory, flags a skill that carries a different set of them than the plugin's others.
+- One skeleton for every task skill: Steps, the skill's own sections, `## Red flags` (one line each, each from a real incident and the release that fixed it), `## Rationalizations` (a two-column table), the Resolve section, then `## Done when` as a `- [ ]` checklist. `SKILL_SHAPE`, an advisory, flags a skill that lacks one of them while the plugin's other skills carry it, a Done when that isn't a checklist, or a Rationalizations section that isn't a two-column table.
 - Skill pages: a repo may keep `docs/skills/<skill>.md` with exactly `## What it does`, `## When to reach for it` and `## It's working if`. `SKILL_DOCS` (exact) fails a missing page, a page for no skill, or other headings.
 - The domain model's files, `docs/domain.md`, `docs/domain/<context>.md` and `docs/decisions/NNNN-<slug>.md`, are part of the app, site and plugin doc sets, so `DOC_STRAY` leaves them alone. The app AGENTS.md template points at them for a new or renamed concept, route, table or top-level folder.
-- `tests/routing.test.ts` in the template and in Agentskills itself: three requests per skill and a negative owned by a neighbouring skill in `tests/fixtures/routing.json`, ranked by TF-IDF over each skill's name and description. It fails below 95% at rank 1, when a negative reaches the skill it must not, or when swapping two descriptions leaves it passing.
-- The template's status skill and its new `docs/skills/<key>-status.md` page follow the skeleton.
+- `tests/routing.test.ts` in the template and in Agentskills itself: three requests per skill and a negative owned by a neighbouring skill in `tests/fixtures/routing.json`, ranked by TF-IDF over each skill's name and description. It fails below 95% at rank 1, when a negative reaches the skill it must not, or when swapping two skills' descriptions, with their names left in place, leaves it passing. A request that shares no word with a skill doesn't reach it.
+- The template's status skill and its new `docs/skills/<key>-status.md` page follow the skeleton, with no Red flags until the plugin has a history; skill pages count as linked, so a new one isn't an orphan. The router template's Done when is a checklist. `add_skill` starts a new skill's page and its three routing requests when the repo keeps them, and `agentskills-write` says to fill them in.
 
 ### Changed
 

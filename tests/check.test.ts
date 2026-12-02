@@ -251,14 +251,14 @@ const cases: [string, (repo: Repo) => void][] = [
   [
     'SKILL_SHAPE',
     (r) => {
-      // A second task skill without the skeleton the starter carries.
+      // A second task skill with Red flags the starter doesn't carry.
       r.write(
         `${P}/skills/demo-export/SKILL.md`,
         r
           .read(skillMd)
           .replaceAll('demo-status', 'demo-export')
           .replace('# Status', '# Export')
-          .replace(/## Red flags[\s\S]*?## Resolve/, '## Resolve'),
+          .replace('## Resolve', '## Red flags\n\n- Gives a version from memory.\n\n## Resolve'),
       );
       r.write(
         `${P}/skills/demo-export/agents/openai.yaml`,
@@ -1729,6 +1729,33 @@ test('add_skill writes a router whose display-name title passes the checker', ()
   ]) {
     expect(found).not.toContain(code);
   }
+});
+
+test('add_skill starts the skill page and its routing requests when the repo keeps them', () => {
+  const r = copy();
+  const files = addSkill(join(r.root, P), { name: 'demo-export', does: 'Exports the notes.' });
+  expect(files).toContain('../../docs/skills/demo-export.md');
+  expect(files).toContain('../../tests/fixtures/routing.json');
+  const page = r.read('docs/skills/demo-export.md');
+  expect(page).toContain("## It's working if");
+  const fixture = JSON.parse(r.read('tests/fixtures/routing.json'));
+  expect(fixture.skills['demo-export'].requests).toHaveLength(3);
+  expect(fixture.skills['demo-export'].negatives[0].owner).toBe('demo-status');
+  // The TODOs fail the check until the author writes the page.
+  expect(codes(r.root)).toContain('WORD_TODO');
+  expect(codes(r.root)).not.toContain('SKILL_DOCS');
+});
+
+test('a repo whose build script does not minify still compares like with like', () => {
+  const r = copy();
+  r.edit('scripts/build-server.ts', (t) =>
+    t.replace(/\n\s*\/\/ Smaller installs[^\n]*\n\s*minify: true,/, ''),
+  );
+  expect(r.read('scripts/build-server.ts')).not.toContain('minify');
+  const report = new Report();
+  checkRepo(r.root, report);
+  // The bundle was built minified, so the unminified build no longer matches it.
+  expect(report.problems.map((p) => p.code)).toContain('SERVER_BUNDLE_STALE');
 });
 
 describe('host-created Codex folder', () => {

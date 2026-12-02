@@ -282,7 +282,7 @@ function devDependencies(root: string): Record<string, string> {
 /** Whether the repo's scripts/build-server.ts minifies the bundle, as the template's does. */
 function minifies(root: string): boolean {
   try {
-    return /^\s*minify: true,/m.test(
+    return /^\s*minify:\s*true\b/m.test(
       readFileSync(join(root, 'scripts', 'build-server.ts'), 'utf8'),
     );
   } catch {

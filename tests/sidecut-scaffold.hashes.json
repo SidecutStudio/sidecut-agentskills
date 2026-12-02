@@ -33,7 +33,7 @@
   "plugins/sidecut-demo/mcp_config.json": "6dae0909873f69e22c4b44bf1d41c2bf206586d66cca852c1cbeefedeaeab008",
   "plugins/sidecut-demo/server/data/user-input.md": "f8a584a3560066ed181764d2168670731333c48172c38116ec797a3e99b678ff",
   "plugins/sidecut-demo/server/src/index.ts": "a32304714cab94a94aef0fd65c92b18049e91c7c6c7dce28f339ed973535a8ee",
-  "plugins/sidecut-demo/skills/demo-status/SKILL.md": "8d9e7c42d77cc85d9fc8d7e8c15946c464c199ff8ad94ac151a47b698492ff0a",
+  "plugins/sidecut-demo/skills/demo-status/SKILL.md": "a4de5bff49794ca686ccbd2d83286ab0cb069578e22d16e77411160463e581c2",
   "plugins/sidecut-demo/skills/demo-status/agents/openai.yaml": "83ed2fe35582792b37c3124010b4e7c0bd8ccff8ad56ab7dc0b443c313bbbdc7",
   "scripts/build-server.ts": "65f4b98f670d61b5164b771715872c98b84664b8062f3964fe603d37881aca5c",
   "scripts/eval.mjs": "bdd0b7149baf1f8cdf8e5268c5af1761dbf09873b7487247ffebb8333a659034",
@@ -41,7 +41,7 @@
   "solo-workflow.toml": "4d115447acf8f8843655229e321ef08a6e8596dcbaf1ff1dbc8478a23f680e6f",
   "tests/fixtures/routing.json": "531d2a67ed303b3c4926f5ed1237fdab741fb3a79e906657c4979422d49be867",
   "tests/plugin.test.ts": "ed025169d1a462f9d3a9f3c090dd42dcf247263cee5efccc97780cfdab40057f",
-  "tests/routing.test.ts": "a39c45f7e4d969b646fe405a8e97043074a9975e3135da4a7c117e5df5b9564a",
+  "tests/routing.test.ts": "d98220e0ea74a014ce289da28bf2d39512c3dd931ac354c4dfb3b1abf80ce3b2",
   "tests/setup.ts": "651bf8ba59bd73a883a9594b6835f3958cfe8f00b802b0736a3cfcdd45ad6a21",
   "tsconfig.json": "c7d08542dece55c82d21325ad662ca4562dc80dd0d82137a996af4f607d5d352",
   "vitest.config.ts": "0ff864fa6063a0e0d938078d7d7d68b3761c50b14f9d60b23c1cff9c20fda803"

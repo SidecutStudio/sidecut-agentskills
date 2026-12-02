@@ -27,7 +27,6 @@ Read only: don't edit the log, hooks or settings. Changing a host's settings nee
 ## Red flags
 
 - Reports a skill as unused on a host whose skill reads the hook didn't log (0.2.0, 2.6.1, 2.7.0).
-- Reads a quiet stretch as no use without checking when that host last recorded anything (0.10.0).
 - Counts a renamed skill's older lines as a different skill (2.25.0).
 
 ## Rationalizations

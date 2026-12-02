@@ -1354,7 +1354,8 @@ function hostLoaded(file) {
   const name = basename3(file);
   return !file.includes("/") || /^(SKILL|AGENTS|CLAUDE|GEMINI|README|CHANGELOG|LICENSE|SECURITY|CONTRIBUTING)(\.[\w-]+)?\.mdx?$/i.test(
     name
-  ) || /^(\.github|\.claude|\.agents|\.codex|\.cursor|evals)\//.test(file) || /(^|\/)(agents|commands|rules)\/[^/]+\.md$/.test(file);
+  ) || /^(\.github|\.claude|\.agents|\.codex|\.cursor|evals)\//.test(file) || // Skill pages are found by the skill's name, like a host finds SKILL.md.
+  file.startsWith("docs/skills/") || /(^|\/)(agents|commands|rules)\/[^/]+\.md$/.test(file);
 }
 function checkDocs(root2, kind, fleet, report) {
   const files = repoFiles(root2).filter(
@@ -2563,7 +2564,7 @@ function devDependencies(root2) {
 }
 function minifies(root2) {
   try {
-    return /^\s*minify: true,/m.test(
+    return /^\s*minify:\s*true\b/m.test(
       readFileSync9(join9(root2, "scripts", "build-server.ts"), "utf8")
     );
   } catch {
@@ -3128,6 +3129,7 @@ function checkSkillDocs(root2, report) {
       if (!existsSync10(d)) continue;
       for (const n of readdirSync5(d)) if (existsSync10(join10(d, n, "SKILL.md"))) skills.add(n);
     }
+  if (skills.size === 0) return;
   const pages = readdirSync5(dir).filter((f) => f.endsWith(".md"));
   for (const name of [...skills].sort())
     if (!pages.includes(`${name}.md`))
@@ -4025,7 +4027,10 @@ function checkReadme(pluginDir, _description, skills, root2, report) {
   if (whatItDoes) {
     const rows = tableAfter(doc, whatItDoes).map(
       (row, i) => i === 0 ? row : row.map(
-        (cell, j) => j === 0 ? cell.replace(/^\[(`[^`]+`)\]\([^)\s]*\/docs\/skills\/[^)\s]+\.md\)$/, "$1") : cell
+        (cell, j) => j === 0 ? cell.replace(
+          /^\[`([^`]+)`\]\((?:[^)\s]*\/)?docs\/skills\/([^)\s/]+)\.md\)$/,
+          (m, name, page) => name === page ? `\`${name}\`` : m
+        ) : cell
       )
     );
     const want = [["Skill", "Does"], ...skills.map((s) => [`\`${s.name}\``, s.firstSentence])];

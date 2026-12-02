@@ -26,8 +26,9 @@ Produces one skill folder that passes `check_plugin` and has trigger evals that 
 3. Write the body around the actual work. Put constraints and recovery beside the relevant steps, and make completion verifiable when proof matters. Use only headings that help. When the skill wraps an action in a checked command, name the plain commands it replaces and forbid them. When it also handles a smaller job, say near the top which section a request for only that job goes straight to.
 4. Move anything the agent only needs sometimes into `references/`, one topic per file, and add a row for it to the References table saying when to read it. For a skill that teaches writing, ship its fill-in templates and worked examples as `references/`, written as the plugin's own, recording only the repo's own decisions. When a pattern comes from an outside skill, or the skill packages framework or domain guidance, follow [writing-skills.md](references/writing-skills.md): it becomes the skill's own rule and example, and names and links no outside source.
 5. Update `agents/openai.yaml` so its title, summary and starter prompt match the new H1 and description.
-6. Tailor the starter cases and cover each trigger request and near miss. Then try each job phrase on a second, cheaper host with Agent Issue. Follow [evals.md](references/evals.md).
-7. Run `npm run style`, fix every problem it names, then run the evals.
+6. When the repo keeps `docs/skills/`, fill in the skill's page, which `add_skill` starts. When it has `tests/fixtures/routing.json`, give the skill three requests a user would type and a negative owned by a neighbouring skill, and run `npm test`; fix a miss in the description, not the request.
+7. Tailor the starter cases and cover each trigger request and near miss. Then try each job phrase on a second, cheaper host with Agent Issue. Follow [evals.md](references/evals.md).
+8. Run `npm run style`, fix every problem it names, then run the evals.
 
 When choosing the output format, read `server/data/visual-reports.md` from the loaded plugin root. For skills that benefit from visual outputs, write the procedure and package its needed assets with that plugin. Preserve any other product's own design. Don't require another installed plugin or a maintainer checkout.
 
@@ -71,6 +72,7 @@ Keep the skill instructions in Markdown.
 - [ ] `npm run style` reports no problems for the skill.
 - [ ] Every trigger eval passes.
 - [ ] Every near-miss eval passes.
+- [ ] The skill's page and routing requests are filled in, and `npm test` passes, when the repo keeps them.
 
 ## References
 

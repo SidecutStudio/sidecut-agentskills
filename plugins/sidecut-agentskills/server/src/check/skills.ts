@@ -656,6 +656,8 @@ export function checkSkillDocs(root: string, report: Report): void {
       if (!existsSync(d)) continue;
       for (const n of readdirSync(d)) if (existsSync(join(d, n, 'SKILL.md'))) skills.add(n);
     }
+  // Skills that live somewhere other than plugins/ aren't this rule's to judge.
+  if (skills.size === 0) return;
   const pages = readdirSync(dir).filter((f) => f.endsWith('.md'));
   for (const name of [...skills].sort())
     if (!pages.includes(`${name}.md`))
