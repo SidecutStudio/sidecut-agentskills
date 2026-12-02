@@ -50,6 +50,7 @@ export const ADVISORY_CODES = [
   'LAYOUT_LEGACY',
   'SOLO_LEGACY',
   'SOLO_PACKS',
+  'SOLO_PACKS_PUBLIC',
   'SKILL_OVERLAP',
 ];
 

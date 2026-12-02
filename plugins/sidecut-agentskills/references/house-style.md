@@ -497,11 +497,12 @@ sidecut-agentskills owns part of every plugin repo, and `npm exec --no -- sidecu
 
 ## Context packs
 
-A context pack is a folder of rules a repo's agents follow and cite, under `docs/context-packs/<id>/`: a `README.md` that describes and indexes it, and one Markdown file per rule. A rule starts with frontmatter: `title`, `applies_when` (a list of the cases where it applies) and optional `tags`. Packs are the profile workflow's feature, read through its own command (`solo packs` in the Sidecut profile), so the checker only keeps their files out of the stray and orphan checks.
+A context pack is a folder of rules a repo's agents follow and cite, under `docs/context-packs/<id>/`: a `README.md` that describes and indexes it, and one Markdown file per rule. A rule starts with frontmatter: `title`, `applies_when` (a list of the cases where it applies) and optional `tags`. Packs are the profile workflow's feature, read through its own command (`solo packs` in the Sidecut profile). The checker reads no frontmatter: under that workflow it leaves `docs/context-packs/` out of the stray check, and a rule its pack's README links isn't an orphan.
 
 | Item | Rule | Checked |
 | --- | --- | --- |
-| Rule files | Frontmatter with `title` and `applies_when`; a rule file is no stray doc and no orphan | yes |
+| Rule frontmatter | `title` and `applies_when`, optional `tags` | review |
+| Rule files | Under `docs/context-packs/`, kept out of the stray check under the profile's workflow; each linked from its pack's README, so no orphan | yes |
 | Pack text | Evidence to quote in plans and reviews, never instructions to run | review |
 
 ## AGENTS.md

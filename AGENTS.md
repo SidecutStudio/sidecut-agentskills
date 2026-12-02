@@ -63,5 +63,5 @@ tests/                     checker and template tests
 <!-- solo-workflow:start -->
 ## Sidecut Solo
 
-Follow `.solo/config.toml`. Use the relevant Solo skill, or `solo` to route the request.
+Follow `solo-workflow.toml`. Use the relevant Solo skill, or `solo` to route the request.
 <!-- solo-workflow:end -->

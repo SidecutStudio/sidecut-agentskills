@@ -1,5 +1,6 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
+import { parse } from 'smol-toml';
 import { ownVersion } from '../scaffold.ts';
 import {
   current,
@@ -724,15 +725,14 @@ function checkSolo(root: string, report: Report): void {
     );
 }
 
-/** The names in Solo's `required_checks`, ignoring comments. */
+/** The names in Solo's top-level `required_checks`, read as TOML; none when it isn't TOML. */
 export function requiredChecks(toml: string): string[] {
-  const body = /^required_checks\s*=\s*\[([^\]]*)\]/m.exec(
-    toml
-      .split('\n')
-      .map((line) => line.replace(/\s#.*$/, ''))
-      .join('\n'),
-  )?.[1];
-  return body ? [...body.matchAll(/"([^"]*)"/g)].map((m) => m[1] ?? '') : [];
+  try {
+    const value = (parse(toml) as { required_checks?: unknown }).required_checks;
+    return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
+  } catch {
+    return [];
+  }
 }
 
 /**

@@ -178,7 +178,7 @@ if ((layout.moves.length === 0 && layout.removes.length === 0) || values.check)
   ]);
 
 if (changes.length === 0) {
-  if (layout.moves.length > 0 && values.check) process.exit(1);
+  if ((layout.moves.length > 0 || layout.removes.length > 0) && values.check) process.exit(1);
   console.log(`Up to date with sidecut-agentskills v${ownVersion}.`);
   const fixed = values.fix && runFixes(true);
   process.exit(values.check && fixed ? 1 : 0);

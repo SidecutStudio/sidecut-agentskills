@@ -11,6 +11,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { dirname, join, posix, relative } from 'node:path';
+import { escapeRegExp } from '../settings.ts';
 import { SOLO_FILE, SOLO_LEGACY_FILE } from '../sidecut-profile.ts';
 
 /**
@@ -316,13 +317,22 @@ export function planLayout(
     const text = readFileSync(join(pluginDir, LEGACY_DATA, file), 'utf8');
     const target = /^This guide moved to `([^`]+)`/.exec(text)?.[1];
     const wrote = / in Agentskills (\d+)\.(\d+)\.\d+;/.exec(text);
+    // Only the exact one line sync wrote goes; a pointer someone added to is theirs to check.
+    const exact = new RegExp(
+      `^This guide moved to \`${escapeRegExp(target ?? '')}\` in Agentskills \\d+\\.\\d+\\.\\d+; read it there, from the loaded plugin root\\.\\n?$`,
+    ).test(text);
     const [major, minor] = version.split('.').map(Number);
     const older =
       wrote !== null &&
       (Number(wrote[1]) < (major ?? 0) ||
         (Number(wrote[1]) === major && Number(wrote[2]) < (minor ?? 0)));
     if (!target || !existsSync(join(pluginDir, target))) continue;
-    if (older) plan.removes.push(from);
+    if (older && exact) plan.removes.push(from);
+    else if (older)
+      plan.listed.push({
+        file: from,
+        why: `A pointer to ${target} with more than the line sync wrote; remove it by hand once its text is in ${target}.`,
+      });
     else if (!wrote)
       plan.listed.push({
         file: from,
@@ -536,13 +546,25 @@ function move(root: string, from: string, to: string): void {
   if (git.status !== 0 || !existsSync(join(root, to))) renameSync(join(root, from), join(root, to));
 }
 
-/** Removes a file with `git rm`, or from the disk when the repo doesn't track it. */
+/**
+ * Removes a file with `git rm`, or from the disk when the repo doesn't track it. A tracked file
+ * `git rm` refuses (local changes) stays, with a message: git's safety holds.
+ */
 function remove(root: string, file: string): void {
   const env = Object.fromEntries(
     Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')),
   );
-  spawnSync('git', ['rm', '-q', '--', file], { cwd: root, env, encoding: 'utf8' });
-  if (existsSync(join(root, file))) unlinkSync(join(root, file));
+  const rm = spawnSync('git', ['rm', '-q', '--', file], { cwd: root, env, encoding: 'utf8' });
+  if (rm.status === 0 || !existsSync(join(root, file))) return;
+  const tracked =
+    spawnSync('git', ['ls-files', '--error-unmatch', '--', file], {
+      cwd: root,
+      env,
+      encoding: 'utf8',
+    }).status === 0;
+  if (tracked)
+    console.error(`Left ${file}: git rm refused it (${rm.stderr.trim() || 'local changes'}).`);
+  else unlinkSync(join(root, file));
 }
 
 /** Removes the folders the moves left empty, from the deepest up. */

@@ -519,6 +519,29 @@ const cases: [string, (repo: Repo) => void][] = [
   ],
   ['SOLO_PACKS', (r) => r.rm('.solo/config.local.toml')],
   [
+    'SOLO_PACKS_PUBLIC',
+    (r) => {
+      r.append('.solo/config.toml', `\n${r.read('.solo/config.local.toml')}`);
+      r.rm('.solo/config.local.toml');
+      spawnSync('git', ['init', '-q'], { cwd: r.root });
+      spawnSync(
+        'git',
+        ['remote', 'add', 'origin', 'https://github.com/SidecutStudio/sidecut-solo.git'],
+        {
+          cwd: r.root,
+        },
+      );
+    },
+  ],
+  [
+    'SOLO_RELEASE_PIN',
+    (r) =>
+      r.write(
+        '.github/workflows/publish.yml',
+        'name: Publish\non: workflow_dispatch\njobs:\n  publish:\n    uses: SidecutStudio/sidecut-agentskills/.github/workflows/publish-plugin.yml@v2.27.0\n',
+      ),
+  ],
+  [
     'SKILL_OVERLAP',
     (r) => {
       const page = r.read(`${SKILL}/SKILL.md`).replaceAll('demo-status', 'demo-health');
@@ -1543,6 +1566,7 @@ describe('each rule catches its problem', () => {
           'SKILL_OVERLAP',
           'SOLO_LEGACY',
           'SOLO_PACKS',
+          'SOLO_PACKS_PUBLIC',
         ].includes(code)
       ) {
         expect(report.advisories.map((p) => p.code)).toContain(code);
@@ -2550,6 +2574,10 @@ describe('facts another repo owns', () => {
 
   test("listing the repo's own merge gate blocks; naming one check doesn't", () => {
     expect(factsIn('The merge gate is `gate`, which needs `check`.')[0]).toContain('`gate`');
+    // It names the settings file the repo keeps, not the one owners.toml was written for.
+    expect(factsIn('The merge gate is `gate`, which needs `check`.')[0]).toContain(
+      '.solo/config.toml',
+    );
     expect(factsIn('The merge gate includes `check`.')).toEqual([]);
   });
 });
@@ -3255,6 +3283,173 @@ describe('Solo settings in .solo/', () => {
         file,
       ]);
     }
+  });
+
+  test('pins count as Solo loads them, by layer, with prereleases, commits and forks reported', () => {
+    const r = copy();
+    r.rm('.solo/config.local.toml');
+    const base = r.read('.solo/config.toml');
+    const packs = (layer: string, body: string) => {
+      r.write('.solo/config.toml', base);
+      r.rm('.solo/config.local.toml');
+      if (layer === 'team') r.write('.solo/config.toml', `${base}\n[[packs]]\n${body}`);
+      else r.write('.solo/config.local.toml', `[[packs]]\n${body}`);
+      return codesOf(r).advisories.filter((a) => a.startsWith('SOLO_PACKS '));
+    };
+    const git = 'source = "ssh://git@github.com/SidecutStudio/sidecut-home.git"\n';
+    // Home's own repo, or a Home checkout, read as it is.
+    expect(
+      packs('team', 'source = "plugins/sidecut-home/assets/packs"\npack = "house-rules"\n'),
+    ).toEqual([]);
+    expect(packs('team', 'source = "plugins/sidecut-home/assets/packs/house-rules"\n')).toEqual([]);
+    expect(
+      packs(
+        'local',
+        'source = "~/code/sidecut-home/plugins/sidecut-home/assets/packs"\npack = "house-rules"\n',
+      ),
+    ).toEqual([]);
+    // Solo reads a ~/ folder from the local and personal files only.
+    expect(
+      packs(
+        'team',
+        'source = "~/code/sidecut-home/plugins/sidecut-home/assets/packs"\npack = "house-rules"\n',
+      ),
+    ).toHaveLength(1);
+    // A folder takes no ref or path; a git source needs a ref.
+    expect(
+      packs(
+        'team',
+        'source = "~/code/sidecut-home"\nref = "v0.9.0"\npath = "plugins/sidecut-home/assets/packs"\n',
+      ),
+    ).toHaveLength(1);
+    expect(packs('team', `${git}path = "plugins/sidecut-home/assets/packs"\n`)).toHaveLength(1);
+    expect(
+      packs(
+        'team',
+        `${git}ref = "v0.9.0"\npath = "plugins/sidecut-home/assets/packs/house-rules"\n`,
+      ),
+    ).toEqual([]);
+    expect(
+      packs(
+        'team',
+        `${git}ref = "v0.9.0"\npath = "plugins/sidecut-home/assets/packs"\npack = "other"\n`,
+      ),
+    ).toHaveLength(1);
+    // Only Home's own repo, not a fork with a similar name.
+    expect(
+      packs(
+        'team',
+        'source = "ssh://git@github.com/other-org/sidecut-home-fork.git"\nref = "v0.9.0"\npath = "plugins/sidecut-home/assets/packs"\n',
+      ),
+    ).toHaveLength(1);
+    expect(
+      packs(
+        'team',
+        'source = "ssh://git@github.com/other-org/sidecut-home.git"\nref = "v0.9.0"\npath = "plugins/sidecut-home/assets/packs"\n',
+      ),
+    ).toHaveLength(1);
+    // A prerelease is older than its release; a commit can't be compared.
+    const at = (ref: string) =>
+      packs('team', `${git}ref = "${ref}"\npath = "plugins/sidecut-home/assets/packs"\n`);
+    expect(at('v0.9.0-rc.1')).toHaveLength(1);
+    expect(at('v0.10.0-rc.1')).toEqual([]);
+    expect(at('a'.repeat(40))).toHaveLength(1);
+    const report = new Report();
+    r.write(
+      '.solo/config.toml',
+      `${base}\n[[packs]]\n${git}ref = "${'a'.repeat(40)}"\npath = "plugins/sidecut-home/assets/packs"\n`,
+    );
+    checkRepo(r.root, report);
+    expect(report.advisories.find((a) => a.code === 'SOLO_PACKS')?.message).toContain(
+      "can't be compared",
+    );
+    // Personal settings count too.
+    const prefs = join(process.env.XDG_CONFIG_HOME ?? '', 'solo', 'preferences.toml');
+    mkdirSync(join(prefs, '..'), { recursive: true });
+    writeFileSync(
+      prefs,
+      `[[packs]]\n${git}ref = "v0.9.0"\npath = "plugins/sidecut-home/assets/packs"\n`,
+    );
+    try {
+      r.write('.solo/config.toml', base);
+      expect(codesOf(r).advisories.filter((a) => a.startsWith('SOLO_PACKS'))).toEqual([]);
+    } finally {
+      rmSync(prefs);
+    }
+    // A local file that isn't TOML is named as unreadable.
+    r.write('.solo/config.local.toml', '[[packs]\nsource = \n');
+    const bad = new Report();
+    checkRepo(r.root, bad);
+    expect(bad.advisories.map((a) => a.message).join('\n')).toContain(
+      ".solo/config.local.toml isn't TOML",
+    );
+  });
+
+  test('a public repo is told to move a committed pin; a private one is not', () => {
+    const r = copy();
+    r.append('.solo/config.toml', `\n${r.read('.solo/config.local.toml')}`);
+    r.rm('.solo/config.local.toml');
+    spawnSync('git', ['init', '-q'], { cwd: r.root });
+    spawnSync(
+      'git',
+      ['remote', 'add', 'origin', 'https://github.com/SidecutStudio/sidecut-demo.git'],
+      { cwd: r.root },
+    );
+    expect(codesOf(r).advisories.filter((a) => a.startsWith('SOLO_PACKS'))).toEqual([]);
+    spawnSync(
+      'git',
+      ['remote', 'set-url', 'origin', 'https://github.com/SidecutStudio/sidecut-solo.git'],
+      { cwd: r.root },
+    );
+    expect(codesOf(r).advisories).toContain('SOLO_PACKS_PUBLIC .solo/config.toml');
+  });
+
+  test('a repo on .solo/ fails while the shared publish workflow is pinned before it reads .solo/', () => {
+    const r = copy();
+    const uses = (ref: string) =>
+      r.write(
+        '.github/workflows/publish.yml',
+        `name: Publish\non: workflow_dispatch\njobs:\n  publish:\n    uses: SidecutStudio/sidecut-agentskills/.github/workflows/publish-plugin.yml@${ref}\n`,
+      );
+    const pinOf = () => {
+      const report = new Report();
+      checkRepo(r.root, report);
+      return {
+        problems: report.problems.filter((p) => p.code === 'SOLO_RELEASE_PIN').map((p) => p.file),
+        notes: report.notes.filter((n) => n.includes('publish-plugin.yml')),
+        legacy: report.advisories.find((a) => a.code === 'SOLO_LEGACY')?.fix ?? '',
+      };
+    };
+    uses('v2.27.0');
+    expect(pinOf().problems).toEqual(['.github/workflows/publish.yml']);
+    uses('v2.28.0');
+    expect(pinOf().problems).toEqual([]);
+    uses('80762a8da4e38cba860cfd46152f9aa67f7d17a8');
+    expect(pinOf().problems).toEqual([]);
+    expect(pinOf().notes).toHaveLength(1);
+    // Still on solo-workflow.toml: the fix says to move the pin before migrating.
+    uses('v2.27.0');
+    r.write('solo-workflow.toml', r.read('.solo/config.toml'));
+    r.rm('.solo/config.toml');
+    r.edit('AGENTS.md', (t) => t.replace(SOLO_BLOCK, SOLO_LEGACY_BLOCK));
+    const legacy = pinOf();
+    expect(legacy.problems).toEqual([]);
+    expect(legacy.legacy).toMatch(/First move .*publish-plugin\.yml pin \(v2\.27\.0\)/);
+  });
+
+  test('an old solo-workflow.toml left beside .solo/config.toml is reported', () => {
+    const r = copy();
+    r.write('solo-workflow.toml', r.read('.solo/config.toml'));
+    expect(codesOf(r).advisories).toContain('SOLO_LEGACY solo-workflow.toml');
+  });
+
+  test('required_checks is the top-level TOML key, in either quote style', () => {
+    expect(requiredChecks("required_checks = ['check', 'gate']\n")).toEqual(['check', 'gate']);
+    expect(requiredChecks('[checks]\nrequired_checks = ["check"]\n')).toEqual([]);
+    expect(
+      requiredChecks('required_checks = [\n  "check", # the house style\n  "gate",\n]\n'),
+    ).toEqual(['check', 'gate']);
+    expect(requiredChecks('not = toml = here')).toEqual([]);
   });
 
   test('a context-pack rule with frontmatter is no stray, orphan or pointer', () => {

@@ -179,9 +179,9 @@ function readInput(path) {
     throw new Error(`${path} isn't valid JSON.`);
   }
 }
-function mergeSettings(...layers) {
+function mergeSettings(...layers2) {
   let out = { ...DEFAULTS };
-  for (const layer of layers) {
+  for (const layer of layers2) {
     if (!layer) continue;
     if (layer.profile) {
       const profile = PROFILES[layer.profile];
@@ -1307,16 +1307,16 @@ function detectors(root2, fleet, me, report2) {
     });
   }
   const gate = fleet.owners.get("merge-gate");
-  const named = gate?.path ?? SOLO_FILE;
-  const settings = [named, SOLO_FILE, SOLO_LEGACY_FILE].map((f) => join5(root2, f)).find((f) => existsSync5(f)) ?? join5(root2, named);
-  if (gate?.repo === "*" && existsSync5(settings)) {
+  const kept = soloSettings(root2);
+  const settings = join5(root2, kept ?? gate?.path ?? SOLO_FILE);
+  if (gate?.repo === "*" && kept && existsSync5(settings)) {
     const value = readToml(readFileSync3(settings, "utf8"))[""]?.required_checks;
     const checks = Array.isArray(value) ? value : [];
     const names = new RegExp(`\`(${checks.map(escapeRegExp).join("|")})\``, "g");
     found.push({
       fact: "merge-gate",
       owner: me,
-      path: gate.path,
+      path: kept,
       find: (line) => {
         if (!checks.length || !/merge gate|required[ _]checks?/i.test(line)) return null;
         const listed = [...new Set([...line.matchAll(names)].map((m) => m[1]))];
@@ -1451,8 +1451,9 @@ async function checkExternalLinks(root2, report2) {
 }
 
 // src/server/check/repo.ts
-import { existsSync as existsSync17, lstatSync as lstatSync5, readdirSync as readdirSync11, readFileSync as readFileSync16, realpathSync as realpathSync3 } from "node:fs";
+import { existsSync as existsSync17, lstatSync as lstatSync5, readdirSync as readdirSync12, readFileSync as readFileSync16, realpathSync as realpathSync3 } from "node:fs";
 import { join as join17 } from "node:path";
+import { parse as parse2 } from "smol-toml";
 
 // src/server/scaffold.ts
 import {
@@ -1612,7 +1613,7 @@ ${indent}}`;
 `;
 }
 function antigravityFilesFrom(read2) {
-  const parse2 = (path) => {
+  const parse3 = (path) => {
     const text = read2(path);
     if (text === null) return null;
     try {
@@ -1622,13 +1623,13 @@ function antigravityFilesFrom(read2) {
       return null;
     }
   };
-  const claude = parse2(".claude-plugin/plugin.json");
-  const codex = parse2(".codex-plugin/plugin.json");
+  const claude = parse3(".claude-plugin/plugin.json");
+  const codex = parse3(".codex-plugin/plugin.json");
   if (!claude || !codex) return null;
-  const mcp = parse2(".mcp.json");
+  const mcp = parse3(".mcp.json");
   if (!mcp && read2(".mcp.json") !== null) return null;
   const hasSkillLog = read2(`hooks/${SKILL_LOG_HOOK}`) !== null;
-  const hooks = antigravityHooks(parse2("hooks/hooks.json"), read2(ANTIGRAVITY_HOOKS), hasSkillLog);
+  const hooks = antigravityHooks(parse3("hooks/hooks.json"), read2(ANTIGRAVITY_HOOKS), hasSkillLog);
   return [
     { path: ANTIGRAVITY_MANIFEST, text: formatJson(antigravityManifest(claude, codex)) },
     { path: ANTIGRAVITY_MCP, text: mcp ? formatJson(antigravityMcp(mcp)) : null },
@@ -1746,6 +1747,7 @@ var ADVISORY_CODES = [
   "LAYOUT_LEGACY",
   "SOLO_LEGACY",
   "SOLO_PACKS",
+  "SOLO_PACKS_PUBLIC",
   "SKILL_OVERLAP"
 ];
 function keepCovers(key, code, file) {
@@ -2131,68 +2133,208 @@ import { existsSync as existsSync10, readFileSync as readFileSync8 } from "node:
 import { join as join10 } from "node:path";
 
 // src/server/check/solo.ts
-import { existsSync as existsSync9, readFileSync as readFileSync7 } from "node:fs";
+import { existsSync as existsSync9, readdirSync as readdirSync5, readFileSync as readFileSync7 } from "node:fs";
+import { homedir } from "node:os";
 import { join as join9 } from "node:path";
 import { parse } from "smol-toml";
-function packsIn(root2, file) {
-  const path = join9(root2, file);
-  if (!existsSync9(path)) return [];
-  try {
-    const packs = parse(readFileSync7(path, "utf8")).packs;
-    return Array.isArray(packs) ? packs.filter((p) => p && typeof p === "object") : [];
-  } catch {
-    return [];
-  }
+var PACK_FIELDS = ["source", "ref", "path", "pack"];
+var FULL_SHA = /^[0-9a-f]{40}$/;
+var SOLO_RELEASE_TAG = "v2.28.0";
+var PUBLISH_PIN = /SidecutStudio\/sidecut-agentskills\/\.github\/workflows\/publish-plugin\.ya?ml@([\w.-]+)/g;
+function isGitSource(source) {
+  return /^(https?|ssh|git|file):\/\//.test(source) || /^[\w.-]+@[\w.-]+:/.test(source) || /\.git\/?$/.test(source);
 }
-function pinsHouseRules(p) {
-  if (typeof p.source !== "string" || !new RegExp(`\\b${HOUSE_RULES.repo}\\b`).test(p.source))
+function usable(e, team) {
+  if (Object.keys(e).some((k) => !PACK_FIELDS.includes(k))) return false;
+  if (typeof e.source !== "string" || !e.source.trim()) return false;
+  for (const k of ["ref", "path"])
+    if (k in e && (typeof e[k] !== "string" || !e[k].trim())) return false;
+  if ("pack" in e && !(typeof e.pack === "string" || Array.isArray(e.pack) && e.pack.length > 0 && e.pack.every((p) => typeof p === "string")))
     return false;
-  if (typeof p.path !== "string" || p.path.replace(/\/+$/, "") !== HOUSE_RULES.path) return false;
-  const pack = p.pack;
-  return pack === void 0 || pack === HOUSE_RULES.pack || Array.isArray(pack) && pack.includes(HOUSE_RULES.pack);
+  const git2 = isGitSource(e.source);
+  if (git2 && !e.ref) return false;
+  if (!git2 && ("ref" in e || "path" in e)) return false;
+  if (!git2 && (e.source.startsWith("/") || e.source.split("/").includes(".."))) return false;
+  if (!git2 && team && e.source.startsWith("~/")) return false;
+  if ("path" in e && (e.path.startsWith("/") || e.path.split("/").includes("..")))
+    return false;
+  return true;
 }
-var version = (tag) => /^v?(\d+)\.(\d+)\.(\d+)$/.exec(tag)?.slice(1).map(Number) ?? null;
-function olderTag(a, b) {
-  const x = version(a);
-  const y = version(b);
-  if (!x || !y) return false;
-  for (let i = 0; i < 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) < (y[i] ?? 0);
+var trim = (s) => s.replace(/\/+$/, "");
+var HOME_REPO = new RegExp(`(^|[/:])SidecutStudio/${HOUSE_RULES.repo}(\\.git)?/?$`);
+function picksHouseRules(folder, pack) {
+  const f = trim(folder);
+  const names = pack === void 0 ? null : [pack].flat().map(String);
+  if (f === HOUSE_RULES.path || f.endsWith(`/${HOUSE_RULES.path}`))
+    return names === null || names.includes(HOUSE_RULES.pack);
+  if (f === `${HOUSE_RULES.path}/${HOUSE_RULES.pack}` || f.endsWith(`/${HOUSE_RULES.path}/${HOUSE_RULES.pack}`))
+    return names === null || names.includes(HOUSE_RULES.pack);
   return false;
+}
+function houseRulesPin(p, team = true) {
+  if (!usable(p, team)) return null;
+  const source = p.source;
+  if (isGitSource(source)) {
+    if (!HOME_REPO.test(trim(source))) return null;
+    if (typeof p.path !== "string" || !picksHouseRules(p.path, p.pack)) return null;
+    return { ref: p.ref };
+  }
+  return picksHouseRules(source, p.pack) ? { ref: null } : null;
+}
+var VERSION = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/;
+var isVersionTag = (ref) => VERSION.test(ref);
+function olderTag(a, b) {
+  const x = VERSION.exec(a);
+  const y = VERSION.exec(b);
+  if (!x || !y) return false;
+  for (let i = 1; i <= 3; i++) {
+    const d = Number(x[i]) - Number(y[i]);
+    if (d !== 0) return d < 0;
+  }
+  const [pa, pb] = [x[4], y[4]];
+  if (pa && !pb) return true;
+  if (!pa || !pb) return false;
+  return pa < pb;
+}
+function layers(root2, file) {
+  const local = file === SOLO_LEGACY_FILE ? [SOLO_LEGACY_LOCAL_FILE, SOLO_LOCAL_FILE] : [SOLO_LOCAL_FILE];
+  const config = process.env.XDG_CONFIG_HOME || join9(homedir(), ".config");
+  const files = [
+    { path: join9(root2, file), file, team: true },
+    ...local.map((f) => ({ path: join9(root2, f), file: f, team: false })),
+    {
+      path: join9(config, "solo", "preferences.toml"),
+      file: "~/.config/solo/preferences.toml",
+      team: false
+    }
+  ];
+  const out = [];
+  const unreadable = [];
+  for (const f of files) {
+    if (!existsSync9(f.path)) continue;
+    try {
+      const packs = parse(readFileSync7(f.path, "utf8")).packs;
+      const list = Array.isArray(packs) ? packs.filter((p) => p && typeof p === "object" && !Array.isArray(p)) : [];
+      out.push({ file: f.file, team: f.team, packs: list });
+    } catch {
+      unreadable.push(f.file);
+    }
+  }
+  return { layers: out, unreadable };
+}
+function publishPins(root2) {
+  const dir = join9(root2, ".github", "workflows");
+  if (!existsSync9(dir)) return [];
+  const pins = [];
+  for (const name of readdirSync5(dir).filter((n) => /\.ya?ml$/.test(n)).sort()) {
+    const text = readFileSync7(join9(dir, name), "utf8");
+    PUBLISH_PIN.lastIndex = 0;
+    for (const m of text.matchAll(PUBLISH_PIN))
+      pins.push({ file: `.github/workflows/${name}`, ref: m[1] ?? "" });
+  }
+  return pins;
+}
+function releasePinOld(ref) {
+  if (!isVersionTag(ref)) return null;
+  return olderTag(ref, SOLO_RELEASE_TAG);
 }
 function checkSoloSettings(root2, report2) {
   if (current().workflow !== "solo") return;
   const file = soloSettings(root2);
   if (!file) return;
-  if (file === SOLO_LEGACY_FILE)
+  const pins = publishPins(root2);
+  if (file === SOLO_LEGACY_FILE) {
+    const old = pins.filter((p) => releasePinOld(p.ref) !== false);
+    const first = old.length ? `First move ${old.map((p) => `${p.file}'s publish-plugin.yml pin (${p.ref})`).join(" and ")} to ${SOLO_RELEASE_TAG} or later, since an older release script reads only ${SOLO_LEGACY_FILE}. Then run` : "Run";
     report2.add(
       "SOLO_LEGACY",
       SOLO_LEGACY_FILE,
       void 0,
       `Solo's settings are still in ${SOLO_LEGACY_FILE}, which Solo reads for one more release.`,
-      "Run `solo config --migrate`, then `--write` once the diff looks right; it moves them to .solo/config.toml."
+      `${first} \`solo config --migrate\`, then \`--write\` once the diff looks right; it moves them to ${SOLO_FILE}.`
     );
-  const local = file === SOLO_LEGACY_FILE ? [SOLO_LEGACY_LOCAL_FILE, SOLO_LOCAL_FILE] : [SOLO_LOCAL_FILE];
-  const pins = [file, ...local].flatMap((f) => packsIn(root2, f)).filter(pinsHouseRules);
-  const where2 = `${HOUSE_RULES.repo}'s ${HOUSE_RULES.path}/${HOUSE_RULES.pack}`;
-  const how = `A private repo pins it under [[packs]] in ${file}; a public one in ${SOLO_LOCAL_FILE} only, so the private source isn't published. Use source = Home's repo, ref = "${HOUSE_RULES.tag}", path = "${HOUSE_RULES.path}", pack = "${HOUSE_RULES.pack}".`;
-  if (pins.length === 0) {
+  } else {
+    if (existsSync9(join9(root2, SOLO_LEGACY_FILE)))
+      report2.add(
+        "SOLO_LEGACY",
+        SOLO_LEGACY_FILE,
+        void 0,
+        `${SOLO_LEGACY_FILE} sits beside ${SOLO_FILE}; Solo reads only ${SOLO_FILE} and lists the old file as stale.`,
+        `Delete ${SOLO_LEGACY_FILE} once its settings are in ${SOLO_FILE}.`
+      );
+    for (const p of pins) {
+      const old = releasePinOld(p.ref);
+      if (old === true)
+        report2.add(
+          "SOLO_RELEASE_PIN",
+          p.file,
+          void 0,
+          `The shared publish workflow is pinned at ${p.ref}, whose release script reads only ${SOLO_LEGACY_FILE}, but this repo's settings are in ${SOLO_FILE}, so the release fails.`,
+          `Pin SidecutStudio/sidecut-agentskills/.github/workflows/publish-plugin.yml at ${SOLO_RELEASE_TAG} or later.`
+        );
+      else if (old === null)
+        report2.notes.push(
+          `${p.file} pins publish-plugin.yml at ${p.ref}, which can't be compared with ${SOLO_RELEASE_TAG}; its release script must read ${SOLO_FILE}.`
+        );
+    }
+  }
+  const { layers: found, unreadable } = layers(root2, file);
+  for (const f of unreadable)
     report2.add(
       "SOLO_PACKS",
+      f.startsWith("~") ? file : f,
+      void 0,
+      `${f} isn't TOML, so its [[packs]] can't be read.`,
+      "Fix the file so Solo can read it."
+    );
+  const where2 = `${HOUSE_RULES.repo}'s ${HOUSE_RULES.path}/${HOUSE_RULES.pack}`;
+  const pinned = found.flatMap(
+    (l) => l.packs.flatMap((p) => {
+      const pin = houseRulesPin(p, l.team);
+      return pin ? [{ ...pin, layer: l }] : [];
+    })
+  );
+  const isPublic = PUBLIC_SIDECUT_REPOS.has(repoName(root2).toLowerCase());
+  const committed = pinned.filter((p) => p.layer.team);
+  if (isPublic && committed.length)
+    report2.add(
+      "SOLO_PACKS_PUBLIC",
       file,
       void 0,
-      `The Solo settings don't pin the house-rules pack (${where2}).`,
-      how
+      `This public repo pins ${where2} in its committed ${file}, which publishes the private source.`,
+      `Move the [[packs]] entry to ${SOLO_LOCAL_FILE} (gitignored) or ~/.config/solo/preferences.toml.`
     );
+  const how = `A private repo pins it under [[packs]] in ${file}; a public one in ${SOLO_LOCAL_FILE} or ~/.config/solo/preferences.toml only, so the private source isn't published, and its CI, which has neither, is expected to show this advisory. Use source = Home's repo, ref = "${HOUSE_RULES.tag}", path = "${HOUSE_RULES.path}", pack = "${HOUSE_RULES.pack}".`;
+  if (pinned.length === 0) {
+    if (unreadable.length === 0 || found.length > 0)
+      report2.add(
+        "SOLO_PACKS",
+        file,
+        void 0,
+        `The Solo settings don't pin the house-rules pack (${where2}).`,
+        how
+      );
     return;
   }
-  const refs = pins.map((p) => typeof p.ref === "string" ? p.ref : "");
-  if (refs.every((ref) => olderTag(ref, HOUSE_RULES.tag)))
+  const refs = pinned.map((p) => p.ref);
+  if (refs.some((ref) => ref === null || isVersionTag(ref) && !olderTag(ref, HOUSE_RULES.tag)))
+    return;
+  const tags = refs.filter((r) => r !== null && isVersionTag(r));
+  if (tags.length === refs.length)
     report2.add(
       "SOLO_PACKS",
       file,
       void 0,
-      `The house-rules pack is pinned at ${refs.join(", ")}, older than ${HOUSE_RULES.tag}.`,
+      `The house-rules pack is pinned at ${tags.join(", ")}, older than ${HOUSE_RULES.tag}.`,
       how
+    );
+  else
+    report2.add(
+      "SOLO_PACKS",
+      file,
+      void 0,
+      `The house-rules pack is pinned at ${refs.join(", ")}, which can't be compared with ${HOUSE_RULES.tag}${refs.some((r) => r && FULL_SHA.test(r)) ? " (a commit)" : ""}.`,
+      `Pin a release tag, ${HOUSE_RULES.tag} or newer. ${how}`
     );
 }
 
@@ -2410,7 +2552,7 @@ ${have}`
 }
 
 // src/server/check/plugin.ts
-import { existsSync as existsSync14, readdirSync as readdirSync8, readFileSync as readFileSync13, statSync as statSync5 } from "node:fs";
+import { existsSync as existsSync14, readdirSync as readdirSync9, readFileSync as readFileSync13, statSync as statSync5 } from "node:fs";
 import { join as join14, relative as relative9 } from "node:path";
 
 // src/server/check/layout.ts
@@ -2418,7 +2560,7 @@ import {
   existsSync as existsSync11,
   lstatSync as lstatSync3,
   mkdirSync as mkdirSync3,
-  readdirSync as readdirSync5,
+  readdirSync as readdirSync6,
   readFileSync as readFileSync9,
   renameSync,
   rmdirSync,
@@ -2563,7 +2705,7 @@ function checkScanText(pluginDir, root2, report2) {
 
 // src/server/check/server.ts
 import { spawnSync as spawnSync3 } from "node:child_process";
-import { existsSync as existsSync12, mkdtempSync, readdirSync as readdirSync6, readFileSync as readFileSync11, rmSync } from "node:fs";
+import { existsSync as existsSync12, mkdtempSync, readdirSync as readdirSync7, readFileSync as readFileSync11, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { basename as basename4, join as join12, relative as relative7 } from "node:path";
@@ -2633,7 +2775,7 @@ function checkServer(pluginDir, root2, report2) {
   const where2 = relative7(root2, paths.legacy ? join12(pluginDir, "server") : bundle);
   if (!paths.legacy) {
     const plugins = join12(root2, "plugins");
-    const others = existsSync12(plugins) ? readdirSync6(plugins).filter(
+    const others = existsSync12(plugins) ? readdirSync7(plugins).filter(
       (id) => id !== basename4(pluginDir) && onLayoutServer(join12(plugins, id))
     ) : [];
     if (others.length > 0 && others.every((id) => id > basename4(pluginDir)))
@@ -2822,7 +2964,7 @@ function minifies(root2) {
 }
 
 // src/server/check/skills.ts
-import { existsSync as existsSync13, readdirSync as readdirSync7, readFileSync as readFileSync12, statSync as statSync4 } from "node:fs";
+import { existsSync as existsSync13, readdirSync as readdirSync8, readFileSync as readFileSync12, statSync as statSync4 } from "node:fs";
 import { dirname as dirname6, join as join13, relative as relative8 } from "node:path";
 var FRONTMATTER_ORDER = [
   "name",
@@ -3020,7 +3162,7 @@ function checkFrontmatter(name, lines, file, report2, tools, plugin) {
 }
 function supportFiles(dir) {
   return Object.keys(SUPPORT_FOLDERS).flatMap(
-    (folder) => existsSync13(join13(dir, folder)) ? readdirSync7(join13(dir, folder)).filter((f) => statSync4(join13(dir, folder, f)).isFile()).map((f) => `${folder}/${f}`) : []
+    (folder) => existsSync13(join13(dir, folder)) ? readdirSync8(join13(dir, folder)).filter((f) => statSync4(join13(dir, folder, f)).isFile()).map((f) => `${folder}/${f}`) : []
   );
 }
 function checkLayout(dir, root2, report2) {
@@ -3246,12 +3388,12 @@ function checkSkills(pluginDir, root2, report2, tools, plugin, brandColor) {
     );
     return [];
   }
-  const names = readdirSync7(skillsDir).filter((n) => statSync4(join13(skillsDir, n)).isDirectory()).sort();
+  const names = readdirSync8(skillsDir).filter((n) => statSync4(join13(skillsDir, n)).isDirectory()).sort();
   const skills = new Set(names);
   const agentsDir = join13(pluginDir, "agents");
   const targets = new Set(names);
   if (existsSync13(agentsDir)) {
-    for (const f of readdirSync7(agentsDir)) if (f.endsWith(".md")) targets.add(f.slice(0, -3));
+    for (const f of readdirSync8(agentsDir)) if (f.endsWith(".md")) targets.add(f.slice(0, -3));
   }
   const prefix = skillPrefixOf(plugin);
   const infos = [];
@@ -3374,13 +3516,13 @@ function checkSkillDocs(root2, report2) {
   const plugins = join13(root2, "plugins");
   const skills = /* @__PURE__ */ new Set();
   if (existsSync13(plugins))
-    for (const p of readdirSync7(plugins)) {
+    for (const p of readdirSync8(plugins)) {
       const d = join13(plugins, p, "skills");
       if (!existsSync13(d)) continue;
-      for (const n of readdirSync7(d)) if (existsSync13(join13(d, n, "SKILL.md"))) skills.add(n);
+      for (const n of readdirSync8(d)) if (existsSync13(join13(d, n, "SKILL.md"))) skills.add(n);
     }
   if (skills.size === 0) return;
-  const pages = readdirSync7(dir).filter((f) => f.endsWith(".md"));
+  const pages = readdirSync8(dir).filter((f) => f.endsWith(".md"));
   for (const name of [...skills].sort())
     if (!pages.includes(`${name}.md`))
       report2.add(
@@ -3606,7 +3748,7 @@ function checkKeys(obj, expected, file, report2, code) {
   }
 }
 function emptyDirs(dir) {
-  const entries = readdirSync8(dir);
+  const entries = readdirSync9(dir);
   const found = entries.length === 0 ? [dir] : [];
   for (const name of entries) {
     const path = join14(dir, name);
@@ -3680,7 +3822,7 @@ function checkShippedFiles(pluginDir, root2, report2) {
   }
 }
 function checkLayout2(pluginDir, root2, report2) {
-  for (const name of readdirSync8(pluginDir)) {
+  for (const name of readdirSync9(pluginDir)) {
     if (name === ".DS_Store") continue;
     if (LEGACY_ENTRIES.has(name))
       report2.add(
@@ -3713,7 +3855,7 @@ function checkLayout2(pluginDir, root2, report2) {
   const assets = join14(pluginDir, "assets");
   const icon = join14(assets, "icon.png");
   if (existsSync14(assets)) {
-    for (const name of readdirSync8(assets)) {
+    for (const name of readdirSync9(assets)) {
       if (name !== "icon.png" && name !== ".DS_Store" && !statSync5(join14(assets, name)).isDirectory())
         report2.add(
           "PLUGIN_ASSET",
@@ -3735,7 +3877,7 @@ function checkLayout2(pluginDir, root2, report2) {
     );
   }
   if (existsSync14(join14(pluginDir, "agents"))) {
-    for (const name of readdirSync8(join14(pluginDir, "agents"))) {
+    for (const name of readdirSync9(join14(pluginDir, "agents"))) {
       if (!/^[a-z]+\.md$/.test(name)) {
         report2.add(
           "NAME_AGENT",
@@ -4148,7 +4290,7 @@ function checkHooks(pluginDir, root2, report2) {
       "Register every hook script in both, with the event and matcher each host uses."
     );
   }
-  const scripts = readdirSync8(dir).filter((n) => n.endsWith(".mjs"));
+  const scripts = readdirSync9(dir).filter((n) => n.endsWith(".mjs"));
   for (const name of scripts) {
     const path = join14(dir, name);
     if (!registered.has(name))
@@ -4208,7 +4350,7 @@ function checkEvalsSource(root2, report2) {
 }
 function checkEvals(skills, root2, report2) {
   const dir = join14(root2, "evals");
-  const cases = existsSync14(dir) ? readdirSync8(dir).filter((n) => statSync5(join14(dir, n)).isDirectory()) : [];
+  const cases = existsSync14(dir) ? readdirSync9(dir).filter((n) => statSync5(join14(dir, n)).isDirectory()) : [];
   const bySpecificity = [...skills].sort((a, b) => b.length - a.length);
   const covered = /* @__PURE__ */ new Set();
   let hasNegative = false;
@@ -4240,7 +4382,7 @@ function checkEvals(skills, root2, report2) {
       );
     }
     const graders = join14(dir, name, "graders");
-    if (!existsSync14(graders) || !readdirSync8(graders).some((g) => g.endsWith(".md"))) {
+    if (!existsSync14(graders) || !readdirSync9(graders).some((g) => g.endsWith(".md"))) {
       report2.add(
         "EVAL_GRADERS",
         where2,
@@ -4407,7 +4549,7 @@ function checkReadme(pluginDir, _description, skills, root2, report2) {
     );
   }
 }
-function checkChangelog(pluginDir, version2, root2, report2) {
+function checkChangelog(pluginDir, version, root2, report2) {
   const path = join14(pluginDir, "CHANGELOG.md");
   if (!existsSync14(path)) {
     report2.add(
@@ -4465,12 +4607,12 @@ function checkChangelog(pluginDir, version2, root2, report2) {
     } else if (h.level === 3) subsections.push(h.text);
   }
   flush(doc.lines.length);
-  if (versions[0] !== version2) {
+  if (versions[0] !== version) {
     report2.add(
       "VERSION_SYNC",
       file,
       void 0,
-      `Newest entry is ${versions[0] ?? "missing"}, the manifests say ${version2}.`,
+      `Newest entry is ${versions[0] ?? "missing"}, the manifests say ${version}.`,
       "Add an entry for the current version."
     );
   }
@@ -4506,9 +4648,9 @@ function checkPlugin(pluginDir, root2, report2, repoName2) {
     );
     checkEvalsSource(root2, report2);
   }
-  const version2 = typeof manifest?.version === "string" ? manifest.version : null;
+  const version = typeof manifest?.version === "string" ? manifest.version : null;
   checkReadme(pluginDir, String(manifest?.description ?? ""), skills, root2, report2);
-  if (version2) checkChangelog(pluginDir, version2, root2, report2);
+  if (version) checkChangelog(pluginDir, version, root2, report2);
   checkScanText(pluginDir, root2, report2);
   for (const path of listFiles(pluginDir)) {
     if (path.endsWith(".md") && !path.includes("/skills/") && !/\/(README|CHANGELOG)\.md$/.test(path)) {
@@ -4516,7 +4658,7 @@ function checkPlugin(pluginDir, root2, report2, repoName2) {
       checkMarkdown(parseMarkdown(path, text), text, root2, report2);
     }
   }
-  return { version: version2 };
+  return { version };
 }
 
 // src/server/check/sync.ts
@@ -4524,7 +4666,7 @@ import {
   existsSync as existsSync15,
   lstatSync as lstatSync4,
   mkdirSync as mkdirSync4,
-  readdirSync as readdirSync9,
+  readdirSync as readdirSync10,
   readFileSync as readFileSync14,
   rmSync as rmSync2,
   writeFileSync as writeFileSync4
@@ -4752,7 +4894,7 @@ ${positive ? "min: 1\narm: with-only" : "min: 0\nmax: 0\narm: both"}
 `
       ]
     ]);
-    if (!lstatSync4(dir, { throwIfNoEntry: false })?.isDirectory() || !lstatSync4(graders, { throwIfNoEntry: false })?.isDirectory() || readdirSync9(dir).length !== 2 || readdirSync9(graders).length !== 1)
+    if (!lstatSync4(dir, { throwIfNoEntry: false })?.isDirectory() || !lstatSync4(graders, { throwIfNoEntry: false })?.isDirectory() || readdirSync10(dir).length !== 2 || readdirSync10(graders).length !== 1)
       return [];
     const changes = [];
     for (const [path, previous] of old) {
@@ -4907,7 +5049,7 @@ function guideMoveFiles(root2, id) {
 function markdownUnder(root2, dir) {
   const path = join15(root2, dir);
   if (!existsSync15(path)) return [];
-  return readdirSync9(path, { withFileTypes: true }).flatMap((entry) => {
+  return readdirSync10(path, { withFileTypes: true }).flatMap((entry) => {
     const file = `${dir}/${entry.name}`;
     if (entry.isDirectory()) return entry.name === "node_modules" ? [] : markdownUnder(root2, file);
     return entry.name.endsWith(".md") ? [file] : [];
@@ -4915,7 +5057,7 @@ function markdownUnder(root2, dir) {
 }
 
 // src/server/check/test-git-env.ts
-import { existsSync as existsSync16, readdirSync as readdirSync10, readFileSync as readFileSync15, statSync as statSync6 } from "node:fs";
+import { existsSync as existsSync16, readdirSync as readdirSync11, readFileSync as readFileSync15, statSync as statSync6 } from "node:fs";
 import { dirname as dirname8, join as join16, relative as relative10, sep as sep3 } from "node:path";
 var SKIP = /* @__PURE__ */ new Set([
   "node_modules",
@@ -5017,7 +5159,7 @@ function importsOf(root2, file, text) {
 function setupFiles(root2) {
   const named = [];
   const quoted = (list) => [...list.matchAll(/['"]([^'"]+)['"]/g)].map((m) => m[1] ?? "");
-  for (const config of readdirSync10(root2).filter(
+  for (const config of readdirSync11(root2).filter(
     (n) => /^(?:vite(?:st)?\.(?:config|workspace)|jest\.config)\.[cm]?[jt]s$/.test(n)
   )) {
     const text = readFileSync15(join16(root2, config), "utf8");
@@ -5177,10 +5319,10 @@ function onlyHostState(root2, folder) {
       return existsSync17(path) ? [realpathSync3(path)] : [];
     })
   );
-  return readdirSync11(dir).every((name) => {
+  return readdirSync12(dir).every((name) => {
     const path = join17(dir, name);
     if (folder === ".claude" && name === "worktrees" && isRealDir(path))
-      return readdirSync11(path).every(
+      return readdirSync12(path).every(
         (tree) => isRealDir(join17(path, tree)) && registered.has(realpathSync3(join17(path, tree)))
       );
     return git(root2, "check-ignore", "-q", "--", `${folder}/${name}`) !== void 0;
@@ -5211,7 +5353,7 @@ function checkTopLevel(root2, report2) {
   const gitignore = readGitignore(root2);
   const top = git(root2, "rev-parse", "--show-toplevel")?.trim();
   const inGit = Boolean(top && realpathSync3(top) === realpathSync3(root2));
-  const entries = readdirSync11(root2).filter(
+  const entries = readdirSync12(root2).filter(
     (n) => !ignoredBy(gitignore, n) && !(inGit && git(root2, "check-ignore", "-q", "--", n) !== void 0) && !(HOST_FOLDERS.includes(n) && onlyHostState(root2, n))
   );
   for (const name of entries) {
@@ -5261,7 +5403,7 @@ function checkLicense(root2, report2) {
     );
   }
 }
-function checkPackage(root2, id, version2, report2) {
+function checkPackage(root2, id, version, report2) {
   const path = join17(root2, "package.json");
   if (!existsSync17(path)) return {};
   const pkg = JSON.parse(readFileSync16(path, "utf8"));
@@ -5273,12 +5415,12 @@ function checkPackage(root2, id, version2, report2) {
       `Name is not "${id}".`,
       "Use the plugin id."
     );
-  if (version2 && pkg.version !== version2) {
+  if (version && pkg.version !== version) {
     report2.add(
       "VERSION_SYNC",
       "package.json",
       void 0,
-      `Version is ${pkg.version}, the manifests say ${version2}.`,
+      `Version is ${pkg.version}, the manifests say ${version}.`,
       "Make them the same."
     );
   }
@@ -5418,7 +5560,7 @@ function checkCi(root2, report2) {
     );
   }
   if (!existsSync17(dir)) return;
-  for (const name of readdirSync11(dir)) {
+  for (const name of readdirSync12(dir)) {
     const file = `.github/workflows/${name}`;
     const text = readFileSync16(join17(dir, name), "utf8");
     text.split("\n").forEach((line, i) => {
@@ -5451,7 +5593,7 @@ function checkCi(root2, report2) {
         );
     });
   }
-  for (const name of readdirSync11(dir)) {
+  for (const name of readdirSync12(dir)) {
     const file = `.github/workflows/${name}`;
     for (const line of bunlessToolSteps(readFileSync16(join17(dir, name), "utf8"))) {
       report2.add(
@@ -5517,7 +5659,7 @@ function filesUnder(root2, dir, ignored) {
   const path = join17(root2, dir);
   if (!existsSync17(path)) return [];
   if (!lstatSync5(path).isDirectory()) return [dir];
-  return readdirSync11(path).filter((name) => name !== ".DS_Store" && !ignoredBy(ignored, name)).flatMap((name) => filesUnder(root2, `${dir}/${name}`, ignored));
+  return readdirSync12(path).filter((name) => name !== ".DS_Store" && !ignoredBy(ignored, name)).flatMap((name) => filesUnder(root2, `${dir}/${name}`, ignored));
 }
 function checkInstallSource(root2, id, repo, report2) {
   const check = join17(root2, ".github", "workflows", "check.yml");
@@ -5664,15 +5806,17 @@ function checkSolo(root2, report2) {
     );
 }
 function requiredChecks(toml) {
-  const body = /^required_checks\s*=\s*\[([^\]]*)\]/m.exec(
-    toml.split("\n").map((line) => line.replace(/\s#.*$/, "")).join("\n")
-  )?.[1];
-  return body ? [...body.matchAll(/"([^"]*)"/g)].map((m) => m[1] ?? "") : [];
+  try {
+    const value = parse2(toml).required_checks;
+    return Array.isArray(value) ? value.filter((v) => typeof v === "string") : [];
+  } catch {
+    return [];
+  }
 }
 function workflowChecks(root2) {
   const dir = join17(root2, ".github", "workflows");
   if (!existsSync17(dir)) return null;
-  const names = readdirSync11(dir).filter((file) => /\.ya?ml$/.test(file)).flatMap((file) => jobsOf(readFileSync16(join17(dir, file), "utf8"))).map((job) => job.title ?? job.name);
+  const names = readdirSync12(dir).filter((file) => /\.ya?ml$/.test(file)).flatMap((file) => jobsOf(readFileSync16(join17(dir, file), "utf8"))).map((job) => job.title ?? job.name);
   const patterns = names.map(
     (name) => new RegExp(
       `^${name.split(/\$\{\{[^}]*\}\}/).map(escapeRegExp).join(".*")}(?: \\(.*\\)| / .*)?$`
@@ -5689,7 +5833,7 @@ function readJson3(path) {
 }
 function identify(root2) {
   const pluginsDir = join17(root2, "plugins");
-  const plugins = existsSync17(pluginsDir) ? readdirSync11(pluginsDir).filter((n) => n !== ".DS_Store") : [];
+  const plugins = existsSync17(pluginsDir) ? readdirSync12(pluginsDir).filter((n) => n !== ".DS_Store") : [];
   const only = plugins.length === 1 ? plugins[0] ?? "" : "";
   const manifest = readJson3(join17(pluginsDir, only, ".claude-plugin", "plugin.json"));
   const pkg = existsSync17(join17(root2, "package.json")) ? readJson3(join17(root2, "package.json")) : readJson3(join17(root2, "web", "package.json"));
@@ -5782,10 +5926,10 @@ function checkRepo(root2, report2, options = {}) {
       `Plugin ${id} retains the repository name ${repoName2}.`,
       "Keep REPO_PLUGIN_ID with the reason for retaining the repository name."
     );
-  const { version: version2 } = checkPlugin(pluginDir, root2, report2, repoName2);
+  const { version } = checkPlugin(pluginDir, root2, report2, repoName2);
   checkTopLevel(root2, report2);
   checkLicense(root2, report2);
-  const scripts = checkPackage(root2, id, version2, report2);
+  const scripts = checkPackage(root2, id, version, report2);
   checkCheckerVersion(root2, report2);
   checkAgents(root2, id, scripts, report2);
   checkCi(root2, report2);

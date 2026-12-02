@@ -14,7 +14,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, test } from 'vitest';
-import { planLayout } from '../src/server/check/layout.ts';
+import { applyLayout, planLayout } from '../src/server/check/layout.ts';
 import { checkRepo } from '../src/server/check/repo.ts';
 import { Report } from '../src/server/check/report.ts';
 import {
@@ -1071,9 +1071,27 @@ test("a pointer an earlier Agentskills release left goes once its release is ove
   expect(plan.removes).toEqual([`${P}/server/data/old-guide.md`]);
   expect(plan.listed.map((l) => l.file)).toContain(`${P}/server/data/own-guide.md`);
   expect(planLayout(root, ID, '2.27.0').removes).toEqual([]);
+  // One with more than the line sync wrote is the author's to check.
+  write(root, `${P}/references/kept-guide.md`, '# Kept guide\n\nRead me.\n');
+  write(
+    root,
+    `${P}/server/data/kept-guide.md`,
+    'This guide moved to `references/kept-guide.md` in Agentskills 2.27.0; read it there, from the loaded plugin root.\n\nOur own note.\n',
+  );
+  const withNote = planLayout(root, ID, '2.28.0');
+  expect(withNote.removes).toEqual([`${P}/server/data/old-guide.md`]);
+  expect(withNote.listed.map((l) => l.file)).toContain(`${P}/server/data/kept-guide.md`);
   git(root, 'init', '-q');
   git(root, 'add', '-A');
   git(root, 'commit', '-qm', 'pointers');
+  if (ownVersion !== '2.27.0') {
+    // --check fails while a removal is pending.
+    const checked = cli(root, '--check');
+    expect(checked.stdout).toContain(
+      `Would remove the old pointer at ${P}/server/data/old-guide.md`,
+    );
+    expect(checked.status).not.toBe(0);
+  }
   const synced = cli(root);
   expect(synced.status, synced.stderr).toBe(0);
   if (ownVersion !== '2.27.0') {
@@ -1082,4 +1100,25 @@ test("a pointer an earlier Agentskills release left goes once its release is ove
   }
   expect(existsSync(join(root, P, 'server', 'data', 'own-guide.md'))).toBe(true);
   expect(existsSync(join(root, P, 'server', 'data', 'new-guide.md'))).toBe(true);
+  expect(existsSync(join(root, P, 'server', 'data', 'kept-guide.md'))).toBe(true);
+});
+
+test('a tracked pointer git rm refuses stays on disk', () => {
+  const root = copy();
+  const P = `plugins/${ID}`;
+  mkdirSync(join(root, P, 'server', 'data'), { recursive: true });
+  write(root, `${P}/references/old-guide.md`, '# Old guide\n\nRead me.\n');
+  const pointer =
+    'This guide moved to `references/old-guide.md` in Agentskills 2.27.0; read it there, from the loaded plugin root.\n';
+  write(root, `${P}/server/data/old-guide.md`, pointer);
+  git(root, 'init', '-q');
+  git(root, 'add', '-A');
+  git(root, 'commit', '-qm', 'pointers');
+  const plan = planLayout(root, ID, '2.28.0');
+  // Staged changes make git rm refuse without --force: the file must stay.
+  write(root, `${P}/server/data/old-guide.md`, `${pointer}staged\n`);
+  git(root, 'add', `${P}/server/data/old-guide.md`);
+  write(root, `${P}/server/data/old-guide.md`, pointer);
+  applyLayout(root, ID, { ...plan, moves: [], pointers: [], replace: [] });
+  expect(existsSync(join(root, P, 'server', 'data', 'old-guide.md'))).toBe(true);
 });
