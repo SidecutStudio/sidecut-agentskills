@@ -157,18 +157,19 @@ export function checkServer(pluginDir: string, root: string, report: Report): Se
     } catch {
       // Bun's bundler writes different bytes, so it can't stand in: the check compares this build
       // with the committed bundle byte for byte.
-      // Listed but not installed is a checkout without node_modules, not a missing dependency.
-      const listed = devDependencies(root).esbuild !== undefined;
+      // Listed but not installed is a checkout without node_modules, not a repo defect.
+      if (devDependencies(root).esbuild !== undefined) {
+        report.notes.push(
+          `Server build not checked: esbuild is in devDependencies but isn't installed, so this checkout has no node_modules. ${UNBUILT} Run \`npm ci\` in the repo, then check again.`,
+        );
+        return null;
+      }
       report.add(
         'SERVER_BUILD',
         where,
         undefined,
-        listed
-          ? "The server can't be checked: esbuild is in devDependencies but isn't installed, so this checkout has no node_modules. Bun's bundler can't stand in, because the check compares the bytes of the two builds."
-          : "The server can't be checked: sidecut-check builds it with esbuild from this repo's devDependencies, and esbuild isn't installed. Bun's bundler can't stand in, because the check compares the bytes of the two builds.",
-        listed
-          ? 'Run `npm ci` in the repo, then check again.'
-          : `Add esbuild ${ESBUILD} to devDependencies, install, and build ${bundleName} with it using the options in the template's scripts/build-server.ts.`,
+        "The server can't be checked: sidecut-check builds it with esbuild from this repo's devDependencies, and esbuild isn't installed. Bun's bundler can't stand in, because the check compares the bytes of the two builds.",
+        `Add esbuild ${ESBUILD} to devDependencies, install, and build ${bundleName} with it using the options in the template's scripts/build-server.ts.`,
       );
       return null;
     }
@@ -193,14 +194,24 @@ export function checkServer(pluginDir: string, root: string, report: Report): Se
       });
       inputs = Object.keys(result.metafile.inputs);
     } catch (error) {
-      failure = error instanceof Error ? error.message : String(error);
+      // esbuild installed for another platform, such as a Linux node_modules on a Mac, can't build
+      // here at all; that's the checkout, not the repo. The same messages also come from a lockfile
+      // defect (no @esbuild/<platform> entry, --omit=optional, mismatched @esbuild pins), so CI, the
+      // clean install that would show one, still blocks, and only a load failure is let through.
+      if (!inCI() && loadFailure(error)) {
+        report.notes.push(
+          `Server build not checked: this checkout's esbuild was installed for another platform, so it can't run here. ${UNBUILT} Run \`npm ci\` in the repo, then check again.`,
+        );
+        return null;
+      }
+      failure = buildError(error);
     }
     if (failure !== undefined) {
       report.add(
         'SERVER_BUILD',
         where,
         undefined,
-        `The server doesn't build: ${failure.split('\n')[0]}`,
+        `The server doesn't build: ${failure}`,
         'Run `npm install`, then fix the build error.',
       );
     } else if (!readFileSync(built).equals(readFileSync(bundle))) {
@@ -298,6 +309,52 @@ export function checkServer(pluginDir: string, root: string, report: Report): Se
     }
   }
   return new Map(listing.tools.map((t) => [t.name, t.annotations?.readOnlyHint === true]));
+}
+
+/** What esbuild says when the checkout's esbuild was installed for another platform. */
+const OTHER_PLATFORM =
+  /installed esbuild for another platform|could not be found, and is needed by esbuild|host version .* does not match binary version/i;
+
+/** What else a server that isn't built leaves unchecked: the skills check tool names against it. */
+const UNBUILT =
+  "The skills' `allowed-tools` entries and tool names weren't checked against the server either.";
+
+/** Whether this runs in CI, where a clean install makes an esbuild that can't load a lockfile defect. */
+function inCI(): boolean {
+  return [process.env.CI, process.env.GITHUB_ACTIONS].some(
+    (v) => v !== undefined && !['', '0', 'false'].includes(v.toLowerCase()),
+  );
+}
+
+/**
+ * Whether esbuild failed to load for this platform rather than to build: its platform message, and
+ * none of the build errors a real build failure carries.
+ */
+function loadFailure(error: unknown): boolean {
+  const errors = (error as { errors?: unknown[] } | null)?.errors;
+  if (Array.isArray(errors) && errors.length > 0) return false;
+  return OTHER_PLATFORM.test(error instanceof Error ? error.message : String(error));
+}
+
+/**
+ * esbuild's own message for a failed build: its first error with where it is, or else the first
+ * line of the message that says something. Its platform errors start with a blank line.
+ */
+export function buildError(error: unknown): string {
+  const first = (
+    error as { errors?: { text?: string; location?: { file?: string; line?: number } | null }[] }
+  )?.errors?.[0];
+  if (first?.text)
+    return first.location?.file
+      ? `${first.location.file}:${first.location.line ?? 0}: ${first.text}`
+      : first.text;
+  const message = error instanceof Error ? error.message : String(error);
+  return (
+    message
+      .split('\n')
+      .find((line) => line.trim() !== '')
+      ?.trim() ?? 'esbuild gave no message.'
+  );
 }
 
 /** The repo's devDependencies, or none when package.json is missing or unreadable. */

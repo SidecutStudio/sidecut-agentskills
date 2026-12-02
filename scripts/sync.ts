@@ -53,10 +53,21 @@ const who = identify(root);
 // files it already shares with the template.
 const id = who.id ?? who.plugin;
 
-/** The checker's fixes, grouped by file and applied in the order found. */
+/**
+ * The checker's planned fixes, kept so the guard and the fixing share one run of the whole check,
+ * which builds and starts the server. Cleared once sync writes files, since the check then sees
+ * them differently: a fix planned before could repeat what sync just wrote.
+ */
+let planned: { file: string; what: string[]; next: string }[] | undefined;
+
+/**
+ * The checker's fixes, grouped by file and applied in the order found. The whole check, not the fast
+ * rules: a plugin repo's AGENTS.md sections are checked only there, and their fix with them.
+ */
 function planFixes(): { file: string; what: string[]; next: string }[] {
+  if (planned) return planned;
   const report = new Report();
-  checkRepo(root, report, { fast: true });
+  checkRepo(root, report);
   const byFile = new Map<string, { what: string[]; next: string }>();
   for (const fix of report.fixes) {
     const path = join(root, fix.file);
@@ -69,7 +80,8 @@ function planFixes(): { file: string; what: string[]; next: string }[] {
     if (!entry.what.includes(fix.what)) entry.what.push(fix.what);
     byFile.set(fix.file, { ...entry, next });
   }
-  return [...byFile].map(([file, entry]) => ({ file, ...entry }));
+  planned = [...byFile].map(([file, entry]) => ({ file, ...entry }));
+  return planned;
 }
 
 /** Refuses when a file it would write has uncommitted changes, unless --force. */
@@ -188,6 +200,7 @@ if (values.check) {
   process.exit(1);
 }
 const left = applySync(root, changes);
+planned = undefined;
 if (values.fix) runFixes(true);
 for (const change of changes)
   if (change.next !== null) console.log(`Changed ${change.file}: ${change.what}`);

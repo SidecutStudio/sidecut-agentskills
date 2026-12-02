@@ -34,6 +34,18 @@ const SOLO_SETTINGS_FILE = /^\.solo\/config(?:\.local)?\.toml$/;
 /** A pack entry's `source = "..."` line. */
 const HOUSE_RULES_SOURCE = /^\s*source\s*=\s*(["'])[^"']*\1\s*(?:#.*)?$/;
 
+/** The indexes of the lines inside a `[[packs]]` table, up to the next table header. */
+export function packsLines(text: string): Set<number> {
+  const inside = new Set<number>();
+  let packs = false;
+  text.split('\n').forEach((line, i) => {
+    const header = /^\s*\[\[?\s*([^\]]+?)\s*\]\]?\s*(?:#.*)?$/.exec(line);
+    if (header) packs = /^\s*\[\[/.test(line) && header[1] === 'packs';
+    else if (packs) inside.add(i);
+  });
+  return inside;
+}
+
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', '.next', '.output', '.vercel']);
 const TEXT = /\.(md|mdx|markdown|txt|html?|astro|ts|tsx|js|mjs|cjs|jsx|json|toml|ya?ml|css|sh)$/i;
 const MARKDOWN = /\.(md|mdx|markdown)$/i;
@@ -681,6 +693,7 @@ function checkLeaks(
     const profileFile = isSidecutProfileFile(t.file);
     const shippedOrPublic = isShippedOrPublic(t.file, kind, isPublicRepo);
     const meLower = me.toLowerCase();
+    const packs = SOLO_SETTINGS_FILE.test(t.file) ? packsLines(t.text) : new Set<number>();
 
     t.text.split('\n').forEach((line, i) => {
       if ((shippedOrPublic || kind === 'data') && !profileFile) {
@@ -735,13 +748,9 @@ function checkLeaks(
           .replace(/[.,;:!?]+$/, '');
         const lowerRepo = repo.toLowerCase();
         if (!lowerRepo || PUBLIC_SIDECUT_REPOS.has(lowerRepo)) continue;
-        // The house-rules pin SOLO_PACKS asks for names Home's repo as a pack `source`; a public
-        // repo committing it gets SOLO_PACKS_PUBLIC instead.
-        if (
-          lowerRepo === HOUSE_RULES.repo &&
-          HOUSE_RULES_SOURCE.test(line) &&
-          SOLO_SETTINGS_FILE.test(t.file)
-        )
+        // The house-rules pin SOLO_PACKS asks for names Home's repo as a `source` in a `[[packs]]`
+        // table; a public repo committing it gets SOLO_PACKS_PUBLIC instead.
+        if (lowerRepo === HOUSE_RULES.repo && HOUSE_RULES_SOURCE.test(line) && packs.has(i))
           continue;
         if (isPublicRepo && lowerRepo === meLower) continue;
         if (!isPublicRepo && kind !== 'site' && lowerRepo === meLower) continue;
@@ -812,10 +821,13 @@ function detectors(root: string, fleet: Fleet, me: string, report: Report): Dete
     const owner = fleet.owners.get(fact);
     if (!owner) return null;
     const text = owner.repo === '*' ? null : fleet.read(owner.repo, owner.path);
-    if (owner.repo !== '*' && text === null) unread.push(`${fact} (no ${owner.repo} checkout)`);
     return { ...owner, text };
   };
+  const missing = (fact: { repo: string } | null) =>
+    fact !== null && fact.repo !== '*' && fact.repo !== me;
   const runners = source('runners');
+  if (runners && missing(runners) && runners.text === null)
+    unread.push(`runners (no ${runners.repo} checkout)`);
   if (runners?.text && runners.repo !== me) {
     let labels: string[] = [];
     try {
@@ -851,6 +863,8 @@ function detectors(root: string, fleet: Fleet, me: string, report: Report): Dete
     });
   }
   const ports = source('ports');
+  if (ports && missing(ports) && ports.text === null)
+    unread.push(`ports (no ${ports.repo} checkout)`);
   if (ports?.text && ports.repo !== me) {
     const holder = new Map<number, string>();
     for (const [repo, values] of Object.entries(readToml(ports.text)))
@@ -889,7 +903,18 @@ function detectors(root: string, fleet: Fleet, me: string, report: Report): Dete
     } catch {
       unread.push('plugin-pins (its file is not JSON)');
     }
+  } else if (pins && missing(pins)) {
+    // With no checkout of the pins' repo, as in CI, the repo index still names every plugin repo.
+    const plugins = [...fleet.kinds].filter(([repo, kind]) => kind === 'plugin' && repo !== me);
+    if (plugins.length === 0) unread.push(`plugin-pins (no ${pins.repo} checkout)`);
+    else
+      report.notes.push(
+        `Plugin versions checked against the repo index only: no ${pins.repo} checkout, so a plugin the index doesn't name isn't checked.`,
+      );
+    for (const [repo] of plugins)
+      versioned.set(repo, { fact: 'plugin-pins', owner: pins.repo, path: pins.path });
   }
+  // Only the owner's name is needed to spot its version, so no checkout of it is.
   const actions = source('ci-actions');
   if (actions && actions.repo !== me && actions.repo !== '*')
     versioned.set(actions.repo, { fact: 'ci-actions', owner: actions.repo, path: actions.path });

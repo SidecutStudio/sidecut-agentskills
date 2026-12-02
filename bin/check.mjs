@@ -76,8 +76,6 @@ var SIDECUT_CI_SNIPPETS = {
 var SIDECUT_FLEET = {
   home: "sidecut-home",
   data: "plugins/sidecut-home/assets/fleet",
-  /** Where the data sat before Home moved to the plugin layout (2.27.0). */
-  legacyData: "plugins/sidecut-home/server/data",
   repos: "repos.toml",
   owners: "owners.toml"
 };
@@ -512,8 +510,8 @@ function readFleet(root2) {
   const home = process.env.SIDECUT_HOME ? resolve(process.env.SIDECUT_HOME) : siblingCheckout(root2, SIDECUT_FLEET.home);
   if (!home) return null;
   const file = (name) => {
-    const path = [SIDECUT_FLEET.data, SIDECUT_FLEET.legacyData].map((dir) => join3(home, dir, name)).find((p) => existsSync3(p));
-    return path ? readFileSync2(path, "utf8") : null;
+    const path = join3(home, SIDECUT_FLEET.data, name);
+    return existsSync3(path) ? readFileSync2(path, "utf8") : null;
   };
   const repos = file(SIDECUT_FLEET.repos);
   const owners = file(SIDECUT_FLEET.owners);
@@ -668,6 +666,16 @@ function paragraphAfter(doc, line) {
 // src/server/check/docs.ts
 var SOLO_SETTINGS_FILE = /^\.solo\/config(?:\.local)?\.toml$/;
 var HOUSE_RULES_SOURCE = /^\s*source\s*=\s*(["'])[^"']*\1\s*(?:#.*)?$/;
+function packsLines(text) {
+  const inside = /* @__PURE__ */ new Set();
+  let packs = false;
+  text.split("\n").forEach((line, i) => {
+    const header = /^\s*\[\[?\s*([^\]]+?)\s*\]\]?\s*(?:#.*)?$/.exec(line);
+    if (header) packs = /^\s*\[\[/.test(line) && header[1] === "packs";
+    else if (packs) inside.add(i);
+  });
+  return inside;
+}
 var SKIP_DIRS = /* @__PURE__ */ new Set(["node_modules", ".git", "dist", "build", ".next", ".output", ".vercel"]);
 var TEXT = /\.(md|mdx|markdown|txt|html?|astro|ts|tsx|js|mjs|cjs|jsx|json|toml|ya?ml|css|sh)$/i;
 var MARKDOWN = /\.(md|mdx|markdown)$/i;
@@ -1129,6 +1137,7 @@ function checkLeaks(root2, kind, texts, fleet, report2) {
     const profileFile = isSidecutProfileFile(t.file);
     const shippedOrPublic = isShippedOrPublic(t.file, kind, isPublicRepo);
     const meLower = me.toLowerCase();
+    const packs = SOLO_SETTINGS_FILE.test(t.file) ? packsLines(t.text) : /* @__PURE__ */ new Set();
     t.text.split("\n").forEach((line, i) => {
       if ((shippedOrPublic || kind === "data") && !profileFile) {
         for (const { re, kind: pathKind } of HOME_PATH_PATTERNS) {
@@ -1177,7 +1186,7 @@ function checkLeaks(root2, kind, texts, fleet, report2) {
         const repo = (m[2] ?? "").replace(/[.,;:!?]+$/, "").replace(/\.git$/i, "").replace(/[.,;:!?]+$/, "");
         const lowerRepo = repo.toLowerCase();
         if (!lowerRepo || PUBLIC_SIDECUT_REPOS.has(lowerRepo)) continue;
-        if (lowerRepo === HOUSE_RULES.repo && HOUSE_RULES_SOURCE.test(line) && SOLO_SETTINGS_FILE.test(t.file))
+        if (lowerRepo === HOUSE_RULES.repo && HOUSE_RULES_SOURCE.test(line) && packs.has(i))
           continue;
         if (isPublicRepo && lowerRepo === meLower) continue;
         if (!isPublicRepo && kind !== "site" && lowerRepo === meLower) continue;
@@ -1230,10 +1239,12 @@ function detectors(root2, fleet, me, report2) {
     const owner = fleet.owners.get(fact);
     if (!owner) return null;
     const text = owner.repo === "*" ? null : fleet.read(owner.repo, owner.path);
-    if (owner.repo !== "*" && text === null) unread.push(`${fact} (no ${owner.repo} checkout)`);
     return { ...owner, text };
   };
+  const missing = (fact) => fact !== null && fact.repo !== "*" && fact.repo !== me;
   const runners = source("runners");
+  if (runners && missing(runners) && runners.text === null)
+    unread.push(`runners (no ${runners.repo} checkout)`);
   if (runners?.text && runners.repo !== me) {
     let labels = [];
     try {
@@ -1258,6 +1269,8 @@ function detectors(root2, fleet, me, report2) {
     });
   }
   const ports = source("ports");
+  if (ports && missing(ports) && ports.text === null)
+    unread.push(`ports (no ${ports.repo} checkout)`);
   if (ports?.text && ports.repo !== me) {
     const holder = /* @__PURE__ */ new Map();
     for (const [repo, values2] of Object.entries(readToml(ports.text)))
@@ -1294,6 +1307,15 @@ function detectors(root2, fleet, me, report2) {
     } catch {
       unread.push("plugin-pins (its file is not JSON)");
     }
+  } else if (pins && missing(pins)) {
+    const plugins = [...fleet.kinds].filter(([repo, kind]) => kind === "plugin" && repo !== me);
+    if (plugins.length === 0) unread.push(`plugin-pins (no ${pins.repo} checkout)`);
+    else
+      report2.notes.push(
+        `Plugin versions checked against the repo index only: no ${pins.repo} checkout, so a plugin the index doesn't name isn't checked.`
+      );
+    for (const [repo] of plugins)
+      versioned.set(repo, { fact: "plugin-pins", owner: pins.repo, path: pins.path });
   }
   const actions = source("ci-actions");
   if (actions && actions.repo !== me && actions.repo !== "*")
@@ -3588,13 +3610,18 @@ function checkServer(pluginDir, root2, report2) {
     try {
       build = createRequire(join12(root2, "package.json"))("esbuild").buildSync;
     } catch {
-      const listed = devDependencies(root2).esbuild !== void 0;
+      if (devDependencies(root2).esbuild !== void 0) {
+        report2.notes.push(
+          `Server build not checked: esbuild is in devDependencies but isn't installed, so this checkout has no node_modules. ${UNBUILT} Run \`npm ci\` in the repo, then check again.`
+        );
+        return null;
+      }
       report2.add(
         "SERVER_BUILD",
         where2,
         void 0,
-        listed ? "The server can't be checked: esbuild is in devDependencies but isn't installed, so this checkout has no node_modules. Bun's bundler can't stand in, because the check compares the bytes of the two builds." : "The server can't be checked: sidecut-check builds it with esbuild from this repo's devDependencies, and esbuild isn't installed. Bun's bundler can't stand in, because the check compares the bytes of the two builds.",
-        listed ? "Run `npm ci` in the repo, then check again." : `Add esbuild ${ESBUILD} to devDependencies, install, and build ${bundleName} with it using the options in the template's scripts/build-server.ts.`
+        "The server can't be checked: sidecut-check builds it with esbuild from this repo's devDependencies, and esbuild isn't installed. Bun's bundler can't stand in, because the check compares the bytes of the two builds.",
+        `Add esbuild ${ESBUILD} to devDependencies, install, and build ${bundleName} with it using the options in the template's scripts/build-server.ts.`
       );
       return null;
     }
@@ -3619,14 +3646,20 @@ function checkServer(pluginDir, root2, report2) {
       });
       inputs = Object.keys(result.metafile.inputs);
     } catch (error) {
-      failure = error instanceof Error ? error.message : String(error);
+      if (!inCI() && loadFailure(error)) {
+        report2.notes.push(
+          `Server build not checked: this checkout's esbuild was installed for another platform, so it can't run here. ${UNBUILT} Run \`npm ci\` in the repo, then check again.`
+        );
+        return null;
+      }
+      failure = buildError(error);
     }
     if (failure !== void 0) {
       report2.add(
         "SERVER_BUILD",
         where2,
         void 0,
-        `The server doesn't build: ${failure.split("\n")[0]}`,
+        `The server doesn't build: ${failure}`,
         "Run `npm install`, then fix the build error."
       );
     } else if (!readFileSync11(built).equals(readFileSync11(bundle))) {
@@ -3719,6 +3752,25 @@ function checkServer(pluginDir, root2, report2) {
     }
   }
   return new Map(listing.tools.map((t) => [t.name, t.annotations?.readOnlyHint === true]));
+}
+var OTHER_PLATFORM = /installed esbuild for another platform|could not be found, and is needed by esbuild|host version .* does not match binary version/i;
+var UNBUILT = "The skills' `allowed-tools` entries and tool names weren't checked against the server either.";
+function inCI() {
+  return [process.env.CI, process.env.GITHUB_ACTIONS].some(
+    (v) => v !== void 0 && !["", "0", "false"].includes(v.toLowerCase())
+  );
+}
+function loadFailure(error) {
+  const errors = error?.errors;
+  if (Array.isArray(errors) && errors.length > 0) return false;
+  return OTHER_PLATFORM.test(error instanceof Error ? error.message : String(error));
+}
+function buildError(error) {
+  const first = error?.errors?.[0];
+  if (first?.text)
+    return first.location?.file ? `${first.location.file}:${first.location.line ?? 0}: ${first.text}` : first.text;
+  const message = error instanceof Error ? error.message : String(error);
+  return message.split("\n").find((line) => line.trim() !== "")?.trim() ?? "esbuild gave no message.";
 }
 function devDependencies(root2) {
   try {

@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { antigravityFiles } from '../src/server/antigravity.ts';
-import { checkExternalLinks, repoFiles } from '../src/server/check/docs.ts';
+import { checkExternalLinks, packsLines, repoFiles } from '../src/server/check/docs.ts';
 import { treeHash } from '../src/server/check/evals-stamp.ts';
 import { ignoredBy } from '../src/server/check/fleet.ts';
 import {
@@ -32,6 +32,7 @@ import {
   requiredChecks,
 } from '../src/server/check/repo.ts';
 import { Report } from '../src/server/check/report.ts';
+import { buildError } from '../src/server/check/server.ts';
 import { olderTag, releasePin } from '../src/server/check/solo.ts';
 import {
   addSkill,
@@ -916,14 +917,85 @@ test('a repo without esbuild is told the checker needs it, not just that a modul
   expect(build?.fix).toMatch(/Add esbuild \d+\.\d+\.\d+ to devDependencies/);
 });
 
-test('a checkout that lists esbuild but has no node_modules is told to install', () => {
+test('a checkout that lists esbuild but has no node_modules is not checked, not failed', () => {
   const repo = copy();
   repo.rm('node_modules');
   const report = new Report();
   checkRepo(repo.root, report);
+  expect(report.problems.map((p) => p.code)).not.toContain('SERVER_BUILD');
+  expect(report.notes.join('\n')).toContain(
+    "Server build not checked: esbuild is in devDependencies but isn't installed, so this checkout has no node_modules. The skills' `allowed-tools` entries and tool names weren't checked against the server either. Run `npm ci` in the repo, then check again.",
+  );
+});
+
+/** A checkout whose esbuild throws `thrown` from buildSync, checked with CI set or not. */
+function withEsbuildThrowing(thrown: string, ci: boolean): Report {
+  const repo = copy();
+  repo.rm('node_modules');
+  repo.write('node_modules/esbuild/package.json', '{ "name": "esbuild", "main": "index.js" }\n');
+  repo.write('node_modules/esbuild/index.js', `exports.buildSync = () => { ${thrown} };\n`);
+  const before = { CI: process.env.CI, GITHUB_ACTIONS: process.env.GITHUB_ACTIONS };
+  process.env.CI = ci ? 'true' : '';
+  process.env.GITHUB_ACTIONS = '';
+  try {
+    const report = new Report();
+    checkRepo(repo.root, report);
+    return report;
+  } finally {
+    for (const [key, value] of Object.entries(before)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+}
+
+// What esbuild throws when a Linux node_modules is run on a Mac: its message starts with a blank line.
+const OTHER_PLATFORM_THROW =
+  'throw new Error("\\nYou installed esbuild for another platform than the one you\'re currently using.\\n");';
+
+test("esbuild installed for another platform is not checked outside CI; it isn't the repo's fault", () => {
+  const report = withEsbuildThrowing(OTHER_PLATFORM_THROW, false);
+  expect(report.problems.map((p) => p.code)).not.toContain('SERVER_BUILD');
+  const notes = report.notes.join('\n');
+  expect(notes).toContain(
+    "Server build not checked: this checkout's esbuild was installed for another platform",
+  );
+  // The skills' tool checks need the server's tools, so the note says they were skipped too.
+  expect(notes).toContain("The skills' `allowed-tools` entries and tool names weren't checked");
+});
+
+test("in CI an esbuild that can't load still blocks: a clean install there means a lockfile defect", () => {
+  const report = withEsbuildThrowing(
+    'throw new Error("The package \\"@esbuild/linux-x64\\" could not be found, and is needed by esbuild.");',
+    true,
+  );
   const build = report.problems.find((p) => p.code === 'SERVER_BUILD');
-  expect(build?.message).toContain('has no node_modules');
-  expect(build?.fix).toBe('Run `npm ci` in the repo, then check again.');
+  expect(build?.message).toContain('could not be found, and is needed by esbuild');
+  expect(report.notes.join('\n')).not.toContain('Server build not checked');
+});
+
+test('a build error that mentions the platform message still blocks outside CI', () => {
+  // esbuild's build errors come in its errors array; a load failure has none.
+  const report = withEsbuildThrowing(
+    'const e = new Error("Build failed"); e.errors = [{ text: "host version 1 does not match binary version 2" }]; throw e;',
+    false,
+  );
+  expect(report.problems.map((p) => p.code)).toContain('SERVER_BUILD');
+  expect(report.notes.join('\n')).not.toContain('Server build not checked');
+});
+
+test("a server that doesn't build says esbuild's own error", () => {
+  const repo = copy();
+  repo.append(SERVER, '\nconst broken = ;\n');
+  const report = new Report();
+  checkRepo(repo.root, report);
+  const build = report.problems.find((p) => p.code === 'SERVER_BUILD');
+  expect(build?.message).toMatch(
+    /^The server doesn't build: src\/server\/index\.ts:\d+: Unexpected ";"/,
+  );
+  // A message whose first line is blank still says something.
+  expect(buildError(new Error('\nSomething broke.\nMore.'))).toBe('Something broke.');
+  expect(buildError(new Error(''))).toBe('esbuild gave no message.');
 });
 
 describe('required checks', () => {
@@ -1724,6 +1796,50 @@ test('missing AGENTS.md sections are named, and the fix adds them in order', () 
   expect(order(r.read('AGENTS.md'))).toEqual(order(full));
 });
 
+test('sync --fix adds the missing AGENTS.md sections in a plugin repo, which the fast rules skip', () => {
+  const r = copy();
+  const full = r.read('AGENTS.md');
+  r.edit('AGENTS.md', (text) =>
+    text
+      .replace(/## Read this when\n[\s\S]*?(?=## Commands)/, '')
+      .replace(/## Decisions\n[\s\S]*?(?=<!-- solo-workflow:start -->|$)/, ''),
+  );
+  const sync = spawnSync(process.execPath, ['scripts/sync.ts', r.root, '--fix', '--force'], {
+    cwd: repoRoot,
+    encoding: 'utf8',
+  });
+  expect(sync.stdout).toContain(
+    'Fixed AGENTS.md: Added Read this when and Decisions to AGENTS.md.',
+  );
+  const order = (text: string) => [...text.matchAll(/^## (.+)$/gm)].map((m) => m[1]);
+  expect(order(r.read('AGENTS.md'))).toEqual(order(full));
+  expect(codes(r.root)).not.toContain('AGENTS_SECTIONS');
+});
+
+test('the package npm installs carries the templates and guides the CLIs read', () => {
+  // npm packs a git dependency like a published package; a `files` list or .npmignore could drop these.
+  const pack = spawnSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], {
+    cwd: repoRoot,
+    encoding: 'utf8',
+  });
+  expect(pack.status, pack.stderr).toBe(0);
+  const files = new Set(
+    (JSON.parse(pack.stdout) as { files: { path: string }[] }[])[0]?.files.map((f) => f.path),
+  );
+  const plugin = 'plugins/sidecut-agentskills';
+  for (const kind of [...KINDS].filter((k) => k !== 'plugin' && k !== 'data'))
+    expect(files, kind).toContain(`${plugin}/assets/templates/kinds/${kind}.md.tmpl`);
+  for (const file of [
+    `${plugin}/assets/templates/repo/package.json.tmpl`,
+    `${plugin}/assets/templates/repo/AGENTS.md.tmpl`,
+    `${plugin}/references/house-style.md`,
+    `${plugin}/.claude-plugin/plugin.json`,
+    'bin/sync.mjs',
+    'bin/check.mjs',
+  ])
+    expect(files, file).toContain(file);
+});
+
 test('an unexpected AGENTS.md section is named and left to the author', () => {
   const r = copy();
   r.edit('AGENTS.md', (t) => t.replace('## Rules', '## Notes'));
@@ -2439,7 +2555,10 @@ describe('text across the repo', () => {
 
 describe('facts another repo owns', () => {
   /** A folder of checkouts: the fleet's data repo, the owners of each fact, and the app. */
-  function fleetWith(): { app: Repo; folder: string } {
+  function fleetWith(options: { without?: string[]; data?: string } = {}): {
+    app: Repo;
+    folder: string;
+  } {
     const folder = mkdtempSync(join(tmpdir(), 'sidecut-fleet-'));
     scratch.push(folder);
     const put = (path: string, text: string) => {
@@ -2448,10 +2567,10 @@ describe('facts another repo owns', () => {
     };
     for (const repo of ['sidecut-home', 'sidecut-ops', 'sidecut-cookbook', 'sidecut-plugins'])
       mkdirSync(join(folder, repo, '.git'), { recursive: true });
-    const data = 'sidecut-home/plugins/sidecut-home/server/data';
+    const data = options.data ?? 'sidecut-home/plugins/sidecut-home/assets/fleet';
     put(
       `${data}/repos.toml`,
-      '[repos.demo-app]\nkind = "app"\n\n[repos.other-app]\nkind = "app"\n',
+      '[repos.demo-app]\nkind = "app"\n\n[repos.other-app]\nkind = "app"\n\n[repos.agent-issue]\nkind = "plugin"\n',
     );
     put(
       `${data}/owners.toml`,
@@ -2476,10 +2595,32 @@ describe('facts another repo owns', () => {
       'sidecut-plugins/bundled/sources.json',
       JSON.stringify({ 'sidecut-agent-issue': { repo: 'SidecutStudio/agent-issue' } }),
     );
+    for (const repo of options.without ?? []) rmSync(join(folder, repo), { recursive: true });
     const app = appFolder();
     const root = join(folder, 'demo-app');
     cpSync(app.root, root, { recursive: true });
     return { app: { ...app, root, read: (p) => readFileSync(join(root, p), 'utf8') }, folder };
+  }
+
+  /** The owned facts a line in the app's docs breaks, and the checks that couldn't run. */
+  function factsWith(
+    line: string,
+    options: { without?: string[]; data?: string },
+  ): { facts: string[]; notes: string[] } {
+    const { app, folder } = fleetWith(options);
+    appendFileSync(join(app.root, 'docs/shipping.md'), `\n${line}\n`);
+    const before = process.env.SIDECUT_REPOS;
+    process.env.SIDECUT_REPOS = folder;
+    try {
+      const report = run(app.root);
+      return {
+        facts: report.problems.filter((p) => p.code === 'OWNED_FACT').map((p) => p.message),
+        notes: report.notes,
+      };
+    } finally {
+      if (before === undefined) delete process.env.SIDECUT_REPOS;
+      else process.env.SIDECUT_REPOS = before;
+    }
   }
 
   function factsIn(line: string): string[] {
@@ -2571,6 +2712,27 @@ describe('facts another repo owns', () => {
   test('a version of another plugin or the CI actions blocks', () => {
     expect(factsIn('Needs Agent Issue 0.2.0.')[0]).toContain('Agent Issue 0.2.0');
     expect(factsIn('Pinned to sidecut-ops v3.12.2.')[0]).toContain('sidecut-ops 3.12.2');
+  });
+
+  test("with no checkout of the pins' or the actions' repo, as in CI, versions are still checked from Home's data", () => {
+    const { facts, notes } = factsWith('Needs Agent Issue 0.2.0 and sidecut-ops v3.12.2.', {
+      without: ['sidecut-plugins', 'sidecut-ops'],
+    });
+    // The repo index names the plugin repos, and the actions' owner needs no checkout.
+    expect(facts.join('\n')).toContain('Agent Issue 0.2.0');
+    expect(facts.join('\n')).toContain('sidecut-ops 3.12.2');
+    expect(notes).toEqual([
+      "Plugin versions checked against the repo index only: no sidecut-plugins checkout, so a plugin the index doesn't name isn't checked.",
+      'Owned facts not checked: runners (no sidecut-ops checkout).',
+    ]);
+  });
+
+  test("Home's fleet data is read only from assets/fleet/, where its plugin layout keeps it", () => {
+    const { facts, notes } = factsWith('Needs Agent Issue 0.2.0.', {
+      data: 'sidecut-home/plugins/sidecut-home/server/data',
+    });
+    expect(facts).toEqual([]);
+    expect(notes.join('\n')).toContain('Owned facts and the repo index not checked');
   });
 
   test("listing the repo's own merge gate blocks; naming one check doesn't", () => {
@@ -3412,6 +3574,20 @@ describe('Solo settings in .solo/', () => {
     r.edit('README.md', (t) => t.replace(/\nsource = "ssh:[^\n]*\n/, '\n'));
     r.append('.solo/config.toml', 'url = "https://github.com/SidecutStudio/sidecut-home"\n');
     expect(leaks()).toEqual(['.solo/config.toml']);
+    r.edit('.solo/config.toml', (t) => t.replace(/url = "https:[^\n]*\n/, ''));
+    expect(leaks()).toEqual([]);
+    // A `source =` line outside a [[packs]] table isn't a pin.
+    r.edit(
+      '.solo/config.toml',
+      (t) => `source = "ssh://git@github.com/SidecutStudio/sidecut-home.git"\n${t}`,
+    );
+    expect(leaks()).toEqual(['.solo/config.toml']);
+  });
+
+  test('only the lines of a [[packs]] table count as inside it', () => {
+    const text =
+      'source = "a"\n[[packs]]\nsource = "b"\n\n[checks]\nsource = "c"\n[[packs]] # two\nsource = "d"\n[packs]\nsource = "e"\n';
+    expect([...packsLines(text)]).toEqual([2, 3, 7]);
   });
 
   test('a public repo is told to move a committed pin; a private one is not', () => {

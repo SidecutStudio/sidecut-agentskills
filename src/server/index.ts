@@ -153,10 +153,11 @@ server.registerTool(
   {
     title: 'Check plugin',
     description:
-      "Returns every place a plugin repo breaks the house style, each with a code, file, line, message and fix, plus what it checked and the differences the repo keeps on purpose. Use it after any change and before publishing; it builds the repo's server with the repo's own esbuild and starts it, with a minimal environment, to list its tools.",
+      "Returns every place a plugin repo breaks the house style, each with a code, file, line, message and fix, plus what it checked, what it couldn't check here and the differences the repo keeps on purpose. Use it after any change and before publishing; it builds the repo's server with the repo's own esbuild and starts it, with a minimal environment, to list its tools.",
     inputSchema: z.object({ repo: z.string().describe('Absolute path to the repo root') }),
     outputSchema: z.object({
       scope: z.string().describe('Whether the whole repo or only its plugins was checked, and why'),
+      notes: z.array(z.string()).describe("Checks that couldn't run here, and why"),
       problems: z.array(problem),
       advisories: z.array(problem),
       kept: z.array(problem.extend({ reason: z.string() })),
@@ -170,6 +171,7 @@ server.registerTool(
     checkRepo(root, report);
     const output = {
       scope: report.scope,
+      notes: report.notes,
       problems: report.problems,
       advisories: report.advisories,
       kept: report.kept,
