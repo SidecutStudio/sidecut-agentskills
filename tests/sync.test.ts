@@ -14,7 +14,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, test } from 'vitest';
-import { applyLayout, planLayout } from '../src/server/check/layout.ts';
+import { applyLayout, namesOldLayout, planLayout } from '../src/server/check/layout.ts';
 import { checkRepo } from '../src/server/check/repo.ts';
 import { Report } from '../src/server/check/report.ts';
 import {
@@ -1121,4 +1121,21 @@ test('a tracked pointer git rm refuses stays on disk', () => {
   write(root, `${P}/server/data/old-guide.md`, pointer);
   applyLayout(root, ID, { ...plan, moves: [], pointers: [], replace: [] });
   expect(existsSync(join(root, P, 'server', 'data', 'old-guide.md'))).toBe(true);
+});
+
+test('AGENTS.md lines name the old layout only by its paths, not a host file or a line saying none ship', () => {
+  const old = [
+    'The server is `plugins/demo/server/index.mjs`.',
+    'Guides live in server/data/.',
+    'Profiles are in `plugins/demo/codex/agents/demo-reviewer.toml`.',
+    'The reviewer is `plugins/demo/agents/reviewer.md`.',
+    'Each subagent ships a Codex profile.',
+  ];
+  for (const line of old) expect(namesOldLayout(line, 'plugins/demo'), line).toBe(true);
+  const fine = [
+    'Codex reads `~/.codex/AGENTS.md` too.',
+    'Solo ships no agent types or Codex profiles.',
+    'An observer runs before the server starts.',
+  ];
+  for (const line of fine) expect(namesOldLayout(line, 'plugins/demo'), line).toBe(false);
 });

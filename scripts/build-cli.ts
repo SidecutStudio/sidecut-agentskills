@@ -3,6 +3,12 @@ import { dirname } from 'node:path';
 import { buildSync } from 'esbuild';
 
 const check = process.argv.includes('--check');
+// Only the package's declared dependencies stay external: a consumer installs those with it. Dev
+// dependencies the CLIs import (smol-toml) are bundled, or sidecut-check fails to start there.
+const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as {
+  dependencies?: Record<string, string>;
+};
+const external = Object.keys(pkg.dependencies ?? {}).flatMap((name) => [name, name + '/*']);
 // Each CLI in bin/, and bin/evals-hash.mjs, the tree hash sidecut-evals imports so both repos hash
 // a copy the same way.
 const outputs = [
@@ -22,7 +28,7 @@ for (const { entry, path } of outputs) {
     platform: 'node',
     format: 'esm',
     target: 'node24',
-    packages: 'external',
+    external,
     outfile: path,
     write: false,
   });

@@ -5,6 +5,7 @@ import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from 'node
 import { basename, join } from 'node:path';
 import { current, escapeRegExp, packageConfig } from '../settings.ts';
 import {
+  HOUSE_RULES,
   PUBLIC_SIDECUT_REPOS,
   SIDECUT_LINK_ALLOW,
   SIDECUT_PRIVATE_GITHUB_LINK,
@@ -27,6 +28,11 @@ import {
 import type { Kind } from './kinds.ts';
 import { checkLinks, parseMarkdown, prose } from './markdown.ts';
 import type { Report } from './report.ts';
+
+/** A Solo settings file, where a `[[packs]]` entry may name Sidecut Home's repo as its source. */
+const SOLO_SETTINGS_FILE = /^\.solo\/config(?:\.local)?\.toml$/;
+/** A pack entry's `source = "..."` line. */
+const HOUSE_RULES_SOURCE = /^\s*source\s*=\s*(["'])[^"']*\1\s*(?:#.*)?$/;
 
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', '.next', '.output', '.vercel']);
 const TEXT = /\.(md|mdx|markdown|txt|html?|astro|ts|tsx|js|mjs|cjs|jsx|json|toml|ya?ml|css|sh)$/i;
@@ -729,6 +735,14 @@ function checkLeaks(
           .replace(/[.,;:!?]+$/, '');
         const lowerRepo = repo.toLowerCase();
         if (!lowerRepo || PUBLIC_SIDECUT_REPOS.has(lowerRepo)) continue;
+        // The house-rules pin SOLO_PACKS asks for names Home's repo as a pack `source`; a public
+        // repo committing it gets SOLO_PACKS_PUBLIC instead.
+        if (
+          lowerRepo === HOUSE_RULES.repo &&
+          HOUSE_RULES_SOURCE.test(line) &&
+          SOLO_SETTINGS_FILE.test(t.file)
+        )
+          continue;
         if (isPublicRepo && lowerRepo === meLower) continue;
         if (!isPublicRepo && kind !== 'site' && lowerRepo === meLower) continue;
         report.add(
