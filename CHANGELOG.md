@@ -1,5 +1,21 @@
 # Changelog
 
+## [2.29.0] - 2026-12-02
+
+### Changed
+
+- A checkout whose esbuild can't run is not checked, not failed: with no `node_modules`, or with an esbuild installed for another platform (a Linux `node_modules` on a Mac), the server build is a note with the `npm ci` hint instead of a blocking `SERVER_BUILD`. A missing esbuild in devDependencies still blocks. `check_plugin` returns the notes, the checks that couldn't run here, beside the problems.
+- Plugin versions are checked from Home's fleet data when the marketplace's pins aren't on disk, as in CI: the repo index names every plugin repo. A CI version written out, which needs only its owner's name, is no longer listed as not checked. Home's own CI now catches what the pre-push did.
+- Home's fleet data is read only from `plugins/sidecut-home/assets/fleet/`. Home ships no `server/` folder since its plugin layout move, so the `server/data/` fallback is gone.
+
+### Fixed
+
+- A server that doesn't build says esbuild's error and where it is. An esbuild message that started with a blank line gave `SERVER_BUILD` an empty message.
+- `sidecut-sync --fix` said "Up to date" and left a plugin repo's missing AGENTS.md sections for `AGENTS_SECTIONS` to report again. It ran only the fast rules, which skip a plugin repo's AGENTS.md; it now runs the whole check. The installed package carries its templates, and a test keeps it so.
+- `LEAK_LINK` exempts the house-rules pin's `source` line only inside a `[[packs]]` table, not anywhere in the Solo settings.
+- Sync lists an AGENTS.md line naming `codex/agents` without its trailing slash, and one that says "no" in another clause than the Codex profiles it ships.
+- The bundle test finds `require()` calls, through esbuild's shim when minified, beside imports.
+
 ## [2.28.1] - 2026-12-02
 
 ### Fixed

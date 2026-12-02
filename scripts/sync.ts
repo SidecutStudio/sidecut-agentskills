@@ -53,10 +53,13 @@ const who = identify(root);
 // files it already shares with the template.
 const id = who.id ?? who.plugin;
 
-/** The checker's fixes, grouped by file and applied in the order found. */
+/**
+ * The checker's fixes, grouped by file and applied in the order found. The whole check, not the fast
+ * rules: a plugin repo's AGENTS.md sections are checked only there, and their fix with them.
+ */
 function planFixes(): { file: string; what: string[]; next: string }[] {
   const report = new Report();
-  checkRepo(root, report, { fast: true });
+  checkRepo(root, report);
   const byFile = new Map<string, { what: string[]; next: string }>();
   for (const fix of report.fixes) {
     const path = join(root, fix.file);

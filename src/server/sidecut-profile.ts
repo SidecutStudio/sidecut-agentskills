@@ -103,8 +103,6 @@ export const SIDECUT_CI_SNIPPETS: Record<string, string> = {
 export const SIDECUT_FLEET = {
   home: 'sidecut-home',
   data: 'plugins/sidecut-home/assets/fleet',
-  /** Where the data sat before Home moved to the plugin layout (2.27.0). */
-  legacyData: 'plugins/sidecut-home/server/data',
   repos: 'repos.toml',
   owners: 'owners.toml',
 };

@@ -204,10 +204,8 @@ export function readFleet(root: string): Fleet | null {
     : siblingCheckout(root, SIDECUT_FLEET.home);
   if (!home) return null;
   const file = (name: string) => {
-    const path = [SIDECUT_FLEET.data, SIDECUT_FLEET.legacyData]
-      .map((dir) => join(home, dir, name))
-      .find((p) => existsSync(p));
-    return path ? readFileSync(path, 'utf8') : null;
+    const path = join(home, SIDECUT_FLEET.data, name);
+    return existsSync(path) ? readFileSync(path, 'utf8') : null;
   };
   const repos = file(SIDECUT_FLEET.repos);
   const owners = file(SIDECUT_FLEET.owners);

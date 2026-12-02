@@ -1128,13 +1128,21 @@ test('AGENTS.md lines name the old layout only by its paths, not a host file or 
     'The server is `plugins/demo/server/index.mjs`.',
     'Guides live in server/data/.',
     'Profiles are in `plugins/demo/codex/agents/demo-reviewer.toml`.',
+    'The build writes `plugins/demo/codex/agents`.',
+    'Profiles live in codex/agents.',
     'The reviewer is `plugins/demo/agents/reviewer.md`.',
     'Each subagent ships a Codex profile.',
+    // A "no" in another clause doesn't say none ship.
+    'Run the build with no flags; it writes Codex profiles.',
+    'There is no hook, but each subagent ships a Codex profile.',
   ];
   for (const line of old) expect(namesOldLayout(line, 'plugins/demo'), line).toBe(true);
   const fine = [
     'Codex reads `~/.codex/AGENTS.md` too.',
     'Solo ships no agent types or Codex profiles.',
+    'The plugin never ships Codex profiles.',
+    'Project subagents go in `.codex/agents/`.',
+    'See codex/agents.md for the history.',
     'An observer runs before the server starts.',
   ];
   for (const line of fine) expect(namesOldLayout(line, 'plugins/demo'), line).toBe(false);

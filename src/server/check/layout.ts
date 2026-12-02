@@ -231,17 +231,18 @@ function metaParent(sourceDir: string, files: string[], id: string): string | nu
 }
 
 /**
- * Whether an AGENTS.md line names the layout before 2.27.0: a `server/` path, the `codex/agents/`
- * folder as a path (case-sensitive, so `~/.codex/AGENTS.md` isn't it), the plugin's `agents/` folder,
- * or Codex profiles the plugin ships (a line saying none ship, "no ... Codex profiles", is fine).
+ * Whether an AGENTS.md line names the layout before 2.27.0: a `server/` path, the `codex/agents`
+ * folder as a path, with or without its slash (case-sensitive, so `~/.codex/AGENTS.md` isn't it),
+ * the plugin's `agents/` folder, or Codex profiles the plugin ships. A line saying none ship ("no
+ * agent types or Codex profiles") is fine; the "no" has to come a few words before, in one clause.
  */
 export function namesOldLayout(line: string, plugin: string): boolean {
   if (/(?:^|[\s`'"(/])server\/(?:data|src|index\.mjs)/.test(line)) return true;
-  if (/(?:^|[\s`'"(])(?:[\w.-]+\/)*codex\/agents\//.test(line)) return true;
+  if (/(?:^|[\s`'"(])(?:[\w.-]+\/)*codex\/agents(?:\/|(?![\w-]|\.\w))/.test(line)) return true;
   if (line.includes(`${plugin}/agents/`)) return true;
   return (
     /\bCodex profiles?\b/i.test(line) &&
-    !/\b(?:no|none|never|without)\b[^.]*\bCodex profiles?\b/i.test(line)
+    !/\b(?:no|none of|never|without)\s+(?:[\w-]+\s+){0,4}Codex profiles?\b/i.test(line)
   );
 }
 
