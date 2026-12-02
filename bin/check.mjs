@@ -698,6 +698,16 @@ function isVendored(file) {
   return /^(\.agents|\.claude|\.codex|\.cursor|\.gemini)\/skills\//.test(file) || file.startsWith(".lovable/") || // A marketplace's bundled copies of other repos' plugins.
   file.startsWith("bundled/");
 }
+function hostCopies(root2) {
+  const none = () => false;
+  if (!existsSync5(join5(root2, ".agents"))) return none;
+  if (git(root2, "rev-parse", "--show-toplevel") === void 0) return none;
+  const under = (file) => file.startsWith(".agents/");
+  const tracked = new Set(
+    (git(root2, "ls-files", "-z", "--cached", "--", ".agents") ?? "").split("\0").filter(Boolean)
+  );
+  return (file) => under(file) && !tracked.has(file);
+}
 function isHistoryOrTest(file) {
   return /(^|\/)CHANGELOG[^/]*$/i.test(file) || /(^|\/)(tests?|__tests__|e2e|fixtures|examples?)\//.test(file) || /(^|\/)(archive|records|[\w-]*history)\//i.test(file) || /\.(test|spec)\.[cm]?[jt]sx?$/.test(file);
 }
@@ -728,8 +738,9 @@ function hostLoaded(file) {
   file.startsWith("docs/skills/") || /(^|\/)(agents|commands|rules)\/[^/]+\.md$/.test(file);
 }
 function checkDocs(root2, kind, fleet, report2) {
+  const copied = hostCopies(root2);
   const files = repoFiles(root2).filter(
-    (file) => !file.split("/").some((p) => SKIP_DIRS.has(p)) && !isVendored(file)
+    (file) => !file.split("/").some((p) => SKIP_DIRS.has(p)) && !isVendored(file) && !copied(file)
   );
   const texts = files.filter((file) => TEXT.test(file) || /(^|\/)LICENSE[^/]*$/.test(file)).flatMap((file) => {
     const maxBytes = kind === "data" && /\.json$/i.test(file) ? 1e7 : void 0;
@@ -1432,7 +1443,10 @@ function checkPortsTaken(texts, fleet, me, report2) {
 }
 async function checkExternalLinks(root2, report2) {
   const seen = /* @__PURE__ */ new Map();
-  for (const file of repoFiles(root2).filter((f) => MARKDOWN.test(f) && !isHistoryOrTest(f))) {
+  const copied = hostCopies(root2);
+  for (const file of repoFiles(root2).filter(
+    (f) => MARKDOWN.test(f) && !isHistoryOrTest(f) && !copied(f)
+  )) {
     const text = read(root2, file);
     if (text === null) continue;
     const doc = parseMarkdown(file, text);
@@ -3176,6 +3190,12 @@ function readJson(path) {
   }
 }
 var SITE_TOOLS = ["astro", "next", "@docusaurus/core", "vitepress", "@11ty/eleventy"];
+var ROOT_MANIFESTS = [".claude-plugin/plugin.json", ".codex-plugin/plugin.json"];
+function rootPluginManifest(root2) {
+  if (existsSync10(join10(root2, "plugins"))) return null;
+  if (!["skills", "commands"].some((dir) => existsSync10(join10(root2, dir)))) return null;
+  return ROOT_MANIFESTS.find((file) => existsSync10(join10(root2, file))) ?? null;
+}
 function repoKind(root2, fleet, ships, report2) {
   const rootPkg = readJson(join10(root2, "package.json"));
   const webPkg = readJson(join10(root2, "web", "package.json"));
@@ -3196,7 +3216,7 @@ function repoKind(root2, fleet, ships, report2) {
   }
   const listed = fleet?.kinds.get(repoName(root2));
   if (listed && KINDS.includes(listed)) return { kind: listed, how: "listed" };
-  if (ships) return { kind: "plugin", how: "inferred" };
+  if (ships || rootPluginManifest(root2)) return { kind: "plugin", how: "inferred" };
   const market = readJson(join10(root2, ".claude-plugin", "marketplace.json"));
   if (existsSync10(join10(root2, "bundled")) || (market?.plugins ?? []).length > 1)
     return { kind: "marketplace", how: "inferred" };
@@ -6696,6 +6716,34 @@ function reportSync(root2, vars, report2) {
     );
   }
 }
+var ROOT_PLUGIN_PARTS = [
+  ".claude-plugin/plugin.json",
+  ".codex-plugin/plugin.json",
+  ".antigravity-plugin/plugin.json",
+  ".mcp.json",
+  "mcp.json",
+  "skills/",
+  "hooks/",
+  "agents/",
+  "references/",
+  "assets/"
+];
+function reportRootPlugin(root2, manifest, report2) {
+  const name = String(readJson3(join17(root2, manifest)).name ?? "");
+  const id = /^[a-z0-9][a-z0-9-]*$/.test(name) ? name : "<plugin-id>";
+  const parts = ROOT_PLUGIN_PARTS.filter((part) => existsSync17(join17(root2, part)));
+  const also = [
+    existsSync17(join17(root2, "server")) ? "the server's source into src/server/" : "",
+    existsSync17(join17(root2, "commands")) ? "each command into a skill" : ""
+  ].filter(Boolean);
+  report2.add(
+    "REPO_NO_PLUGINS",
+    manifest,
+    void 0,
+    `The plugin's manifest is ${manifest}, at the repo root, and there is no plugins/ folder: the layout from before plugins/<plugin-id>/, so the plugin and the repo files the template keeps aren't checked.`,
+    `Move the plugin into plugins/${id}/ (${parts.map((part) => `\`${part}\``).join(", ")})${also.length ? `, ${also.join(" and ")}` : ""}, then run \`npm exec --no -- sidecut-sync --fix\` for the files sync writes and check again. agentskills-rebuild makes the whole move and proves nothing was lost.`
+  );
+}
 function checkRepo(root2, report2, options = {}) {
   useSettings(repoSettings(root2));
   const pluginsDir = join17(root2, "plugins");
@@ -6717,6 +6765,16 @@ function checkRepo(root2, report2, options = {}) {
     }
     if (kind !== "plugin") checkShape(root2, kind, report2);
     else checkDocSet(root2, kind, report2);
+    checkSkillDocs(root2, report2);
+    checkDocs(root2, kind, fleet, report2);
+    report2.applyKeep(keep);
+    return;
+  }
+  const rootManifest = rootPluginManifest(root2);
+  if (rootManifest) {
+    report2.scope = `Checked the whole repo as a plugin repo (${said}): its plugin is at the repo root, in the layout from before plugins/<plugin-id>/.`;
+    reportRootPlugin(root2, rootManifest, report2);
+    checkDocSet(root2, kind, report2);
     checkSkillDocs(root2, report2);
     checkDocs(root2, kind, fleet, report2);
     report2.applyKeep(keep);

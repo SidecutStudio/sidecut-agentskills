@@ -2421,6 +2421,118 @@ describe('doc set per kind', () => {
   });
 });
 
+/** A plugin repo in the layout from before plugins/<plugin-id>/: its manifest and skills at the root. */
+function rootPluginFolder(extra: Record<string, string | null> = {}): Repo {
+  return appFolder({
+    'package.json': `${JSON.stringify({ name: 'demo-notes', private: true, type: 'module' })}\n`,
+    'AGENTS.md': null,
+    'CLAUDE.md': null,
+    'PRODUCT.md': null,
+    'docs/architecture.md': null,
+    'docs/development.md': null,
+    'docs/shipping.md': null,
+    'docs/settings.md': null,
+    'README.md': '# Demo notes\n\nSummarizes a week of notes.\n',
+    'CHANGELOG.md': '# Changelog\n\n## [0.1.0] - 2026-11-20\n\n- First release.\n',
+    '.claude-plugin/plugin.json': `${JSON.stringify({ name: 'demo-notes', version: '0.1.0' })}\n`,
+    'skills/demo-notes-summarize/SKILL.md':
+      '---\nname: demo-notes-summarize\ndescription: Summarizes the notes.\n---\n\nRead the notes.\n',
+    'hooks/hooks.json': '{ "hooks": {} }\n',
+    'commands/summary.md': 'Summarize the week.\n',
+    'server/index.mjs': 'export {};\n',
+    ...extra,
+  });
+}
+
+describe('a plugin repo in the old layout', () => {
+  test('a root manifest beside skills/ is a plugin repo whose move blocks, not an app missing docs', () => {
+    const repo = rootPluginFolder();
+    const report = run(repo.root);
+    expect(report.scope).toBe(
+      'Checked the whole repo as a plugin repo (guessed from its files): its plugin is at the repo root, in the layout from before plugins/<plugin-id>/.',
+    );
+    expect(found(report)).toEqual(['REPO_NO_PLUGINS .claude-plugin/plugin.json']);
+    const problem = report.problems[0];
+    expect(problem?.fix).toContain(
+      'Move the plugin into plugins/demo-notes/ (`.claude-plugin/plugin.json`, `skills/`, `hooks/`)',
+    );
+    expect(problem?.fix).toContain("the server's source into src/server/");
+    expect(problem?.fix).toContain('each command into a skill');
+    expect(problem?.fix).toContain('sidecut-sync --fix');
+    expect(strays(report)).toEqual([]);
+  });
+
+  test('a Codex manifest or commands/ alone count too', () => {
+    const kindOf = (repo: Repo) => repoKind(repo.root, null, false, new Report()).kind;
+    const codex = rootPluginFolder({
+      '.claude-plugin/plugin.json': null,
+      '.codex-plugin/plugin.json': '{ "name": "demo-notes" }\n',
+    });
+    expect(kindOf(codex)).toBe('plugin');
+    expect(found(run(codex.root))).toEqual(['REPO_NO_PLUGINS .codex-plugin/plugin.json']);
+    const commands = rootPluginFolder();
+    commands.rm('skills');
+    expect(kindOf(commands)).toBe('plugin');
+  });
+
+  test('a root manifest with no skills or commands, or beside plugins/, keeps the guessed kind', () => {
+    const kindOf = (repo: Repo) => repoKind(repo.root, null, false, new Report()).kind;
+    const bare = rootPluginFolder();
+    bare.rm('skills');
+    bare.rm('commands');
+    expect(kindOf(bare)).toBe('app');
+    const moved = rootPluginFolder({ 'plugins/demo-notes/README.md': '# Demo notes\n' });
+    expect(kindOf(moved)).toBe('app');
+    // A declared kind still wins.
+    const declared = rootPluginFolder();
+    declared.json('package.json', (v) => Object.assign(v, { sidecut: { kind: 'app' } }));
+    expect(run(declared.root).scope).toContain('as an app repo (declared in package.json)');
+  });
+});
+
+describe('copies agent hosts put in .agents/', () => {
+  const saved: Record<string, string | undefined> = {};
+  beforeAll(() => {
+    for (const key of Object.keys(process.env))
+      if (key.startsWith('GIT_')) {
+        saved[key] = process.env[key];
+        delete process.env[key];
+      }
+  });
+  afterAll(() => Object.assign(process.env, saved));
+
+  const long = `# Copy\n\n${Array.from({ length: 600 }, (_, i) => `Line ${i}.`).join('\n')}\n`;
+  const copyFile = '.agents/plugins/copied/README.md';
+  const bloated = (repo: Repo) =>
+    run(repo.root).advisories.some((p) => p.code === 'BLOAT_LINES' && p.file === copyFile);
+  /** An app repo in git with a host's copy under .agents/, committed or left out as `track` says. */
+  const withCopy = (track: boolean) => {
+    const repo = kindFolder('app', { [copyFile]: long });
+    gitIn(repo.root, 'init', '-q');
+    gitIn(repo.root, 'add', '-A');
+    if (!track) gitIn(repo.root, 'rm', '-r', '-q', '--cached', '.agents');
+    return repo;
+  };
+
+  test('are scanned when the repo has no git', () => {
+    expect(bloated(kindFolder('app', { [copyFile]: long }))).toBe(true);
+  });
+
+  test('are skipped when git excludes .agents/, and scanned when a file there is tracked anyway', () => {
+    const excluded = withCopy(false);
+    excluded.append('.git/info/exclude', '.agents/\n');
+    expect(bloated(excluded)).toBe(false);
+    const forced = withCopy(true);
+    forced.write('.gitignore', '.agents/\n');
+    expect(bloated(forced)).toBe(true);
+  });
+
+  test("are skipped when git doesn't track them, and scanned when it does", () => {
+    expect(bloated(withCopy(false))).toBe(false);
+    expect(bloated(withCopy(true))).toBe(true);
+  });
+});
+
 describe('text across the repo', () => {
   test('an internal link to a missing file blocks', () => {
     const repo = appFolder();

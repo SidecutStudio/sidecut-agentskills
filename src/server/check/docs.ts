@@ -17,6 +17,7 @@ import {
 } from '../sidecut-profile.ts';
 import {
   type Fleet,
+  git,
   ignoredBy,
   isHostedOnly,
   readGitignore,
@@ -79,6 +80,23 @@ export function isVendored(file: string): boolean {
     // A marketplace's bundled copies of other repos' plugins.
     file.startsWith('bundled/')
   );
+}
+
+/**
+ * Files under a top-level `.agents/` that git doesn't track. Agent hosts put copies of plugins and
+ * skills there, which are checked where they come from; a tracked file, such as the install source's
+ * `.agents/plugins/marketplace.json`, is still the repo's, even under an ignore rule. A new file there
+ * is checked once it is added. Without git, nothing is skipped.
+ */
+export function hostCopies(root: string): (file: string) => boolean {
+  const none = () => false;
+  if (!existsSync(join(root, '.agents'))) return none;
+  if (git(root, 'rev-parse', '--show-toplevel') === undefined) return none;
+  const under = (file: string) => file.startsWith('.agents/');
+  const tracked = new Set(
+    (git(root, 'ls-files', '-z', '--cached', '--', '.agents') ?? '').split('\0').filter(Boolean),
+  );
+  return (file) => under(file) && !tracked.has(file);
 }
 
 /** History and tests, which may keep old names, dates and facts as they were. */
@@ -146,8 +164,9 @@ function hostLoaded(file: string): boolean {
 
 /** Runs every whole-repo text rule. */
 export function checkDocs(root: string, kind: Kind, fleet: Fleet | null, report: Report): void {
+  const copied = hostCopies(root);
   const files = repoFiles(root).filter(
-    (file) => !file.split('/').some((p) => SKIP_DIRS.has(p)) && !isVendored(file),
+    (file) => !file.split('/').some((p) => SKIP_DIRS.has(p)) && !isVendored(file) && !copied(file),
   );
   const texts: Text[] = files
     .filter((file) => TEXT.test(file) || /(^|\/)LICENSE[^/]*$/.test(file))
@@ -1044,7 +1063,10 @@ function checkPortsTaken(texts: Text[], fleet: Fleet, me: string, report: Report
 /** External links that no longer answer. Uses the network, so it runs on a schedule, not per PR. */
 export async function checkExternalLinks(root: string, report: Report): Promise<void> {
   const seen = new Map<string, { file: string; line: number }>();
-  for (const file of repoFiles(root).filter((f) => MARKDOWN.test(f) && !isHistoryOrTest(f))) {
+  const copied = hostCopies(root);
+  for (const file of repoFiles(root).filter(
+    (f) => MARKDOWN.test(f) && !isHistoryOrTest(f) && !copied(f),
+  )) {
     const text = read(root, file);
     if (text === null) continue;
     const doc = parseMarkdown(file, text);

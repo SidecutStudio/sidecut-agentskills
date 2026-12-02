@@ -23,7 +23,7 @@ import {
 } from '../sidecut-profile.ts';
 import { checkDocs } from './docs.ts';
 import { git, ignoredBy, isHostedOnly, jobsOf, readFleet, readGitignore } from './fleet.ts';
-import { checkDocSet, checkShape, repoKind } from './kinds.ts';
+import { checkDocSet, checkShape, repoKind, rootPluginManifest } from './kinds.ts';
 import { checkMarkdown, parseMarkdown, sections, tableAfter } from './markdown.ts';
 import { checkPlugin } from './plugin.ts';
 import type { Report } from './report.ts';
@@ -848,6 +848,40 @@ function reportSync(
   }
 }
 
+/** The plugin files a repo in the old layout keeps at its root, each of which moves under plugins/<plugin-id>/. */
+const ROOT_PLUGIN_PARTS = [
+  '.claude-plugin/plugin.json',
+  '.codex-plugin/plugin.json',
+  '.antigravity-plugin/plugin.json',
+  '.mcp.json',
+  'mcp.json',
+  'skills/',
+  'hooks/',
+  'agents/',
+  'references/',
+  'assets/',
+];
+
+/** A plugin whose manifest is at the repo root, as REPO_NO_PLUGINS with the move that fixes it. */
+function reportRootPlugin(root: string, manifest: string, report: Report): void {
+  const name = String(readJson(join(root, manifest)).name ?? '');
+  const id = /^[a-z0-9][a-z0-9-]*$/.test(name) ? name : '<plugin-id>';
+  const parts = ROOT_PLUGIN_PARTS.filter((part) => existsSync(join(root, part)));
+  const also = [
+    existsSync(join(root, 'server')) ? "the server's source into src/server/" : '',
+    existsSync(join(root, 'commands')) ? 'each command into a skill' : '',
+  ].filter(Boolean);
+  report.add(
+    'REPO_NO_PLUGINS',
+    manifest,
+    undefined,
+    `The plugin's manifest is ${manifest}, at the repo root, and there is no plugins/ folder: the layout from before plugins/<plugin-id>/, so the plugin and the repo files the template keeps aren't checked.`,
+    `Move the plugin into plugins/${id}/ (${parts.map((part) => `\`${part}\``).join(', ')})${
+      also.length ? `, ${also.join(' and ')}` : ''
+    }, then run \`npm exec --no -- sidecut-sync --fix\` for the files sync writes and check again. agentskills-rebuild makes the whole move and proves nothing was lost.`,
+  );
+}
+
 export type CheckOptions = {
   /** Only the fast exact rules over the repo's text and shape, for the pre-push guard. */
   fast?: boolean;
@@ -877,6 +911,16 @@ export function checkRepo(root: string, report: Report, options: CheckOptions = 
     }
     if (kind !== 'plugin') checkShape(root, kind, report);
     else checkDocSet(root, kind, report);
+    checkSkillDocs(root, report);
+    checkDocs(root, kind, fleet, report);
+    report.applyKeep(keep);
+    return;
+  }
+  const rootManifest = rootPluginManifest(root);
+  if (rootManifest) {
+    report.scope = `Checked the whole repo as a plugin repo (${said}): its plugin is at the repo root, in the layout from before plugins/<plugin-id>/.`;
+    reportRootPlugin(root, rootManifest, report);
+    checkDocSet(root, kind, report);
     checkSkillDocs(root, report);
     checkDocs(root, kind, fleet, report);
     report.applyKeep(keep);
