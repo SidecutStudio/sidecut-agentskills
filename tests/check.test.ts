@@ -248,6 +248,14 @@ const iface = (change: (ui: Record<string, unknown>) => void) => (value: Record<
 
 const cases: [string, (repo: Repo) => void][] = [
   ['MD_LINK_TARGET', (r) => md(r, 'See [the notes](NOTES.md).')],
+  [
+    'LINK_OUTSIDE',
+    (r) =>
+      r.edit(
+        skillMd,
+        (t) => `${t}\nAdapted from [a skill set](https://github.com/someone/skills).\n`,
+      ),
+  ],
   ['WORD_TODO', (r) => md(r, 'TODO write this.')],
 
   ['SKILL_FRONTMATTER', (r) => r.edit(skillMd, (t) => t.replace(/^---\n[\s\S]*?\n---\n\n/, ''))],
@@ -2639,6 +2647,64 @@ describe('trustworthy blocking vs warning checks', () => {
       'plugins/demo/README.md': '# Demo\n\nEdit at https://lovable.dev/projects/abc123.\n',
     });
     expect(found(run(lovable.root))).toContain('LEAK_LINK plugins/demo/README.md');
+  });
+
+  test('links outside the owner fail in shipped files unless a host doc, a template tool or allowed', () => {
+    const outside = (r: Report) =>
+      found(r)
+        .filter((f) => f.startsWith('LINK_OUTSIDE'))
+        .sort();
+    const repo = appFolder({
+      'plugins/demo/README.md': [
+        '# Demo',
+        '',
+        'See [hooks](https://code.claude.com/docs/en/hooks), [MCP](https://modelcontextprotocol.io/specification), [our repo](https://github.com/SidecutStudio/sidecut-solo) and [Biome](https://biomejs.dev/reference).',
+        'Templates use `https://github.com/{{org}}/{{id}}` and https://acme.example/docs.',
+        'Codex issues at https://www.github.com/openai/codex/issues and https://raw.githubusercontent.com/openai/codex/main/README.md.',
+        '',
+        '```text',
+        'https://github.com/someone/inside-a-fence',
+        '```',
+        '',
+      ].join('\n'),
+      'docs/internal.md': '# Internal\n\nTracked in https://tracker.dev/board.\n',
+    });
+    expect(outside(run(repo.root))).toEqual([]);
+
+    repo.append(
+      'plugins/demo/README.md',
+      '\nBorrowed from [a skill set](https://github.com/someone/skills).\n',
+    );
+    repo.write('plugins/demo/agents/openai.yaml', 'interface:\n  docs: https://other.dev/guide\n');
+    repo.write(
+      'plugins/demo/templates/readme.md.tmpl',
+      '# {{name}}\n\nSee https://other.dev/guide.\n',
+    );
+    repo.write(
+      'plugins/demo/skills/demo-run/examples/sample.md',
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: a shell placeholder in the sample, not JS.
+      '# Sample\n\nFrom https://raw.githubusercontent.com/someone/skills/${REF}/SKILL.md.\n',
+    );
+    expect(outside(run(repo.root))).toEqual([
+      'LINK_OUTSIDE plugins/demo/README.md',
+      'LINK_OUTSIDE plugins/demo/agents/openai.yaml',
+      'LINK_OUTSIDE plugins/demo/skills/demo-run/examples/sample.md',
+      'LINK_OUTSIDE plugins/demo/templates/readme.md.tmpl',
+    ]);
+
+    repo.json('package.json', (v) => {
+      (v.sidecut as Record<string, unknown>).links = {
+        'github.com/someone/skills': 'the framework this plugin supports',
+        'other.dev': 'the tool the template configures',
+      };
+    });
+    expect(outside(run(repo.root))).toEqual([]);
+
+    repo.json('package.json', (v) => {
+      const sidecut = v.sidecut as { links: Record<string, string> };
+      sidecut.links['https://more.dev/'] = '';
+    });
+    expect(outside(run(repo.root))).toEqual(['LINK_OUTSIDE package.json']);
   });
 
   test('shipped CHANGELOG and skill examples still fail on leaks while real test fixtures are skipped', () => {

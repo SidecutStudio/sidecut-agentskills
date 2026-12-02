@@ -23,7 +23,7 @@ Agentskills' own markers, `package.json` key and usage log sit under one namespa
 | Repo | `<prefix><name>`, lowercase kebab-case | yes |
 | Plugin id | `<prefix><name>`, lowercase kebab-case, at most 64 characters; the same as the repo name when the repo exists to ship it | yes |
 | Plugin display name | The id with hyphens as spaces, each word capitalized and acronyms in capitals: `acme-notes` is `Acme Notes`, `acme-ci` is `Acme CI`. The acronyms are ai, api, aws, cdn, ci, cli, css, dns, gpu, html, http, json, llm, mcp, pdf, pr, sdk, sql, ssh, ui, url, ux and yaml | yes |
-| Skill | The plugin prefix, then one plain word a user would say, kebab-case: `notes-find`, `notes-summarize`, `agentskills-review`. Use 2 or 3 words only when one word would be unclear. The prefix is the plugin id without the configured prefix (`acme-` in `acme-notes`). Plain words like build, review and plan clash between installed plugins, so the prefix keeps them apart, the way Compound's `ce-plan` and `ce-debug` do | yes |
+| Skill | The plugin prefix, then one plain word a user would say, kebab-case: `notes-find`, `notes-summarize`, `agentskills-review`. Use 2 or 3 words only when one word would be unclear. The prefix is the plugin id without the configured prefix (`acme-` in `acme-notes`). Plain words like build, review and plan clash between installed plugins, so the prefix keeps them apart: `notes-plan` and `agentskills-plan` can both be installed | yes |
 | Router skill | The prefix alone, `agentskills`, present only in plugins with 4 or more other skills | yes |
 | Subagent | A role noun, one word: `reviewer`, `verifier` | yes |
 | MCP server key | The plugin id without the configured prefix | yes |
@@ -100,7 +100,7 @@ Every file in the set has a skeleton, with each section's job in one line: a kin
 
 ## Whole-repo text
 
-These rules read every file in the repo that git tracks, in every kind, skipping ignored nested git repos. CHANGELOG history and tests keep old names, dates and facts as they were. Skills a skills manager installs into a host folder (`.claude/skills/`, `.agents/skills/` and the like) and an app builder's own folders are checked where they come from.
+These rules read every file in the repo that git tracks, in every kind, skipping ignored nested git repos. CHANGELOG history and tests keep old names, dates and facts as they were; under the Sidecut profile, outside links in a CHANGELOG are still checked. Skills a skills manager installs into a host folder (`.claude/skills/`, `.agents/skills/` and the like) and an app builder's own folders are checked where they come from.
 
 Exact rules block a merge. Heuristic rules can't tell intent, so they are advisories: the output names each kind once with where it shows up, and in GitHub Actions they appear as warnings on the lines a pull request changed. An advisory becomes blocking in a later checker version once a sweep of every repo shows none left.
 
@@ -121,7 +121,7 @@ Exact rules block a merge. Heuristic rules can't tell intent, so they are adviso
 | AGENTS.md budget | 200 lines and 32 KiB at most: it loads on every task, and Codex stops reading at 32 KiB | advisory |
 | Unlinked Markdown | Every Markdown file is linked or named somewhere, unless a host loads it by name | advisory |
 | Long docs | A doc over 500 lines is split by what readers come for | advisory |
-| Words a skill loads | A skill's SKILL.md plus the `server/data/` guides it names stay at 4,000 words or fewer, from Superpowers' size test; past that, move detail it needs only sometimes into a reference (`SKILL_INVOKE_WORDS`) | advisory |
+| Words a skill loads | A skill's SKILL.md plus the `server/data/` guides it names stay at 4,000 words or fewer, the most one run of the skill can read; past that, move detail it needs only sometimes into a reference (`SKILL_INVOKE_WORDS`) | advisory |
 | Small references | A reference file under 30 lines that only one skill reads goes into that SKILL.md, unless a test, script, server file or another skill reads it by its path | advisory |
 | Stock phrases and hedges | Say the specific thing instead ("seamless", "robust", "it's worth noting") | advisory |
 | The owner in public copy | READMEs and a site's pages (`src/`, `web/src/`, `public/`, `content/`, `pages/`) never describe the person behind the work, such as "built by a solo maker"; describing who it's for is fine | advisory |
@@ -321,7 +321,7 @@ Write for the task, not a fixed outline. Lead with the outcome and use headings 
 
 When the user's input can change the work, point the skill to [user-input.md](user-input.md) in the loaded plugin's data directory. Put the pointer at the step that needs the input so a directly invoked skill works without its router. Keep the host rules there. Scaffolds include the guide and `sidecut-sync` refreshes its packaged copy. A built-in question tool comes from the active host, so it needs no MCP declaration, Codex interface metadata or Claude Code permission preapproval.
 
-Keep procedures in SKILL.md and move detail into references when it is useful. A skill that teaches writing ships its templates and real examples in `references/`, asks for the user's own reference pages and saved verdicts before writing, links each borrowed pattern to its source page with at most a short quote, and records only the repo's own decisions. Reference supporting files where they are needed. A router maps requests to actual skills and makes ambiguous routing clear. Cross-skill and tool pointers must resolve.
+Keep procedures in SKILL.md and move detail into references when it is useful. A skill that teaches writing ships its templates and real examples in `references/`, asks for the user's own reference pages and saved verdicts before writing, writes a pattern seen elsewhere as the plugin's own rule and example in its own words, quotes and names no outside source, links only host docs and specs and the docs of the tools it works with, and records only the repo's own decisions. Reference supporting files where they are needed. A router maps requests to actual skills and makes ambiguous routing clear. Cross-skill and tool pointers must resolve.
 
 SKILL.md is the skill's source: write it by hand, never generate it from code, a template string or another file. When something else needs the same instructions, such as an MCP prompt or a command's help, it reads the SKILL.md at run time. A repo rule or test that regenerates skills is drift to remove, not a rule to follow.
 

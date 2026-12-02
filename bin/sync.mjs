@@ -425,6 +425,39 @@ var SIDECUT_RETIRED = [
   },
   { re: /(?<![\w/.@-])Ship Properly(?![\w/-])/g, name: "Ship Properly", use: "Sidecut Solo" }
 ];
+var SIDECUT_LINK_ALLOW = {
+  "code.claude.com": "Claude Code docs",
+  "docs.claude.com": "Claude docs",
+  "docs.anthropic.com": "Claude docs",
+  "support.claude.com": "Claude help",
+  "claude.com": "Claude docs",
+  "github.com/anthropics/claude-code": "Claude Code issues",
+  "developers.openai.com": "Codex and OpenAI docs",
+  "platform.openai.com": "OpenAI docs",
+  "github.com/openai/codex": "Codex issues",
+  "antigravity.google": "Antigravity docs and schema",
+  "geminicli.com": "Gemini CLI docs",
+  "ai.google.dev": "Gemini API docs",
+  "github.com/google-gemini/gemini-cli": "Gemini CLI issues",
+  "modelcontextprotocol.io": "MCP spec",
+  "github.com/modelcontextprotocol": "MCP SDKs",
+  "json-schema.org": "JSON Schema",
+  "json.schemastore.org": "JSON Schema store",
+  "docs.github.com": "GitHub docs",
+  "github.com/trufflesecurity/trufflehog": "secret scan the template runs",
+  "github.com/cli/cli": "gh, which the template installs",
+  "github.com/actions": "the GitHub Actions the template uses",
+  "lefthook.dev": "Lefthook, which the template configures",
+  "github.com/evilmartians/lefthook": "Lefthook, which the template configures",
+  "vitest.dev": "Vitest, which the template configures",
+  "esbuild.github.io": "esbuild, which builds the bundled server",
+  "www.typescriptlang.org": "TypeScript, which the template configures",
+  "typescriptlang.org": "TypeScript, which the template configures",
+  "biomejs.dev": "Biome, which the template configures",
+  "lucide.dev": "Lucide, which draws the icon",
+  "nodejs.org": "Node docs",
+  "docs.npmjs.com": "npm docs"
+};
 var PUBLIC_SIDECUT_REPOS = /* @__PURE__ */ new Set(["sidecut-agentskills", "sidecut-solo"]);
 var SIDECUT_RUNNER_HOST_PATTERNS = [
   /\bsidecut-linux-x64-\d+\b/g,
@@ -722,9 +755,11 @@ function packageConfig(pkg) {
   const own = read2("agentskills");
   const keep = { ...old.keep, ...own.keep };
   const kind = own.kind ?? old.kind;
+  const links = { ...old.links, ...own.links };
   return {
     ...Object.keys(keep).length > 0 || "keep" in old || "keep" in own ? { keep } : {},
-    ...kind !== void 0 ? { kind } : {}
+    ...kind !== void 0 ? { kind } : {},
+    ...Object.keys(links).length > 0 ? { links } : {}
   };
 }
 function marketplaceName(id2, s = active) {
@@ -1344,7 +1379,72 @@ function checkDocs(root2, kind, fleet, report) {
   checkDuplicates(root2, markdown, report);
   checkCopy(texts, kind, report);
   checkLeaks(root2, kind, texts, fleet, report);
+  checkOutsideLinks(root2, kind, files, texts, report);
   checkOwnedFacts(root2, markdown, texts, fleet, report);
+}
+var OUTSIDE_URL = /https?:\/\/[^\s)"'`<>\]|]+/g;
+var LINK_FILE = /\.(md|mdx|markdown|ya?ml)$|\.tmpl$/i;
+var OUTSIDE_SKIP = /^(localhost|127\.|0\.0\.0\.0|\[|.*\.(example|test|invalid|local)$|(.*\.)?example\.(com|org|net)$)/i;
+function checkOutsideLinks(root2, kind, files, texts, report) {
+  const s = current();
+  if (s.profile !== "sidecut" || kind === "data") return;
+  let pkg = null;
+  try {
+    pkg = JSON.parse(readFileSync6(join7(root2, "package.json"), "utf8"));
+  } catch {
+    pkg = null;
+  }
+  const bareOf = (u) => u.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/+$/, "");
+  const links = packageConfig(pkg).links ?? {};
+  for (const [key, reason] of Object.entries(links))
+    if (!String(reason ?? "").trim())
+      report.add(
+        "LINK_OUTSIDE",
+        "package.json",
+        void 0,
+        `sidecut.links allows ${key} with no reason.`,
+        "Say why the repo links there, such as the framework or tool it works with."
+      );
+  const allow = [...Object.keys(SIDECUT_LINK_ALLOW), ...Object.keys(links), s.homepage, s.authorUrl].filter(Boolean).map(bareOf);
+  const own = s.org.toLowerCase();
+  const allowed = (url) => {
+    let bare = bareOf(url.replace(/[.,;:!?*]+$/, ""));
+    bare = bare.replace(/^raw\.githubusercontent\.com\//, "github.com/").replace(/^api\.github\.com\/repos\//, "github.com/");
+    const host = bare.split("/")[0] ?? "";
+    const path = bare.split("/").slice(1);
+    if (OUTSIDE_SKIP.test(host) || /[{$<]/.test(host)) return true;
+    if (host === "github.com" && (path[0] === own || /^[{$<]/.test(path[0] ?? ""))) return true;
+    return allow.some(
+      (a) => bare === a || bare.startsWith(`${a}/`) || !a.includes("/") && (host === a || host.endsWith(`.${a}`))
+    );
+  };
+  const isPublicRepo = isPublicRepository(root2);
+  const inScope = (file) => LINK_FILE.test(file) && isShippedOrPublic(file, kind, isPublicRepo) && !REAL_TEST_FILE.test(file) && !(!file.startsWith("plugins/") && HISTORY_DIR.test(file)) && !file.startsWith("dogfood/");
+  const sources = [
+    ...texts.filter((t) => inScope(t.file)),
+    ...files.filter((f) => /\.tmpl$/i.test(f) && inScope(f)).flatMap((file) => {
+      const text = read(root2, file);
+      return text === null ? [] : [{ file, text }];
+    })
+  ];
+  for (const t of sources) {
+    const md = MARKDOWN.test(t.file);
+    const doc = md ? parseMarkdown(t.file, t.text) : null;
+    t.text.split("\n").forEach((line, i) => {
+      if (doc?.inCode[i]) return;
+      for (const m of (md ? prose(line) : line).matchAll(OUTSIDE_URL)) {
+        if (allowed(m[0])) continue;
+        report.add(
+          "LINK_OUTSIDE",
+          t.file,
+          i + 1,
+          `Links to ${m[0].replace(/[.,;:!?]+$/, "")}, outside ${s.org} and the hosts' docs.`,
+          "Write the idea as this repo's own rule and drop the link, or allow the domain under sidecut.links in package.json with its reason."
+        );
+        return;
+      }
+    });
+  }
 }
 function checkRetired(texts, report) {
   if (current().workflow !== "solo") return;

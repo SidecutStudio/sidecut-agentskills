@@ -1,10 +1,24 @@
 # Changelog
 
+## [2.25.1] - 2026-12-01
+
+### Added
+
+- `LINK_OUTSIDE`, exact, under the Sidecut profile: a link in Markdown, a template or YAML outside the profile's owner fails unless it points at the hosts' docs and specs, MCP, JSON Schema, or the docs and releases of a tool the template configures. A repo allows another domain under `sidecut.links` in `package.json`, with its reason.
+
+### Changed
+
+- The patterns behind the house style are a table of pattern, verdict and our reason, with no source column. `agentskills-write` folds its outside-pattern guide into `writing-skills.md`: a pattern seen elsewhere becomes the skill's own rule and example, and the skill names and links no outside source. The house style's naming, size and writing-skill rules say the same with their own examples.
+
+### Removed
+
+- Links to other projects' skills from `agentskills-write` and `agentskills-automate`, with each idea they pointed at kept in the skill's own words. The trigger cases are synced from sidecut-evals, where one names no outside product now.
+
 ## [2.25.0] - 2026-12-01
 
 ### Added
 
-- `SKILL_INVOKE_WORDS`, an advisory for a skill whose SKILL.md plus the `server/data/` guides it names pass 4,000 words, the line Superpowers' size test draws. Past it, detail the skill needs only sometimes belongs in a reference it reads when that case comes up.
+- `SKILL_INVOKE_WORDS`, an advisory for a skill whose SKILL.md plus the `server/data/` guides it names pass 4,000 words, the most one run of the skill can read. Past it, detail the skill needs only sometimes belongs in a reference it reads when that case comes up.
 - `agentskills-usage` counts a renamed skill's older log lines under its current name, from this release's renames and each other plugin's CHANGELOG.
 
 ### Changed
@@ -38,7 +52,7 @@
 
 ### Changed
 
-- Skill names are the plugin prefix and then one plain word a user would say: `notes-find`, `agentskills-review`. Up to 3 words are still allowed when one would be unclear, so every existing name keeps passing `NAME_SKILL`. The rule used to require a verb and an object of 2 or 3 words, which made names like `agentskills-write-skill`. A survey of seven popular skill sets (Superpowers, mattpocock/skills, Compound Engineering, addyosmani/agent-skills, caveman, awesome-copilot and pstack) found none using verb-object names. Compound keeps a short prefix with one plain word (`ce-plan`, `ce-debug`); the rest use distinctive phrases with no prefix.
+- Skill names are the plugin prefix and then one plain word a user would say: `notes-find`, `agentskills-review`. Up to 3 words are still allowed when one would be unclear, so every existing name keeps passing `NAME_SKILL`. The rule used to require a verb and an object of 2 or 3 words, which made names like `agentskills-write-skill`. Of seven popular skill sets we read, none used verb-object names; one kept a short prefix with one plain word, and the rest used distinctive phrases.
 
 ## [2.22.0] - 2026-12-01
 
@@ -460,7 +474,7 @@
 ### Changed
 
 - The usage log hook is on by default. It still records only `time`, `plugin`, `skill` and `host` to `~/.sidecut/skill-log.jsonl` and sends nothing. `SIDECUT_SKILL_LOG=0` (or `false`, `off`, `no`), `DO_NOT_TRACK=1` or a CI environment turns it off. Plugins copy the new `post-tool-use-skill-log.mjs` from the template to pass `HOOK_SKILL_LOG`.
-- The house style's usage log switch, the template README, SECURITY and plugin tests, `agentskills-show-usage` and the Expo pattern verdict say the same.
+- The house style's usage log switch, the template README, SECURITY and plugin tests, `agentskills-show-usage` and the telemetry pattern verdict say the same.
 
 ## [0.11.0] - 2026-11-16
 
