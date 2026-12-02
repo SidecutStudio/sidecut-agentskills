@@ -132,10 +132,11 @@ if (scope === 'beside')
 // The plugin layout (2.27.0) comes first: the rest of sync reads and writes the files at their new
 // paths. Beside other work the server's source stays put, since the repo's own src/ is its own.
 const layout = planLayout(root, id, ownVersion, { server: scope === 'whole' });
-if (layout.moves.length > 0) {
+if (layout.moves.length > 0 || layout.removes.length > 0) {
   if (values.check) {
     for (const { from, to } of layout.moves) console.log(`Would move ${from} to ${to}`);
     for (const { file } of layout.pointers) console.log(`Would leave a pointer at ${file}`);
+    for (const file of layout.removes) console.log(`Would remove the old pointer at ${file}`);
   } else {
     // The moves rewrite old paths across the repo, so every file has to be committed first.
     guard(['.']);
@@ -143,6 +144,8 @@ if (layout.moves.length > 0) {
     for (const { from, to } of layout.moves) console.log(`Moved ${from} to ${to}`);
     for (const { file } of layout.pointers)
       console.log(`Left a one-line pointer at ${file} for one release`);
+    for (const file of layout.removes)
+      console.log(`Removed the old pointer at ${file}: its release is over`);
   }
 }
 for (const { file, why } of layout.listed) console.log(`Left for you: ${file}: ${why}`);
@@ -159,7 +162,7 @@ const changes = planSync(root, { id, repo: who.repo, version: ownVersion, scope 
 // Never overwrite work that isn't committed yet: git couldn't bring it back. This runs once, before
 // anything changes, so the move to a newer release below doesn't count as someone's edit. The layout
 // moves above are this run's own, and already passed the guard.
-if (layout.moves.length === 0 || values.check)
+if ((layout.moves.length === 0 && layout.removes.length === 0) || values.check)
   guard([
     ...OWNED_FILES,
     ...BLOCK_FILES,

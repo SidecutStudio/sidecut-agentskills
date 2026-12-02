@@ -1,5 +1,21 @@
 # Changelog
 
+## [2.28.0] - 2026-12-02
+
+### Added
+
+- `SOLO_LEGACY`, an advisory under the Sidecut profile: Solo's settings are still in `solo-workflow.toml`, which Solo 0.49.0 reads for one more release. `solo config --migrate` moves them to `.solo/config.toml`.
+- `SOLO_PACKS`, an advisory under the Sidecut profile: the Solo settings don't pin Sidecut Home's `house-rules` pack under `[[packs]]` (`path = "plugins/sidecut-home/assets/packs"`, `pack = "house-rules"` or no `pack`), or pin a Home tag older than `v0.9.0`. A public repo pins it in its gitignored `.solo/config.local.toml`, which counts when it's there.
+- The house style's Context packs section: a pack's rule files start with `title`, `applies_when` and optional `tags` frontmatter, the workflow reads them through its own command, and the checker keeps them out of the stray and orphan checks.
+
+### Changed
+
+- **Breaking:** `PLUGIN_LAYOUT` is exact: TypeScript, a spec, a test fixture or anything but flat Markdown in `references/` inside a plugin fails the check.
+- Solo's settings are `.solo/config.toml` under the Sidecut profile. `SOLO_REQUIRED`, the merge gate, the generated files and the release scripts read it first and `solo-workflow.toml` after it, so a repo on either passes. The repo root accepts `.solo/`. The AGENTS.md Solo block names the file the repo keeps: "Follow `.solo/config.toml`" once it has moved, the old wording until then. The gitignore block adds `.solo/*.local.toml` beside the old local file.
+- A new Sidecut-profile plugin gets `.solo/config.toml` in the shape of Solo's commented template, with its answers in place, instead of `solo-workflow.toml`.
+- `sidecut-sync` removes the one-line pointers an earlier Agentskills release left at old `server/data/<guide>.md` paths once their new homes exist. A pointer a plugin wrote itself is listed for its author. `LAYOUT_LEGACY` stays an advisory for a `server/` folder that still holds files.
+- Agentskills keeps its own settings in `.solo/config.toml`, and its plugin no longer carries the old `server/` pointers.
+
 ## [2.27.0] - 2026-12-02
 
 ### Added

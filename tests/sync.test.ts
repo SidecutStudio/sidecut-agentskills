@@ -1045,3 +1045,41 @@ test('a second sync reports no pointer as a clash, and AGENTS.md outside the blo
   expect(again.moves).toEqual([]);
   expect(again.listed.filter((l) => l.why.includes('already exists'))).toEqual([]);
 });
+
+test("a pointer an earlier Agentskills release left goes once its release is over; a plugin's own stays listed", () => {
+  const root = copy();
+  const P = `plugins/${ID}`;
+  mkdirSync(join(root, P, 'server', 'data'), { recursive: true });
+  write(root, `${P}/references/old-guide.md`, '# Old guide\n\nRead me.\n');
+  write(
+    root,
+    `${P}/server/data/old-guide.md`,
+    'This guide moved to `references/old-guide.md` in Agentskills 2.27.0; read it there, from the loaded plugin root.\n',
+  );
+  write(root, `${P}/references/own-guide.md`, '# Own guide\n\nRead me.\n');
+  write(
+    root,
+    `${P}/server/data/own-guide.md`,
+    'This guide moved to `references/own-guide.md` in Demo 1.2.0; read it there, from the loaded plugin root.\n',
+  );
+  write(
+    root,
+    `${P}/server/data/new-guide.md`,
+    `This guide moved to \`references/old-guide.md\` in Agentskills ${ownVersion}; read it there, from the loaded plugin root.\n`,
+  );
+  const plan = planLayout(root, ID, '2.28.0');
+  expect(plan.removes).toEqual([`${P}/server/data/old-guide.md`]);
+  expect(plan.listed.map((l) => l.file)).toContain(`${P}/server/data/own-guide.md`);
+  expect(planLayout(root, ID, '2.27.0').removes).toEqual([]);
+  git(root, 'init', '-q');
+  git(root, 'add', '-A');
+  git(root, 'commit', '-qm', 'pointers');
+  const synced = cli(root);
+  expect(synced.status, synced.stderr).toBe(0);
+  if (ownVersion !== '2.27.0') {
+    expect(synced.stdout).toContain(`Removed the old pointer at ${P}/server/data/old-guide.md`);
+    expect(existsSync(join(root, P, 'server', 'data', 'old-guide.md'))).toBe(false);
+  }
+  expect(existsSync(join(root, P, 'server', 'data', 'own-guide.md'))).toBe(true);
+  expect(existsSync(join(root, P, 'server', 'data', 'new-guide.md'))).toBe(true);
+});

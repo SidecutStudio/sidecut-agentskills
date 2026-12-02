@@ -48,7 +48,8 @@ export const ADVISORY_CODES = [
   'OWNED_PORT',
   'DOC_STRAY',
   'LAYOUT_LEGACY',
-  'PLUGIN_LAYOUT',
+  'SOLO_LEGACY',
+  'SOLO_PACKS',
   'SKILL_OVERLAP',
 ];
 

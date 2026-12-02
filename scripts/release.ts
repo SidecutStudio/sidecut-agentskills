@@ -237,7 +237,13 @@ async function main() {
   });
   if (existing?.prerelease) throw new Error('A prerelease already uses this stable tag.');
   for (const sha of new Set([head, commit])) {
-    const policy = parse(git('show', `${sha}:solo-workflow.toml`)) as { required_checks: string[] };
+    // Solo's settings: .solo/config.toml since Solo 0.49.0, solo-workflow.toml before it.
+    const settings = ['.solo/config.toml', 'solo-workflow.toml'].find(
+      (file) => spawnSync('git', ['cat-file', '-e', `${sha}:${file}`], { cwd: root }).status === 0,
+    );
+    if (!settings)
+      throw new Error(`No Solo settings at ${sha}; the release reads its merge gate there.`);
+    const policy = parse(git('show', `${sha}:${settings}`)) as { required_checks: string[] };
     const pages = JSON.parse(
       gh(
         'api',

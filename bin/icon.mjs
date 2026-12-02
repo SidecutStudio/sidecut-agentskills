@@ -12,13 +12,17 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { dirname, isAbsolute, join } from "node:path";
 
 // src/server/sidecut-profile.ts
+var SOLO_FILE = ".solo/config.toml";
+var SOLO_LEGACY_FILE = "solo-workflow.toml";
 var SOLO_START = "<!-- solo-workflow:start -->";
 var SOLO_END = "<!-- solo-workflow:end -->";
-var SOLO_BLOCK = `${SOLO_START}
+var soloBlockFor = (file) => `${SOLO_START}
 ## Sidecut Solo
 
-Follow \`solo-workflow.toml\`. Use the relevant Solo skill, or \`solo\` to route the request.
+Follow \`${file}\`. Use the relevant Solo skill, or \`solo\` to route the request.
 ${SOLO_END}`;
+var SOLO_BLOCK = soloBlockFor(SOLO_FILE);
+var SOLO_LEGACY_BLOCK = soloBlockFor(SOLO_LEGACY_FILE);
 var SIDECUT_SETTINGS = {
   org: "SidecutStudio",
   authorName: "Sidecut Studio",

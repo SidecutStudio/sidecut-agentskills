@@ -12,6 +12,8 @@ import {
   SIDECUT_RETIRED,
   SIDECUT_RUNNER_HOST_PATTERNS,
   SOLO_FILE,
+  SOLO_LEGACY_FILE,
+  soloSettings,
 } from '../sidecut-profile.ts';
 import {
   type Fleet,
@@ -423,9 +425,9 @@ function checkSmallRefs(markdown: Text[], texts: Text[], report: Report): void {
 
 /** The repo's generated files, from Solo's protected_paths. */
 export function generatedFiles(root: string): Set<string> {
-  const path = join(root, SOLO_FILE);
-  if (!existsSync(path)) return new Set();
-  const value = readToml(readFileSync(path, 'utf8'))['']?.protected_paths;
+  const file = soloSettings(root);
+  if (!file) return new Set();
+  const value = readToml(readFileSync(join(root, file), 'utf8'))['']?.protected_paths;
   return new Set(Array.isArray(value) ? value : []);
 }
 
@@ -892,7 +894,11 @@ function detectors(root: string, fleet: Fleet, me: string, report: Report): Dete
   }
   // Each repo owns its own merge gate; its docs point to the settings file instead of listing it.
   const gate = fleet.owners.get('merge-gate');
-  const settings = join(root, gate?.path ?? SOLO_FILE);
+  // The merge gate is in whichever Solo settings file the repo keeps, whatever owners.toml names.
+  const named = gate?.path ?? SOLO_FILE;
+  const settings =
+    [named, SOLO_FILE, SOLO_LEGACY_FILE].map((f) => join(root, f)).find((f) => existsSync(f)) ??
+    join(root, named);
   if (gate?.repo === '*' && existsSync(settings)) {
     const value = readToml(readFileSync(settings, 'utf8'))['']?.required_checks;
     const checks = Array.isArray(value) ? value : [];

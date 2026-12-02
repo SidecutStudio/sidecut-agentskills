@@ -35,7 +35,13 @@ import {
   validateSettings,
   writeUserSettings,
 } from './settings.ts';
-import { CI_LAYOUT, SOLO_END, SOLO_LOCAL_FILE, SOLO_START } from './sidecut-profile.ts';
+import {
+  CI_LAYOUT,
+  SOLO_END,
+  SOLO_LEGACY_LOCAL_FILE,
+  SOLO_LOCAL_IGNORE,
+  SOLO_START,
+} from './sidecut-profile.ts';
 
 // Agentskills' own plugin folder: one level up from the bundled scripts/server.mjs, or found from
 // src/server/ and from the bin/ CLIs, which sit beside plugins/ in the repo and in node_modules.
@@ -370,7 +376,8 @@ export function settingsVars(id: string, s: Settings = current()): Record<string
     releaseChecks: s.ci === 'sidecut' ? "['check']" : "['check', 'secrets']",
     installBlock,
     workflowMarkers: s.workflow === 'solo' ? `\n\n${SOLO_START}\n${SOLO_END}` : '',
-    workflowIgnore: s.workflow === 'solo' ? `\n${SOLO_LOCAL_FILE}` : '',
+    workflowIgnore:
+      s.workflow === 'solo' ? `\n${SOLO_LOCAL_IGNORE}\n${SOLO_LEGACY_LOCAL_FILE}` : '',
     // Agentskills' own markers, package.json key and usage log, under the repo's namespace.
     ns,
     NS: ns.toUpperCase(),

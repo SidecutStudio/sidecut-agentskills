@@ -167,7 +167,7 @@ const LEGACY_HINTS: Record<string, string> = {
 
 /**
  * What the plugin layout keeps out of a shipped plugin: source, specs and test fixtures, and a
- * references/ folder that holds anything but guides. Advisory in 2.27.0, exact from 2.28.0.
+ * references/ folder that holds anything but guides. Exact since 2.28.0.
  */
 function checkShippedFiles(pluginDir: string, root: string, report: Report): void {
   for (const path of listFiles(pluginDir)) {

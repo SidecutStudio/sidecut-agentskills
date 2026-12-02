@@ -9,15 +9,17 @@ import {
   SIDECUT_DOCS,
   SOLO_BLOCK,
   SOLO_END,
-  SOLO_FILE,
   SOLO_HEADINGS,
   SOLO_START,
+  soloBlockOf,
+  soloSettings,
 } from '../sidecut-profile.ts';
 import { generatedFiles, repoFiles } from './docs.ts';
 import type { Fleet } from './fleet.ts';
 import { repoName } from './fleet.ts';
 import { parseMarkdown, sections } from './markdown.ts';
 import type { Report } from './report.ts';
+import { checkSoloSettings } from './solo.ts';
 
 export const KINDS = ['plugin', 'app', 'marketplace', 'ops', 'site', 'data'] as const;
 export type Kind = (typeof KINDS)[number];
@@ -152,10 +154,15 @@ export function repoKind(
   return { kind: 'app', how: 'inferred' };
 }
 
-/** The kind's AGENTS.md template, with the workflow's block when the profile has one. */
-export function kindTemplate(kind: AgentsKind): string {
+/**
+ * The kind's AGENTS.md template, with the workflow's block when the profile has one: the block naming
+ * the settings file the repo at `root` keeps, and the current one for a new repo.
+ */
+export function kindTemplate(kind: AgentsKind, root?: string): string {
   const solo = current().workflow === 'solo';
-  return renderFile(`kinds/${kind}.md.tmpl`, { workflowBlock: solo ? `\n\n${SOLO_BLOCK}` : '' });
+  return renderFile(`kinds/${kind}.md.tmpl`, {
+    workflowBlock: solo ? `\n\n${root ? soloBlockOf(root) : SOLO_BLOCK}` : '',
+  });
 }
 
 /** The H2 headings a kind's AGENTS.md keeps, in order, leaving out the workflow's own. */
@@ -165,8 +172,13 @@ export function kindSections(kind: AgentsKind): string[] {
 }
 
 /** The skeleton a missing doc starts from, with each section's job in one line. */
-export function docTemplate(kind: Exclude<Kind, 'plugin'>, file: string, name: string): string {
-  if (file === 'AGENTS.md' && kind !== 'data') return `${kindTemplate(kind)}\n`;
+export function docTemplate(
+  kind: Exclude<Kind, 'plugin'>,
+  file: string,
+  name: string,
+  root?: string,
+): string {
+  if (file === 'AGENTS.md' && kind !== 'data') return `${kindTemplate(kind, root)}\n`;
   return renderFile(`kinds/files/${file}.tmpl`, { name });
 }
 
@@ -188,7 +200,7 @@ export function checkDocSet(root: string, kind: Kind, report: Report): void {
       // CLAUDE.md has its own rule, which also checks what it says.
       if (file === 'CLAUDE.md' || existsSync(join(root, file))) continue;
       const what = `${/^[aeiou]/.test(kind) ? 'An' : 'A'} ${kind} repo keeps ${file}: ${DOC_JOBS[file]}.`;
-      const skeleton = docTemplate(kind, file, name);
+      const skeleton = docTemplate(kind, file, name, root);
       report.add(
         'DOC_MISSING',
         file,
@@ -230,12 +242,12 @@ function inOrder(have: string[], want: string[]): boolean {
 }
 
 /** AGENTS.md with Solo's block written in, replacing the old one or added at the end. */
-export function withSoloBlock(text: string): string {
+export function withSoloBlock(text: string, block: string): string {
   const start = text.indexOf(SOLO_START);
   const end = text.indexOf(SOLO_END);
   if (start >= 0 && end > start)
-    return text.slice(0, start) + SOLO_BLOCK + text.slice(end + SOLO_END.length);
-  return `${text.replace(/\s*$/, '')}\n\n${SOLO_BLOCK}\n`;
+    return text.slice(0, start) + block + text.slice(end + SOLO_END.length);
+  return `${text.replace(/\s*$/, '')}\n\n${block}\n`;
 }
 
 /** The checks every repo that isn't a plugin repo gets for its shape. */
@@ -244,6 +256,7 @@ export function checkShape(root: string, kind: Exclude<Kind, 'plugin'>, report: 
   const agents = join(root, 'AGENTS.md');
   if (kind === 'data') return;
   checkClaude(root, report);
+  checkSoloSettings(root, report);
   if (!existsSync(agents)) return;
   const text = readFileSync(agents, 'utf8');
   const found = sections(parseMarkdown(agents, text)).map((h) => h.text);
@@ -262,8 +275,8 @@ export function checkShape(root: string, kind: Exclude<Kind, 'plugin'>, report: 
   }
   if (
     current().workflow === 'solo' &&
-    existsSync(join(root, SOLO_FILE)) &&
-    !text.includes(SOLO_BLOCK)
+    soloSettings(root) !== null &&
+    !text.includes(soloBlockOf(root))
   )
     report.add(
       'SHAPE_SOLO',
@@ -273,7 +286,10 @@ export function checkShape(root: string, kind: Exclude<Kind, 'plugin'>, report: 
         ? `The ${SOLO_HEADINGS[0]} block isn't the current wording.`
         : `AGENTS.md has no ${SOLO_HEADINGS[0]} block.`,
       'Run `sidecut-sync --fix`, which writes the current block.',
-      { what: `Wrote the current ${SOLO_HEADINGS[0]} block.`, apply: withSoloBlock },
+      {
+        what: `Wrote the current ${SOLO_HEADINGS[0]} block.`,
+        apply: (have) => withSoloBlock(have, soloBlockOf(root)),
+      },
     );
 }
 

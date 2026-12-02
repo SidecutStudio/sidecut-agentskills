@@ -18,8 +18,10 @@ A repo with no answers file whose manifest points at a `SidecutStudio` repo is c
 
 | Item | Rule | Checked |
 | --- | --- | --- |
-| `solo-workflow.toml` | At the repo root; `required_checks` is the merge gate, includes `check`, and the release script reads it. `solo-workflow.local.toml` is ignored | yes |
-| AGENTS.md | Ends with the Sidecut Solo markers; the generator writes them empty, Solo project setup fills them, and the checker skips the text between them | yes |
+| `.solo/config.toml` | Written from Solo's commented template; `required_checks` is the merge gate, includes `check`, and the release script reads it. `.solo/*.local.toml` is ignored. A repo still on `solo-workflow.toml` (Solo before 0.49.0) is read the same for one release and reported as `SOLO_LEGACY` until `solo config --migrate` moves it | yes |
+| House-rules pack | Settings pin Sidecut Home's `house-rules` pack under `[[packs]]` (`path = "plugins/sidecut-home/assets/packs"`, `pack = "house-rules"`, `ref` a Home tag at or after the one the profile names); a public repo pins it in `.solo/config.local.toml` only, so the private source isn't published. `SOLO_PACKS` reports a repo that doesn't | advisory |
+| Packs | `solo packs` lists the rules a repo follows and the ones a change touches; plans cite them as `(pack: <id>, <path>)` and reviews check diffs against them | review |
+| AGENTS.md | Ends with the Sidecut Solo markers; the generator writes them empty, Solo project setup fills them with the block naming the settings file the repo keeps, and the checker skips the text between them | yes |
 | Studio docs | `pair-board.md` and Solo's context packs under `docs/context-packs/` sit beside the kind's doc set and aren't stray docs | yes |
 | Merging | Ask `solo` to deliver the change once the required checks pass on the latest commit | review |
 | Review level | Use the level Solo recommends for code review and `review_model` from the Solo settings | review |

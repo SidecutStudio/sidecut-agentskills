@@ -7,10 +7,11 @@ import {
   readFileSync,
   renameSync,
   rmdirSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { dirname, join, posix, relative } from 'node:path';
-import { SOLO_FILE } from '../sidecut-profile.ts';
+import { SOLO_FILE, SOLO_LEGACY_FILE } from '../sidecut-profile.ts';
 
 /**
  * The plugin layout (2.27.0): what a shipped plugin folder holds, and where each kind of file goes.
@@ -120,6 +121,8 @@ export type LayoutPlan = {
   moves: Move[];
   /** Old guide paths that keep a one-line pointer to their new home for one release. */
   pointers: { file: string; text: string }[];
+  /** Pointers an earlier sync left, whose release is over: removed once their new home exists. */
+  removes: string[];
   /** Text replaced in the repo's files once the moves are made, longest first. */
   replace: [string, string][];
   /** Files left where they are for the author, each with the reason. */
@@ -263,7 +266,7 @@ export function planLayout(
 ): LayoutPlan {
   const plugin = `plugins/${id}`;
   const pluginDir = join(root, plugin);
-  const plan: LayoutPlan = { moves: [], pointers: [], replace: [], listed: [] };
+  const plan: LayoutPlan = { moves: [], pointers: [], removes: [], replace: [], listed: [] };
   if (!existsSync(pluginDir)) return plan;
   const sourceDir = join(pluginDir, LEGACY_SOURCE);
   const sourceFiles = filesUnder(sourceDir);
@@ -306,6 +309,26 @@ export function planLayout(
   const isPointer = (file: string) =>
     file.endsWith('.md') &&
     /^This guide moved to `[^`]+`/.test(readFileSync(join(pluginDir, LEGACY_DATA, file), 'utf8'));
+  // A pointer an earlier Agentskills release's sync left has done its release (2.28.0): it goes
+  // once its target exists. A pointer a plugin wrote itself says when it goes, so it's listed.
+  for (const file of dataFiles.filter(isPointer)) {
+    const from = `${plugin}/${LEGACY_DATA}/${file}`;
+    const text = readFileSync(join(pluginDir, LEGACY_DATA, file), 'utf8');
+    const target = /^This guide moved to `([^`]+)`/.exec(text)?.[1];
+    const wrote = / in Agentskills (\d+)\.(\d+)\.\d+;/.exec(text);
+    const [major, minor] = version.split('.').map(Number);
+    const older =
+      wrote !== null &&
+      (Number(wrote[1]) < (major ?? 0) ||
+        (Number(wrote[1]) === major && Number(wrote[2]) < (minor ?? 0)));
+    if (!target || !existsSync(join(pluginDir, target))) continue;
+    if (older) plan.removes.push(from);
+    else if (!wrote)
+      plan.listed.push({
+        file: from,
+        why: `A pointer to ${target}; remove it when the release it was kept for is over.`,
+      });
+  }
   if (dataBlocked) {
     const live = dataFiles.filter((f) => !isPointer(f));
     if (live.length > 0)
@@ -463,6 +486,7 @@ function rewriteTargets(root: string, id: string): string[] {
     'vitest.config.ts',
     'lefthook.yml',
     SOLO_FILE,
+    SOLO_LEGACY_FILE,
   ].filter((f) => existsSync(join(root, f)));
   const under = (dir: string) => filesUnder(join(root, dir)).map((f) => `${dir}/${f}`);
   return [
@@ -512,6 +536,15 @@ function move(root: string, from: string, to: string): void {
   if (git.status !== 0 || !existsSync(join(root, to))) renameSync(join(root, from), join(root, to));
 }
 
+/** Removes a file with `git rm`, or from the disk when the repo doesn't track it. */
+function remove(root: string, file: string): void {
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')),
+  );
+  spawnSync('git', ['rm', '-q', '--', file], { cwd: root, env, encoding: 'utf8' });
+  if (existsSync(join(root, file))) unlinkSync(join(root, file));
+}
+
 /** Removes the folders the moves left empty, from the deepest up. */
 function dropEmpty(dir: string): void {
   if (!lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) return;
@@ -522,6 +555,7 @@ function dropEmpty(dir: string): void {
 /** Makes the moves, leaves the pointers and rewrites old paths; returns the files it rewrote. */
 export function applyLayout(root: string, id: string, plan: LayoutPlan): string[] {
   for (const { from, to } of plan.moves) move(root, from, to);
+  for (const file of plan.removes) remove(root, file);
   for (const { file, text } of plan.pointers) {
     mkdirSync(dirname(join(root, file)), { recursive: true });
     writeFileSync(join(root, file), text);

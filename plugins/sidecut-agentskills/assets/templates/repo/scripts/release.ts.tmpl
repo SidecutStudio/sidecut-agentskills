@@ -163,10 +163,12 @@ async function main() {
   };
   await assertMain();
 
-  // The merge gate: required_checks from the repo's solo-workflow.toml when it keeps one, otherwise
-  // the template's check.yml jobs.
-  const gate = join(root, 'solo-workflow.toml');
-  const policy = existsSync(gate)
+  // The merge gate: required_checks from the repo's .solo/config.toml (solo-workflow.toml before
+  // Solo 0.49.0) when it keeps one, otherwise the template's check.yml jobs.
+  const gate = ['.solo/config.toml', 'solo-workflow.toml']
+    .map((file) => join(root, file))
+    .find((file) => existsSync(file));
+  const policy = gate
     ? (parse(readFileSync(gate, 'utf8')) as { required_checks: string[] })
     : { required_checks: {{releaseChecks}} };
   const pages = json([

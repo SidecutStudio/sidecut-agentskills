@@ -4,6 +4,7 @@ node_modules/
 *.log
 eval-results/
 .env*
+.solo/*.local.toml
 solo-workflow.local.toml
 .claude/settings.local.json
 .codex/agents/

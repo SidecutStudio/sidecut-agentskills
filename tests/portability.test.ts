@@ -35,6 +35,7 @@ const BINARY = /\.(png|woff2)$/;
 /** The `sidecut` profile: the one place Sidecut Studio's own setup may be named. */
 const PROFILE = [
   'src/server/sidecut-profile.ts',
+  'src/server/check/solo.ts',
   `${plugin}/assets/profiles/sidecut.md`,
   `${plugin}/assets/templates/ci/sidecut/`,
   `${plugin}/assets/templates/solo/`,
@@ -50,10 +51,14 @@ const RULES: Rule[] = [
   },
   {
     what: "the workflow's settings file",
-    re: /\bsolo-workflow\.toml\b/,
+    re: /\bsolo-workflow\.toml\b|\.solo\/config(?:\.local)?\.toml\b/,
     allow: {
-      files: [`${plugin}/assets/templates/repo/scripts/release.ts.tmpl`, 'scripts/release.ts'],
-      why: 'the release scripts read their required checks from it only when a repo keeps one',
+      files: [
+        `${plugin}/assets/templates/repo/scripts/release.ts.tmpl`,
+        'scripts/release.ts',
+        `${plugin}/CHANGELOG.md`,
+      ],
+      why: 'the release scripts read their required checks from it only when a repo keeps one, and the CHANGELOG records when the profile moved it',
     },
   },
   {
