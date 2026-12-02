@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.28.1] - 2026-12-02
+
+### Fixed
+
+- `sidecut-check` and `sidecut-sync` started with `ERR_MODULE_NOT_FOUND` in every repo that installs this package, since 2.28.0's CLIs imported `smol-toml`, a dev dependency. The CLI bundles now keep only the package's declared dependencies external and bundle the rest, and a test fails a bundle that imports anything else.
+- `LEAK_LINK` no longer fails the house-rules pin `SOLO_PACKS` asks for: a `[[packs]]` `source` line in `.solo/config.toml` or `.solo/config.local.toml` that names Sidecut Home's repo. Any other mention of a private repo there still fails, and a public repo that commits the pin still gets `SOLO_PACKS_PUBLIC`.
+- Sync's list of AGENTS.md lines that name the layout before 2.27.0 matches `codex/agents/` only as a path, with its case, so `~/.codex/AGENTS.md` isn't listed, and leaves alone a line saying no Codex profiles ship.
+
 ## [2.28.0] - 2026-12-02
 
 ### Added

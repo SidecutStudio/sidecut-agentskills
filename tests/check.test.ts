@@ -3386,6 +3386,34 @@ describe('Solo settings in .solo/', () => {
     );
   });
 
+  test("the house-rules pin's source names Home's repo without a LEAK_LINK; other mentions still fail", () => {
+    const r = copy();
+    r.rm('.solo/config.local.toml');
+    // A hosted-only check.yml makes the repo public, so every file counts as public.
+    r.write(
+      '.github/workflows/check.yml',
+      'name: Check\non: [push]\njobs:\n  check:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: npm run check\n',
+    );
+    const leaks = () => {
+      const report = new Report();
+      checkRepo(r.root, report);
+      return report.problems.filter((p) => p.code === 'LEAK_LINK').map((p) => p.file);
+    };
+    r.append(
+      '.solo/config.toml',
+      '\n[[packs]]\nsource = "ssh://git@github.com/SidecutStudio/sidecut-home.git"\nref = "v0.9.0"\npath = "plugins/sidecut-home/assets/packs"\npack = "house-rules"\n',
+    );
+    expect(leaks()).toEqual([]);
+    r.append('.solo/config.toml', '# See https://github.com/SidecutStudio/sidecut-home/issues\n');
+    expect(leaks()).toEqual(['.solo/config.toml']);
+    r.edit('.solo/config.toml', (t) => t.replace(/# See https:[^\n]*\n/, ''));
+    r.append('README.md', '\nsource = "ssh://git@github.com/SidecutStudio/sidecut-home.git"\n');
+    expect(leaks()).toEqual(['README.md']);
+    r.edit('README.md', (t) => t.replace(/\nsource = "ssh:[^\n]*\n/, '\n'));
+    r.append('.solo/config.toml', 'url = "https://github.com/SidecutStudio/sidecut-home"\n');
+    expect(leaks()).toEqual(['.solo/config.toml']);
+  });
+
   test('a public repo is told to move a committed pin; a private one is not', () => {
     const r = copy();
     r.append('.solo/config.toml', `\n${r.read('.solo/config.local.toml')}`);

@@ -230,6 +230,21 @@ function metaParent(sourceDir: string, files: string[], id: string): string | nu
   return null;
 }
 
+/**
+ * Whether an AGENTS.md line names the layout before 2.27.0: a `server/` path, the `codex/agents/`
+ * folder as a path (case-sensitive, so `~/.codex/AGENTS.md` isn't it), the plugin's `agents/` folder,
+ * or Codex profiles the plugin ships (a line saying none ship, "no ... Codex profiles", is fine).
+ */
+export function namesOldLayout(line: string, plugin: string): boolean {
+  if (/(?:^|[\s`'"(/])server\/(?:data|src|index\.mjs)/.test(line)) return true;
+  if (/(?:^|[\s`'"(])(?:[\w.-]+\/)*codex\/agents\//.test(line)) return true;
+  if (line.includes(`${plugin}/agents/`)) return true;
+  return (
+    /\bCodex profiles?\b/i.test(line) &&
+    !/\b(?:no|none|never|without)\b[^.]*\bCodex profiles?\b/i.test(line)
+  );
+}
+
 /** AGENTS.md lines outside sync's marked blocks that still name the old layout, for the author. */
 function agentsLines(root: string, plugin: string): Listed[] {
   const file = join(root, 'AGENTS.md');
@@ -241,11 +256,7 @@ function agentsLines(root: string, plugin: string): Listed[] {
     .forEach((line, i) => {
       if (/<!--\s*[\w-]+:start\b/.test(line)) inBlock = true;
       else if (/<!--\s*[\w-]+:end\b/.test(line)) inBlock = false;
-      else if (
-        !inBlock &&
-        (/server\/(?:data|src|index\.mjs)|codex\/agents|Codex profile/i.test(line) ||
-          line.includes(`${plugin}/agents/`))
-      )
+      else if (!inBlock && namesOldLayout(line, plugin))
         listed.push({
           file: `AGENTS.md:${i + 1}`,
           why: 'Outside the blocks sync owns, it still names the layout before 2.27.0: update it by hand.',
