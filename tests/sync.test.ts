@@ -804,6 +804,7 @@ function legacyLayout(root: string): void {
     'from the bundled server/index.mjs or from server/src/.',
   );
   edit('biome.json', 'plugins/*/scripts/server.mjs', 'plugins/*/server/index.mjs');
+  edit('SECURITY.md', '`node` runs `scripts/server.mjs`', '`node` runs `server/index.mjs`');
   edit('tests/plugin.test.ts', "'scripts', 'server.mjs'", "'server', 'index.mjs'");
   write(
     root,
@@ -868,6 +869,7 @@ test('sync moves a plugin to the 2.27.0 layout, leaves pointers and lists what i
     'from the bundled scripts/server.mjs or from src/server/.',
   );
   expect(read(root, `${P}/skills/demo-status/SKILL.md`)).toContain('`references/notes-guide.md`');
+  expect(read(root, 'SECURITY.md')).toContain('`node` runs `scripts/server.mjs`');
   // git sees renames, so the move keeps each file's history.
   const status = spawnSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' });
   expect(status.stdout).toContain(`R  ${P}/server/index.mjs -> ${P}/scripts/server.mjs`);
@@ -933,6 +935,74 @@ test('a hook that builds the old server path from segments stops the data moves'
   expect(plan.listed.find((l) => l.file === `${P}/server/data/ (3 files)`)?.why).toContain(
     'hooks/read-guide.mjs',
   );
+});
+
+/** The plan for a legacy scaffold after `extra` is written, and the data files it listed. */
+function heldPlan(extra: Record<string, string>) {
+  const root = copy();
+  legacyLayout(root);
+  for (const [file, text] of Object.entries(extra)) {
+    const old = existsSync(join(root, file)) ? read(root, file) : '';
+    mkdirSync(join(root, file, '..'), { recursive: true });
+    write(root, file, `${old}${text}`);
+  }
+  const plan = planLayout(root, ID, ownVersion);
+  const held = plan.listed.find((l) => l.file === `plugins/${ID}/server/data/ (3 files)`);
+  return { plan, held };
+}
+
+test.each([
+  [
+    "a source file outside server/ that the server imports (Offloadr's shape)",
+    {
+      [`plugins/${ID}/server/src/index.ts`]: "\nexport * from '../../../../server/prompts.ts';\n",
+      'server/prompts.ts':
+        'export const prompt = (file: string) => pluginFile(`server/data/${file}`);\n',
+    },
+  ],
+  [
+    'a constant that names the folder',
+    {
+      [`plugins/${ID}/server/src/index.ts`]:
+        "\nconst DATA = 'data';\nexport const g = (n: string) => join(import.meta.dirname, DATA, `${n}.md`);\n",
+    },
+  ],
+  [
+    'segments joined by hand',
+    {
+      [`plugins/${ID}/server/src/index.ts`]:
+        "\nexport const g = (n: string) => [import.meta.dirname, 'data', n].join('/');\n",
+    },
+  ],
+  [
+    'a hook that names the folder as one segment',
+    {
+      [`plugins/${ID}/hooks/guide.mjs`]:
+        "const g = (n) => join(root, 'server/data', `${n}.md`);\nexport { g };\n",
+    },
+  ],
+  [
+    'a shell script in a skill',
+    {
+      [`plugins/${ID}/skills/demo-status/scripts/guide.sh`]:
+        '#!/bin/sh\ncat "$CLAUDE_PLUGIN_ROOT/server/data/$1.md"\n',
+    },
+  ],
+])('sync holds every data file when %s could read it by a worked-out name', (_, extra) => {
+  const { plan, held } = heldPlan(extra);
+  expect(plan.moves.filter((m) => m.from.includes('/server/data/'))).toEqual([]);
+  expect(plan.pointers).toEqual([]);
+  expect(held?.why).toBeTruthy();
+});
+
+test('a web address ending in /data, or a traversal guard, holds nothing back', () => {
+  const { plan, held } = heldPlan({
+    [`plugins/${ID}/server/src/index.ts`]:
+      "\nexport const api = 'https://api.example.com/v1/data';\nexport const safe = (rel: string) => !rel.startsWith('..') && rel !== '..';\n",
+  });
+  expect(held).toBeUndefined();
+  expect(plan.moves.map((m) => m.from)).toContain(`plugins/${ID}/server/data/notes-guide.md`);
+  expect(plan.moves.map((m) => m.from)).toContain(`plugins/${ID}/server/index.mjs`);
 });
 
 test('source that finds another file from import.meta keeps the server in place', () => {

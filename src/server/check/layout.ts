@@ -139,15 +139,49 @@ function escapingImport(sourceDir: string, files: string[]): string | null {
   return null;
 }
 
+/** A string literal that is a web address, left out before looking for the data folder. */
+const WEB_STRING = /(['"`])https?:\/\/[^'"`]*\1/g;
 /**
- * A path the code builds into its own data folder: `join(here, 'data')`, `'../data/x'`, a template
- * such as `${here}/data/${topic}.md`, or a readdir over it. A file read by a name the code works out
- * can't be found by its file name, so any of these keeps every file in server/data/ where it is.
+ * A path the bundle builds into its own data folder: `join(here, 'data')`, `'../data/x'`, a template
+ * such as `${here}/data/${topic}.md`, or a readdir over it. A bundle carries libraries whose own
+ * `"data"` keys mean nothing here, so it's read for these shapes only.
  */
 const DATA_PATH =
   /(?:join|resolve|URL)\s*\([^)]*['"`]\.{0,2}\/?data['"`/]|['"`][^'"`\s]*\/data(?:\/|['"`])|['"`]data\/|readdir(?:Sync)?\([^)]*data/i;
+/**
+ * The plugin's own source names its data folder at all: a quoted or path segment `data`, such as
+ * `const DATA = 'data'` or `[dir, 'data', name].join('/')`. A stream's `on('data')` event and a
+ * `["data"]` key aren't the folder. Sync holds every file rather than guess which name it builds.
+ */
+const DATA_MENTION = /['"`/]data(?:['"`/]|$)/m;
+const NOT_THE_FOLDER = /\.on\(\s*['"`]data['"`]|\[\s*['"`]data['"`]\s*\]/g;
+const mentionsData = (text: string) =>
+  DATA_MENTION.test(text.replace(WEB_STRING, "''").replace(NOT_THE_FOLDER, ''));
+const bundleBuildsData = (text: string) => DATA_PATH.test(text.replace(WEB_STRING, "''"));
 /** A hook or skill script that builds the old path from segments, which sync can't rewrite. */
 const SEGMENT_PATH = /['"`]server['"`]\s*,\s*['"`](?:data|index\.mjs|src)['"`]/;
+/** `server/data` not followed by one literal file name: a folder or a name the script works out. */
+const BUILT_OLD_PATH = /server\/data(?!\/[\w.-]+\.[A-Za-z0-9]+(?![\w$`{}]))/;
+
+/** Files outside the server's folder that its source imports, one level deep, read as its own. */
+function importedText(sourceDir: string, files: string[], root: string): string {
+  const texts: string[] = [];
+  for (const file of files) {
+    if (!/\.[cm]?[jt]sx?$/.test(file)) continue;
+    const text = readFileSync(join(sourceDir, file), 'utf8');
+    for (const m of text.matchAll(/(?:from\s+|import\s*\(\s*)['"](\.{1,2}\/[^'"]+)['"]/g)) {
+      const target = join(sourceDir, dirname(file), m[1] ?? '');
+      if (!relative(sourceDir, target).startsWith('..')) continue;
+      if (relative(root, target).startsWith('..')) continue;
+      for (const candidate of [target, `${target}.ts`, `${target}.js`, `${target}.mjs`])
+        if (existsSync(candidate) && lstatSync(candidate).isFile()) {
+          texts.push(readFileSync(candidate, 'utf8'));
+          break;
+        }
+    }
+  }
+  return texts.join('\n');
+}
 
 /** The known template line that finds the manifest from the server's source, before and after the move. */
 const MANIFEST_FROM_SOURCE = (id: string): [string, string][] =>
@@ -157,6 +191,11 @@ const MANIFEST_FROM_SOURCE = (id: string): [string, string][] =>
       `${q}../../plugins/${id}/.claude-plugin/plugin.json${q}`,
     ],
   ]) as [string, string][];
+/** The known SECURITY.md template line before 2.27.0, rewritten wherever it sits. */
+const SECURITY_LINE: [string, string] = [
+  '`node` runs `server/index.mjs`',
+  '`node` runs `scripts/server.mjs`',
+];
 const MANIFEST_COMMENT: [string, string] = [
   '// The Claude Code manifest, from the bundled server/index.mjs or from server/src/.',
   '// The Claude Code manifest, from the bundled scripts/server.mjs or from src/server/.',
@@ -178,6 +217,9 @@ function metaParent(sourceDir: string, files: string[], id: string): string | nu
     if (!text.includes('import.meta')) continue;
     for (const m of text.matchAll(/(from\s+|import\s*\(\s*)?['"`](\.\.\/[^'"`]*|\.\.)['"`]/g)) {
       if (m[1]) continue;
+      // A bare '..' compared or tested against, as in a path-traversal guard, is no path.
+      const before = text.slice(Math.max(0, (m.index ?? 0) - 16), m.index ?? 0);
+      if (m[2] === '..' && /(?:startsWith\(\s*|[!=]==?\s*)$/.test(before)) continue;
       if (!known.has(m[2] ?? '')) return `${file} finds ${m[2]} from import.meta`;
     }
   }
@@ -232,27 +274,35 @@ export function planLayout(
   const dataFiles = filesUnder(join(pluginDir, LEGACY_DATA));
   const taken = (to: string) => existsSync(join(root, to));
   const bundleFile = join(pluginDir, LEGACY_BUNDLE);
-  // With no source to read, the bundle is what the server runs, so it's what sync reads.
-  const serverText =
-    sourceFiles.length > 0
-      ? sourceText
-      : existsSync(bundleFile)
-        ? readFileSync(bundleFile, 'utf8')
-        : '';
+  const bundleText = existsSync(bundleFile) ? readFileSync(bundleFile, 'utf8') : '';
+  // What the server reads by name: its source, or the bundle when there's no source to read.
+  const serverText = sourceFiles.length > 0 ? sourceText : bundleText;
+  const outsideText = importedText(sourceDir, sourceFiles, root);
   const scripts = [
     ...filesUnder(join(pluginDir, 'hooks')).map((f) => join(pluginDir, 'hooks', f)),
+    ...filesUnder(join(pluginDir, 'scripts')).map((f) => join(pluginDir, 'scripts', f)),
     ...filesUnder(join(pluginDir, 'skills'))
       .filter((f) => f.split('/')[1] === 'scripts')
       .map((f) => join(pluginDir, 'skills', f)),
   ].filter((f) => /\.(?:[cm]?[jt]sx?|sh|py)$/.test(f));
-  const segmented = scripts.find((f) => SEGMENT_PATH.test(readFileSync(f, 'utf8')));
-  // The server finds its data by a path it builds, or a script builds the old path from segments:
-  // nothing in server/data/ can be moved without breaking it, and the server stays too.
-  const dataBlocked = DATA_PATH.test(serverText)
-    ? 'The server builds paths into its data folder, so a file it reads by a worked-out name could move.'
-    : segmented
-      ? `${relative(root, segmented)} builds the old server/ path from segments, which sync can't rewrite.`
-      : null;
+  const scriptText = (f: string) => readFileSync(f, 'utf8');
+  const segmented = scripts.find((f) => SEGMENT_PATH.test(scriptText(f)));
+  const built = scripts.find((f) => BUILT_OLD_PATH.test(scriptText(f)));
+  const escaping = escapingImport(sourceDir, sourceFiles);
+  // Anything that might find server/data/ by a name it works out holds every file there, and the
+  // server too: sync would rather list a file than move one the server still reads.
+  const dataBlocked =
+    mentionsData(sourceText) || mentionsData(outsideText)
+      ? "The server's source names its data folder, so a file it reads by a worked-out name could move."
+      : bundleBuildsData(bundleText)
+        ? 'The bundled server builds paths into its data folder, so a file it reads by a worked-out name could move.'
+        : escaping
+          ? `The server's source reaches outside server/src/ (${escaping}), where code sync doesn't read could find server/data/.`
+          : segmented
+            ? `${relative(root, segmented)} builds the old server/ path from segments, which sync can't rewrite.`
+            : built
+              ? `${relative(root, built)} names server/data/ without one literal file name, which sync can't rewrite.`
+              : null;
   const isPointer = (file: string) =>
     file.endsWith('.md') &&
     /^This guide moved to `[^`]+`/.test(readFileSync(join(pluginDir, LEGACY_DATA, file), 'utf8'));
@@ -330,8 +380,7 @@ export function planLayout(
     const left = dataFiles.filter((f) => !movedData.has(f) && !isPointer(f));
     const readsLeftData =
       left.length > 0 &&
-      (/['"`/]data['"`/]/.test(sourceText) ||
-        left.some((f) => sourceText.includes(f.split('/')[0] ?? f)));
+      (mentionsData(sourceText) || left.some((f) => sourceText.includes(f.split('/')[0] ?? f)));
     const escapes =
       escapingImport(sourceDir, sourceFiles) ?? metaParent(sourceDir, sourceFiles, id);
     const why =
@@ -375,6 +424,7 @@ export function planLayout(
         ["'server', 'index.mjs'", "'scripts', 'server.mjs'"],
         ...MANIFEST_FROM_SOURCE(id),
         MANIFEST_COMMENT,
+        SECURITY_LINE,
       );
     }
   }
@@ -443,7 +493,7 @@ function replacementsFor(
   if (file.startsWith(plugin)) return replace;
   return replace
     .map(([old, now]): [string, string] =>
-      old.startsWith('plugins/') || /['"]/.test(old) || old.startsWith('//')
+      old.startsWith('plugins/') || /['"`]/.test(old) || old.startsWith('//')
         ? [old, now]
         : now.startsWith(`${SERVER_SOURCE}`)
           ? [old, now]

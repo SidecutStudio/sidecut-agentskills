@@ -1899,6 +1899,52 @@ test('a pointer to the plugin root or a shared file may repeat across skills', (
   expect(report.advisories.filter((p) => p.code === 'SKILL_REPEATED_TEXT')).toEqual([]);
 });
 
+test("a skill's own reference may not repeat, a plugin-level guide in references/ may", () => {
+  const twoSkills = (line: string, own = false) => {
+    const repo = copy();
+    repo.edit(skillMd, (t) => t.replace('## Done when', `${line}\n## Done when`));
+    repo.write(
+      `${P}/skills/demo-other/SKILL.md`,
+      `---\nname: demo-other\ndescription: "Does the other thing."\n---\n\n# Other\n\n${line}\n## Done when\n\nDone.\n`,
+    );
+    if (own) {
+      repo.write(`${SKILL}/references/own-guide.md`, '# Own guide\n\nOnly this skill reads it.\n');
+      repo.write(
+        `${P}/skills/demo-other/references/own-guide.md`,
+        '# Own guide\n\nAnd this one.\n',
+      );
+    }
+    const report = new Report();
+    checkRepo(repo.root, report);
+    return report.advisories.filter((p) => p.code === 'SKILL_REPEATED_TEXT').length;
+  };
+  expect(
+    twoSkills(
+      '- Follow `references/user-input.md` from the loaded plugin root when the request needs a decision only the user can make.\n',
+    ),
+  ).toBe(0);
+  expect(
+    twoSkills(
+      '- Follow `references/own-guide.md` beside this skill when the request needs a decision only the user can make.\n',
+      true,
+    ),
+  ).toBe(1);
+});
+
+test('a second plugin building from the same src/server/ is noted once, bundle or not', () => {
+  for (const bundle of [false, true]) {
+    const repo = copy();
+    repo.write(
+      'plugins/zz-second/.mcp.json',
+      '{"mcpServers":{"zz":{"command":"node","args":["${CLAUDE_PLUGIN_ROOT}/scripts/server.mjs"]}}}\n',
+    );
+    if (bundle) repo.write('plugins/zz-second/scripts/server.mjs', 'export {};\n');
+    const report = new Report();
+    checkRepo(repo.root, report);
+    expect(report.notes.filter((n) => n.includes('both build from src/server/'))).toHaveLength(1);
+  }
+});
+
 // Whole-repo rules: kinds, shape, copies, owned facts, stale and dead text, bloat and weak copy.
 
 /** A clean app repo of the sidecut profile, with whatever files `extra` adds or replaces. */

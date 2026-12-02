@@ -90,6 +90,16 @@ export function listTools(bundle: string): Listing | null {
   };
 }
 
+/**
+ * A plugin whose local server is on the 2.27.0 layout: its bundle is in scripts/, or its MCP file
+ * names scripts/server.mjs before the first build has written it.
+ */
+function onLayoutServer(dir: string): boolean {
+  if (existsSync(join(dir, 'scripts', 'server.mjs'))) return true;
+  const mcp = join(dir, '.mcp.json');
+  return existsSync(mcp) && readFileSync(mcp, 'utf8').includes('scripts/server.mjs');
+}
+
 /** Checks the local MCP server: source, bundle drift and tool metadata. Returns the tool names, or null. */
 export function checkServer(pluginDir: string, root: string, report: Report): ServerTools | null {
   // The 2.27.0 layout builds src/server/ into scripts/server.mjs; until a plugin moves, server/src/
@@ -106,8 +116,7 @@ export function checkServer(pluginDir: string, root: string, report: Report): Se
     const plugins = join(root, 'plugins');
     const others = existsSync(plugins)
       ? readdirSync(plugins).filter(
-          (id) =>
-            id !== basename(pluginDir) && existsSync(join(plugins, id, 'scripts', 'server.mjs')),
+          (id) => id !== basename(pluginDir) && onLayoutServer(join(plugins, id)),
         )
       : [];
     // Said once, from the first plugin by name.

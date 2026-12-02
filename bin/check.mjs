@@ -2520,6 +2520,11 @@ function listTools(bundle) {
     tools: list.tools ?? []
   };
 }
+function onLayoutServer(dir) {
+  if (existsSync10(join10(dir, "scripts", "server.mjs"))) return true;
+  const mcp = join10(dir, ".mcp.json");
+  return existsSync10(mcp) && readFileSync10(mcp, "utf8").includes("scripts/server.mjs");
+}
 function checkServer(pluginDir, root2, report2) {
   const paths = serverPaths(root2, pluginDir);
   const source = paths.entry;
@@ -2530,7 +2535,7 @@ function checkServer(pluginDir, root2, report2) {
   if (!paths.legacy) {
     const plugins = join10(root2, "plugins");
     const others = existsSync10(plugins) ? readdirSync6(plugins).filter(
-      (id) => id !== basename4(pluginDir) && existsSync10(join10(plugins, id, "scripts", "server.mjs"))
+      (id) => id !== basename4(pluginDir) && onLayoutServer(join10(plugins, id))
     ) : [];
     if (others.length > 0 && others.every((id) => id > basename4(pluginDir)))
       report2.notes.push(

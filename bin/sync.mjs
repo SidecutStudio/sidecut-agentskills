@@ -206,14 +206,42 @@ function escapingImport(sourceDir, files) {
   }
   return null;
 }
+var WEB_STRING = /(['"`])https?:\/\/[^'"`]*\1/g;
 var DATA_PATH = /(?:join|resolve|URL)\s*\([^)]*['"`]\.{0,2}\/?data['"`/]|['"`][^'"`\s]*\/data(?:\/|['"`])|['"`]data\/|readdir(?:Sync)?\([^)]*data/i;
+var DATA_MENTION = /['"`/]data(?:['"`/]|$)/m;
+var NOT_THE_FOLDER = /\.on\(\s*['"`]data['"`]|\[\s*['"`]data['"`]\s*\]/g;
+var mentionsData = (text) => DATA_MENTION.test(text.replace(WEB_STRING, "''").replace(NOT_THE_FOLDER, ""));
+var bundleBuildsData = (text) => DATA_PATH.test(text.replace(WEB_STRING, "''"));
 var SEGMENT_PATH = /['"`]server['"`]\s*,\s*['"`](?:data|index\.mjs|src)['"`]/;
+var BUILT_OLD_PATH = /server\/data(?!\/[\w.-]+\.[A-Za-z0-9]+(?![\w$`{}]))/;
+function importedText(sourceDir, files, root2) {
+  const texts = [];
+  for (const file of files) {
+    if (!/\.[cm]?[jt]sx?$/.test(file)) continue;
+    const text = readFileSync(join(sourceDir, file), "utf8");
+    for (const m of text.matchAll(/(?:from\s+|import\s*\(\s*)['"](\.{1,2}\/[^'"]+)['"]/g)) {
+      const target = join(sourceDir, dirname(file), m[1] ?? "");
+      if (!relative(sourceDir, target).startsWith("..")) continue;
+      if (relative(root2, target).startsWith("..")) continue;
+      for (const candidate of [target, `${target}.ts`, `${target}.js`, `${target}.mjs`])
+        if (existsSync(candidate) && lstatSync(candidate).isFile()) {
+          texts.push(readFileSync(candidate, "utf8"));
+          break;
+        }
+    }
+  }
+  return texts.join("\n");
+}
 var MANIFEST_FROM_SOURCE = (id2) => ['"', "'"].flatMap((q) => [
   [
     `${q}../../.claude-plugin/plugin.json${q}`,
     `${q}../../plugins/${id2}/.claude-plugin/plugin.json${q}`
   ]
 ]);
+var SECURITY_LINE = [
+  "`node` runs `server/index.mjs`",
+  "`node` runs `scripts/server.mjs`"
+];
 var MANIFEST_COMMENT = [
   "// The Claude Code manifest, from the bundled server/index.mjs or from server/src/.",
   "// The Claude Code manifest, from the bundled scripts/server.mjs or from src/server/."
@@ -230,6 +258,8 @@ function metaParent(sourceDir, files, id2) {
     if (!text.includes("import.meta")) continue;
     for (const m of text.matchAll(/(from\s+|import\s*\(\s*)?['"`](\.\.\/[^'"`]*|\.\.)['"`]/g)) {
       if (m[1]) continue;
+      const before = text.slice(Math.max(0, (m.index ?? 0) - 16), m.index ?? 0);
+      if (m[2] === ".." && /(?:startsWith\(\s*|[!=]==?\s*)$/.test(before)) continue;
       if (!known.has(m[2] ?? "")) return `${file} finds ${m[2]} from import.meta`;
     }
   }
@@ -262,13 +292,19 @@ function planLayout(root2, id2, version, options = {}) {
   const dataFiles = filesUnder(join(pluginDir, LEGACY_DATA));
   const taken = (to) => existsSync(join(root2, to));
   const bundleFile = join(pluginDir, LEGACY_BUNDLE);
-  const serverText = sourceFiles.length > 0 ? sourceText : existsSync(bundleFile) ? readFileSync(bundleFile, "utf8") : "";
+  const bundleText = existsSync(bundleFile) ? readFileSync(bundleFile, "utf8") : "";
+  const serverText = sourceFiles.length > 0 ? sourceText : bundleText;
+  const outsideText = importedText(sourceDir, sourceFiles, root2);
   const scripts = [
     ...filesUnder(join(pluginDir, "hooks")).map((f) => join(pluginDir, "hooks", f)),
+    ...filesUnder(join(pluginDir, "scripts")).map((f) => join(pluginDir, "scripts", f)),
     ...filesUnder(join(pluginDir, "skills")).filter((f) => f.split("/")[1] === "scripts").map((f) => join(pluginDir, "skills", f))
   ].filter((f) => /\.(?:[cm]?[jt]sx?|sh|py)$/.test(f));
-  const segmented = scripts.find((f) => SEGMENT_PATH.test(readFileSync(f, "utf8")));
-  const dataBlocked = DATA_PATH.test(serverText) ? "The server builds paths into its data folder, so a file it reads by a worked-out name could move." : segmented ? `${relative(root2, segmented)} builds the old server/ path from segments, which sync can't rewrite.` : null;
+  const scriptText = (f) => readFileSync(f, "utf8");
+  const segmented = scripts.find((f) => SEGMENT_PATH.test(scriptText(f)));
+  const built = scripts.find((f) => BUILT_OLD_PATH.test(scriptText(f)));
+  const escaping = escapingImport(sourceDir, sourceFiles);
+  const dataBlocked = mentionsData(sourceText) || mentionsData(outsideText) ? "The server's source names its data folder, so a file it reads by a worked-out name could move." : bundleBuildsData(bundleText) ? "The bundled server builds paths into its data folder, so a file it reads by a worked-out name could move." : escaping ? `The server's source reaches outside server/src/ (${escaping}), where code sync doesn't read could find server/data/.` : segmented ? `${relative(root2, segmented)} builds the old server/ path from segments, which sync can't rewrite.` : built ? `${relative(root2, built)} names server/data/ without one literal file name, which sync can't rewrite.` : null;
   const isPointer = (file) => file.endsWith(".md") && /^This guide moved to `[^`]+`/.test(readFileSync(join(pluginDir, LEGACY_DATA, file), "utf8"));
   if (dataBlocked) {
     const live = dataFiles.filter((f) => !isPointer(f));
@@ -326,7 +362,7 @@ function planLayout(root2, id2, version, options = {}) {
   const hasServer = sourceFiles.length > 0 || existsSync(join(root2, bundle));
   if (hasServer) {
     const left2 = dataFiles.filter((f) => !movedData.has(f) && !isPointer(f));
-    const readsLeftData = left2.length > 0 && (/['"`/]data['"`/]/.test(sourceText) || left2.some((f) => sourceText.includes(f.split("/")[0] ?? f)));
+    const readsLeftData = left2.length > 0 && (mentionsData(sourceText) || left2.some((f) => sourceText.includes(f.split("/")[0] ?? f)));
     const escapes = escapingImport(sourceDir, sourceFiles) ?? metaParent(sourceDir, sourceFiles, id2);
     const why = options.server === false ? "The plugin ships beside other work, whose src/ is its own." : sourceFiles.length === 0 ? "There is no server/src/ to build it from." : existsSync(join(root2, "src")) ? "The repo already keeps its own code in src/." : escapes ? `Its source reaches outside server/src/ (${escapes}).` : dataBlocked ? dataBlocked : readsLeftData ? "Its source reads server/data/, which keeps files sync left." : null;
     if (why) {
@@ -355,7 +391,8 @@ function planLayout(root2, id2, version, options = {}) {
         [LEGACY_LICENCES, SERVER_LICENCES],
         ["'server', 'index.mjs'", "'scripts', 'server.mjs'"],
         ...MANIFEST_FROM_SOURCE(id2),
-        MANIFEST_COMMENT
+        MANIFEST_COMMENT,
+        SECURITY_LINE
       );
     }
   }
@@ -405,7 +442,7 @@ function replacementsFor(file, id2, replace) {
   const plugin = `plugins/${id2}/`;
   if (file.startsWith(plugin)) return replace;
   return replace.map(
-    ([old, now]) => old.startsWith("plugins/") || /['"]/.test(old) || old.startsWith("//") ? [old, now] : now.startsWith(`${SERVER_SOURCE}`) ? [old, now] : [`${plugin}${old}`, `${plugin}${now}`]
+    ([old, now]) => old.startsWith("plugins/") || /['"`]/.test(old) || old.startsWith("//") ? [old, now] : now.startsWith(`${SERVER_SOURCE}`) ? [old, now] : [`${plugin}${old}`, `${plugin}${now}`]
   ).sort((a, b) => b[0].length - a[0].length);
 }
 function move(root2, from, to) {
@@ -2743,6 +2780,11 @@ function listTools(bundle) {
     tools: list.tools ?? []
   };
 }
+function onLayoutServer(dir) {
+  if (existsSync10(join10(dir, "scripts", "server.mjs"))) return true;
+  const mcp = join10(dir, ".mcp.json");
+  return existsSync10(mcp) && readFileSync10(mcp, "utf8").includes("scripts/server.mjs");
+}
 function checkServer(pluginDir, root2, report) {
   const paths = serverPaths(root2, pluginDir);
   const source = paths.entry;
@@ -2753,7 +2795,7 @@ function checkServer(pluginDir, root2, report) {
   if (!paths.legacy) {
     const plugins = join10(root2, "plugins");
     const others = existsSync10(plugins) ? readdirSync6(plugins).filter(
-      (id2) => id2 !== basename4(pluginDir) && existsSync10(join10(plugins, id2, "scripts", "server.mjs"))
+      (id2) => id2 !== basename4(pluginDir) && onLayoutServer(join10(plugins, id2))
     ) : [];
     if (others.length > 0 && others.every((id2) => id2 > basename4(pluginDir)))
       report.notes.push(

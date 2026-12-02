@@ -2,10 +2,12 @@
 // config. Their `codex` and `claude` commands must name a throwaway home (CODEX_HOME,
 // CLAUDE_CONFIG_DIR) in the command itself, and they never read ~/.codex, ~/.claude or
 // ~/.claude.json directly. Those hold sign-ins and MCP settings, and `codex mcp list` /
-// `codex mcp get` print the tokens in them. Claude Code and Codex both send a subagent's name as
-// agent_type. Since 2.27.0 the reviewer starts as a general subagent, so every subagent is held to
-// the rule while this plugin is enabled; a call without agent_type, from the main session, passes
-// untouched. A denied call says what to run instead.
+// `codex mcp get` print the tokens in them. Since 2.27.0 the reviewer starts as a general
+// subagent, so a call counts as a subagent's when it carries a non-empty agent_id (Claude Code
+// sends one only inside a subagent or teammate), or when its agent_type names one of this plugin's
+// own roles (Codex's form). A main session started with --agent carries agent_type but no agent_id,
+// and passes, as do Claude Code's own statusline-setup and claude-code-guide agents, whose job is
+// the user's config. A denied call says what to run instead.
 import { homedir } from 'node:os';
 import { basename, resolve } from 'node:path';
 
@@ -150,8 +152,18 @@ function problem(line, env, cwd, inherited = {}) {
 }
 
 // What the tool call would touch: a shell line, or a path a file tool reads.
+// Claude Code's built-in agents that read the user's settings as their job.
+const HOST_AGENTS = new Set(['statusline-setup', 'claude-code-guide']);
+const OWN_ROLE = /^(?:sidecut-agentskills:|agentskills_)/;
+
+function subagent(input) {
+  const type = String(input.agent_type ?? '').trim();
+  if (HOST_AGENTS.has(type)) return false;
+  return String(input.agent_id ?? '').trim() !== '' || OWN_ROLE.test(type);
+}
+
 function check(input, env) {
-  if (String(input.agent_type ?? '').trim() === '') return undefined;
+  if (!subagent(input)) return undefined;
   const tool = input.tool_input ?? {};
   const cwd = input.cwd ?? process.cwd();
   if (typeof tool.command === 'string') return problem(tool.command, env, cwd);

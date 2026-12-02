@@ -370,7 +370,7 @@ Use ordinary Markdown. Keep examples realistic and references easy to find. Supp
 | Model | A skill that starts a reviewer picks its model from the change's review level, as the repo's own workflow sets it (standard when it sets none): no reviewer at light, a cheaper model such as `sonnet` at standard, the parent's at deep | review |
 | Body | `# <Role>`, a paragraph that says it is a subagent's prompt and states its limits, then `## Steps` and `## Return`; no frontmatter | review |
 | Limits | A general subagent gets the parent's tools, so the prompt's limits are instructions, not a sandbox, and it says so | review |
-| Host config | A subagent that tries a plugin in a host runs `codex` and `claude` only with `CODEX_HOME` or `CLAUDE_CONFIG_DIR` set to an empty folder in the same command, and never reads the user's own host config. Agentskills holds every subagent to it while it's enabled, through its `pre-tool-use-host-home.mjs` hook, which both hosts run with the subagent's name; the main session passes untouched | review |
+| Host config | A subagent that tries a plugin in a host runs `codex` and `claude` only with `CODEX_HOME` or `CLAUDE_CONFIG_DIR` set to an empty folder in the same command, and never reads the user's own host config. Agentskills holds subagents to it while it's enabled, through its `pre-tool-use-host-home.mjs` hook: a call with an `agent_id` (Claude Code's subagents and teammates) or one of the plugin's own role names (Codex). A main session started with `--agent`, and Claude Code's `statusline-setup` and `claude-code-guide` agents, pass | review |
 
 ## Evals
 
