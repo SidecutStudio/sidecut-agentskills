@@ -26,8 +26,8 @@ test('no skill ends a review in chat without offering the follow-ups', () => {
 });
 
 test('the guides carry the format test and the follow-up rule', () => {
-  const visual = read('server/data/visual-reports.md');
+  const visual = read('references/visual-reports.md');
   expect(visual).toContain('5 or more findings');
   expect(visual).not.toContain('ordinary tool development');
-  expect(read('server/data/user-input.md')).toContain('## Offer follow-ups');
+  expect(read('references/user-input.md')).toContain('## Offer follow-ups');
 });

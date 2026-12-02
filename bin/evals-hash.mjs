@@ -1,4 +1,4 @@
-// plugins/sidecut-agentskills/server/src/check/evals-stamp.ts
+// src/server/check/evals-stamp.ts
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, sep } from "node:path";

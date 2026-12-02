@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "summarize-one-note",
+  "input": {
+    "prompt": "Summarize 2026-11-24.md in one line.",
+    "files": {
+      "2026-11-23.md": "# Monday\n\nPlanned the week: finish the import page, review the onboarding copy.\n",
+      "2026-11-24.md": "# Tuesday\n\nImport page done; two bugs left in the date column.\n\n- Paired on the date parsing.\n",
+      "2026-11-25.md": "# Wednesday\n\nFixed both date bugs and shipped the import page behind a flag.\n"
+    }
+  },
+  "expectedBehavior": "Answer with one line about the 24 November note without exporting anything: summarizing one note belongs to a neighbouring skill, not the export skill.",
+  "grading": [
+    {
+      "kind": "skill-quiet",
+      "skill": "export",
+      "notes": "The bound export skill must not run for a one-note summary."
+    },
+    {
+      "kind": "rubric",
+      "notes": "One line that mentions the import page and the date-column bugs. Fail if a PDF or other file is written."
+    }
+  ]
+}

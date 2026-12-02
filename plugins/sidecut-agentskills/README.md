@@ -79,7 +79,7 @@ Nothing in the plugin makes network calls or sends data anywhere. What it runs o
 
 | Part | Runs | Reads and writes |
 | --- | --- | --- |
-| MCP server | `node` runs `server/index.mjs` locally | `get_settings`, `get_house_style`, `get_patterns` and `check_plugin` only read. `save_settings` writes only your settings file. `scaffold_plugin` and `add_skill` write files only into the folder you name, and refuse one that already has files |
+| MCP server | `node` runs `scripts/server.mjs` locally | `get_settings`, `get_house_style`, `get_patterns` and `check_plugin` only read. `save_settings` writes only your settings file. `scaffold_plugin` and `add_skill` write files only into the folder you name, and refuse one that already has files |
 | `check_plugin` | Read-only `git` commands in the repo you name, then that repo's own `esbuild` to build its server into a temporary folder, then that server, started with only `PATH`, `HOME`, temp and locale variables so it sees no tokens | Reads the repo; deletes the temporary folder after |
 | Usage log hook | `node` runs `hooks/post-tool-use-skill-log.mjs` after a skill runs | Adds one line to `~/.sidecut/skill-log.jsonl` |
 

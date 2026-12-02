@@ -3,8 +3,9 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { checkRepo, identify } from '../plugins/sidecut-agentskills/server/src/check/repo.ts';
-import { keepCovers, Report } from '../plugins/sidecut-agentskills/server/src/check/report.ts';
+import { applyLayout, planLayout } from '../src/server/check/layout.ts';
+import { checkRepo, identify } from '../src/server/check/repo.ts';
+import { keepCovers, Report } from '../src/server/check/report.ts';
 import {
   applySync,
   BLOCK_FILES,
@@ -17,14 +18,15 @@ import {
   pluginSharedFiles,
   pluginSyncFiles,
   SETUP_FILE,
-} from '../plugins/sidecut-agentskills/server/src/check/sync.ts';
-import { ownVersion } from '../plugins/sidecut-agentskills/server/src/scaffold.ts';
+} from '../src/server/check/sync.ts';
+import { ownVersion } from '../src/server/scaffold.ts';
 
 const usage = `Usage: sidecut-sync [<repo>] [--check] [--force] [--fix]
 
-Brings a plugin repo up to date with Agentskills: the files it owns, the blocks marked
-agentskills:start (sidecut:start in older and Sidecut repos), and the shared tool versions in
-package.json. Uses the installed, pinned version of Agentskills. Paths and rules listed under
+Brings a plugin repo up to date with Agentskills: the plugin layout (2.27.0: guides in references/,
+kits in assets/, the bundled server in scripts/, its source in src/server/), the files it owns, the
+blocks marked agentskills:start (sidecut:start in older and Sidecut repos), and the shared tool
+versions in package.json. Uses the installed, pinned version of Agentskills. Paths and rules listed under
 agentskills.keep (or sidecut.keep) in package.json are left alone.
 
   --check    change nothing; list what would change and exit 1 if anything would
@@ -127,6 +129,24 @@ if (scope === 'beside')
     `Syncing ${id} and the repo files that already follow the template: the repo ships it beside other work.`,
   );
 
+// The plugin layout (2.27.0) comes first: the rest of sync reads and writes the files at their new
+// paths. Beside other work the server's source stays put, since the repo's own src/ is its own.
+const layout = planLayout(root, id, ownVersion, { server: scope === 'whole' });
+if (layout.moves.length > 0) {
+  if (values.check) {
+    for (const { from, to } of layout.moves) console.log(`Would move ${from} to ${to}`);
+    for (const { file } of layout.pointers) console.log(`Would leave a pointer at ${file}`);
+  } else {
+    // The moves rewrite old paths across the repo, so every file has to be committed first.
+    guard(['.']);
+    applyLayout(root, id, layout);
+    for (const { from, to } of layout.moves) console.log(`Moved ${from} to ${to}`);
+    for (const { file } of layout.pointers)
+      console.log(`Left a one-line pointer at ${file} for one release`);
+  }
+}
+for (const { file, why } of layout.listed) console.log(`Left for you: ${file}: ${why}`);
+
 const keys = Object.keys(who.keep);
 // A file is kept by its path, by `REPO_SYNC <file>`, or by the plugin rule that reports it.
 const changes = planSync(root, { id, repo: who.repo, version: ownVersion, scope }, (file, code) =>
@@ -137,22 +157,25 @@ const changes = planSync(root, { id, repo: who.repo, version: ownVersion, scope 
 );
 
 // Never overwrite work that isn't committed yet: git couldn't bring it back. This runs once, before
-// anything changes, so the move to a newer release below doesn't count as someone's edit.
-guard([
-  ...OWNED_FILES,
-  ...BLOCK_FILES,
-  SETUP_FILE,
-  pluginOwnedFile(id),
-  ...pluginSharedFiles(id),
-  ...pluginSyncFiles(id),
-  ...guideMoveFiles(root, id),
-  ...changes.filter(({ file }) => file.startsWith('evals/')).map(({ file }) => file),
-  'package.json',
-  lockfileOf(root),
-  ...(values.fix ? planFixes().map((f) => f.file) : []),
-]);
+// anything changes, so the move to a newer release below doesn't count as someone's edit. The layout
+// moves above are this run's own, and already passed the guard.
+if (layout.moves.length === 0 || values.check)
+  guard([
+    ...OWNED_FILES,
+    ...BLOCK_FILES,
+    SETUP_FILE,
+    pluginOwnedFile(id),
+    ...pluginSharedFiles(id),
+    ...pluginSyncFiles(id),
+    ...guideMoveFiles(root, id),
+    ...changes.filter(({ file }) => file.startsWith('evals/')).map(({ file }) => file),
+    'package.json',
+    lockfileOf(root),
+    ...(values.fix ? planFixes().map((f) => f.file) : []),
+  ]);
 
 if (changes.length === 0) {
+  if (layout.moves.length > 0 && values.check) process.exit(1);
   console.log(`Up to date with sidecut-agentskills v${ownVersion}.`);
   const fixed = values.fix && runFixes(true);
   process.exit(values.check && fixed ? 1 : 0);

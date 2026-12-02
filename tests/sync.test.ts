@@ -7,14 +7,16 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, test } from 'vitest';
-import { checkRepo } from '../plugins/sidecut-agentskills/server/src/check/repo.ts';
-import { Report } from '../plugins/sidecut-agentskills/server/src/check/report.ts';
+import { planLayout } from '../src/server/check/layout.ts';
+import { checkRepo } from '../src/server/check/repo.ts';
+import { Report } from '../src/server/check/report.ts';
 import {
   applySync,
   installCommand,
@@ -23,9 +25,9 @@ import {
   newer,
   planSync,
   usesBun,
-} from '../plugins/sidecut-agentskills/server/src/check/sync.ts';
-import { pluginStarterEvals } from '../plugins/sidecut-agentskills/server/src/eval-fixtures.ts';
-import { ownVersion, scaffoldPlugin } from '../plugins/sidecut-agentskills/server/src/scaffold.ts';
+} from '../src/server/check/sync.ts';
+import { pluginStarterEvals } from '../src/server/eval-examples.ts';
+import { ownVersion, scaffoldPlugin } from '../src/server/scaffold.ts';
 
 const ID = 'sidecut-demo';
 const vars = { id: ID, repo: ID, version: ownVersion };
@@ -129,7 +131,7 @@ test('a changed owned file goes back to the Sidecut copy', () => {
 
 test('sync restores the packaged user-input guide from its source', () => {
   const root = copy();
-  const guide = `plugins/${ID}/server/data/user-input.md`;
+  const guide = `plugins/${ID}/references/user-input.md`;
   rmSync(join(root, guide));
   expect(files(root)).toEqual([guide]);
   applySync(root, planSync(root, vars));
@@ -138,43 +140,47 @@ test('sync restores the packaged user-input guide from its source', () => {
 
 test('a plugin with the visual-reports guide gets its build guide and the shared copies', () => {
   const root = copy();
-  const data = `plugins/${ID}/server/data`;
-  const shared = join(import.meta.dirname, '../plugins/sidecut-agentskills/server/data');
-  mkdirSync(join(root, data), { recursive: true });
-  write(root, `${data}/visual-reports.md`, '# Visual reports\n\nAn older copy.\n');
-  write(root, `${data}/visual-report.css`, ':root {}\n');
+  const plugin = `plugins/${ID}`;
+  const shared = join(import.meta.dirname, '../plugins/sidecut-agentskills');
+  const homes = {
+    'visual-reports.md': 'references/visual-reports.md',
+    'visual-report-build.md': 'assets/visual-report/visual-report-build.md',
+    'visual-report.css': 'assets/visual-report/visual-report.css',
+  };
+  mkdirSync(join(root, plugin, 'assets', 'visual-report'), { recursive: true });
+  write(root, `${plugin}/${homes['visual-reports.md']}`, '# Visual reports\n\nAn older copy.\n');
+  write(root, `${plugin}/${homes['visual-report.css']}`, ':root {}\n');
   expect(files(root).sort()).toEqual(
-    [
-      `${data}/visual-report-build.md`,
-      `${data}/visual-report.css`,
-      `${data}/visual-reports.md`,
-    ].sort(),
+    Object.values(homes)
+      .map((h) => `${plugin}/${h}`)
+      .sort(),
   );
   applySync(root, planSync(root, vars));
-  for (const name of ['visual-reports.md', 'visual-report-build.md', 'visual-report.css'])
-    expect(read(root, `${data}/${name}`), name).toBe(readFileSync(join(shared, name), 'utf8'));
+  for (const home of Object.values(homes))
+    expect(read(root, `${plugin}/${home}`), home).toBe(readFileSync(join(shared, home), 'utf8'));
   expect(planSync(root, vars)).toEqual([]);
 });
 
 test('a plugin without the visual-reports guide gets no build guide', () => {
   const root = copy();
-  expect(existsSync(join(root, `plugins/${ID}/server/data/visual-reports.md`))).toBe(false);
-  expect(files(root)).not.toContain(`plugins/${ID}/server/data/visual-report-build.md`);
+  expect(existsSync(join(root, `plugins/${ID}/references/visual-reports.md`))).toBe(false);
+  expect(files(root)).not.toContain(`plugins/${ID}/assets/visual-report/visual-report-build.md`);
 });
 
 test('sync moves the guide from its old name and points the skills at the new one', () => {
   const root = copy();
-  const guide = `plugins/${ID}/server/data/user-input.md`;
+  const guide = `plugins/${ID}/references/user-input.md`;
   const old = `plugins/${ID}/server/data/owner-input.md`;
   const skills = readdirSync(join(root, `plugins/${ID}/skills`));
   const skill = `plugins/${ID}/skills/${skills[0]}/SKILL.md`;
+  mkdirSync(join(root, `plugins/${ID}/server/data`), { recursive: true });
   write(root, old, read(root, guide));
   rmSync(join(root, guide));
   write(root, skill, `${read(root, skill)}\nFollow \`server/data/owner-input.md\`.\n`);
   applySync(root, planSync(root, vars));
   expect(existsSync(join(root, old))).toBe(false);
   expect(read(root, guide)).toBe(read(base, guide));
-  expect(read(root, skill)).toContain('Follow `server/data/user-input.md`.');
+  expect(read(root, skill)).toContain('Follow `references/user-input.md`.');
   expect(read(root, skill)).not.toContain('owner-input.md');
   expect(planSync(root, vars)).toEqual([]);
 });
@@ -420,7 +426,7 @@ test('a plugin made before Antigravity support gets its files and the new usage 
   expect(applySync(root, planSync(root, vars))).toEqual([]);
   expect(planSync(root, vars)).toEqual([]);
   expect(JSON.parse(read(root, `${P}/mcp_config.json`))).toEqual({
-    mcpServers: { demo: { command: 'node', args: ['${PLUGIN_ROOT}/server/index.mjs'] } },
+    mcpServers: { demo: { command: 'node', args: ['${PLUGIN_ROOT}/scripts/server.mjs'] } },
   });
   const manifest = JSON.parse(read(root, `${P}/.antigravity-plugin/plugin.json`));
   const claude = JSON.parse(read(root, `${P}/.claude-plugin/plugin.json`));
@@ -765,4 +771,89 @@ test('sidecut-sync protects bun.lock, keeps packageManager, and runs bun install
   expect(updatedPkg.devDependencies['sidecut-agentskills']).toBe(
     `github:SidecutStudio/sidecut-agentskills#v${ownVersion}`,
   );
+});
+
+/** Puts a fresh scaffold back on the layout before 2.27.0, with a guide and a data file of its own. */
+function legacyLayout(root: string): void {
+  const p = join(root, 'plugins', ID);
+  const move = (from: string, to: string) => {
+    mkdirSync(join(to, '..'), { recursive: true });
+    renameSync(from, to);
+  };
+  move(join(p, 'references', 'user-input.md'), join(p, 'server', 'data', 'user-input.md'));
+  rmSync(join(p, 'references'), { recursive: true });
+  move(join(root, 'src', 'server'), join(p, 'server', 'src'));
+  rmSync(join(root, 'src'), { recursive: true });
+  // The scaffold carries no bundle until it is built; a stand-in is enough to move.
+  write(root, `plugins/${ID}/server/index.mjs`, 'export {};\n');
+  write(root, `plugins/${ID}/server/THIRD_PARTY_LICENSES.txt`, '\n');
+  const edit = (file: string, from: string, to: string) =>
+    write(root, file, read(root, file).replaceAll(from, to));
+  for (const f of ['.mcp.json', 'mcp.json', 'mcp_config.json'])
+    edit(`plugins/${ID}/${f}`, 'scripts/server.mjs', 'server/index.mjs');
+  edit('tsconfig.json', '"src"', '"plugins/*/server/src"');
+  edit('biome.json', 'plugins/*/scripts/server.mjs', 'plugins/*/server/index.mjs');
+  edit('tests/plugin.test.ts', "'scripts', 'server.mjs'", "'server', 'index.mjs'");
+  write(
+    root,
+    `plugins/${ID}/server/data/notes-guide.md`,
+    '# Notes guide\n\nHow notes are named.\n',
+  );
+  write(root, `plugins/${ID}/server/data/pool.json`, '{}\n');
+  const skill = `plugins/${ID}/skills/demo-status/SKILL.md`;
+  edit(
+    skill,
+    '## Done when',
+    'Follow `server/data/notes-guide.md` from the loaded plugin root.\n\n## Done when',
+  );
+}
+
+test('sync moves a plugin to the 2.27.0 layout, leaves pointers and lists what it does not know', () => {
+  const root = copy();
+  legacyLayout(root);
+  const P = `plugins/${ID}`;
+  const plan = planLayout(root, ID, ownVersion);
+  expect(plan.moves).toContainEqual({
+    from: `${P}/server/index.mjs`,
+    to: `${P}/scripts/server.mjs`,
+  });
+  expect(plan.moves).toContainEqual({
+    from: `${P}/server/src/index.ts`,
+    to: 'src/server/index.ts',
+  });
+  expect(plan.listed.map((l) => l.file)).toEqual([`${P}/server/data/pool.json`]);
+  git(root, 'init', '-q');
+  git(root, 'add', '-A');
+  git(root, 'commit', '-qm', 'old layout');
+  const check = cli(root, '--check');
+  expect(check.status).toBe(1);
+  expect(check.stdout).toContain(`Would move ${P}/server/index.mjs to ${P}/scripts/server.mjs`);
+  expect(existsSync(join(root, P, 'server', 'index.mjs'))).toBe(true);
+  const synced = cli(root);
+  expect(synced.stderr).toBe('');
+  expect(synced.status).toBe(0);
+  expect(synced.stdout).toContain(`Left for you: ${P}/server/data/pool.json`);
+  for (const file of [
+    `${P}/scripts/server.mjs`,
+    `${P}/scripts/THIRD_PARTY_LICENSES.txt`,
+    'src/server/index.ts',
+    `${P}/references/user-input.md`,
+    `${P}/references/notes-guide.md`,
+    `${P}/server/data/pool.json`,
+  ])
+    expect(existsSync(join(root, file)), file).toBe(true);
+  expect(existsSync(join(root, P, 'server', 'src'))).toBe(false);
+  expect(read(root, `${P}/server/data/notes-guide.md`)).toMatch(
+    /^This guide moved to `references\/notes-guide.md` in Agentskills [\d.]+; read it there/,
+  );
+  expect(JSON.parse(read(root, `${P}/.mcp.json`)).mcpServers.demo.args).toEqual([
+    '${CLAUDE_PLUGIN_ROOT}/scripts/server.mjs',
+  ]);
+  expect(read(root, 'tsconfig.json')).toContain('"src/server"');
+  expect(read(root, `${P}/skills/demo-status/SKILL.md`)).toContain('`references/notes-guide.md`');
+  // git sees renames, so the move keeps each file's history.
+  const status = spawnSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' });
+  expect(status.stdout).toContain(`R  ${P}/server/index.mjs -> ${P}/scripts/server.mjs`);
+  expect(planSync(root, vars)).toEqual([]);
+  expect(planLayout(root, ID, ownVersion).moves).toEqual([]);
 });

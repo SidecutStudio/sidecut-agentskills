@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!**/*.md", "!plugins/*/server/index.mjs", "!package-lock.json", "!bin"]
+    "includes": ["**", "!**/*.md", "!plugins/*/scripts/server.mjs", "!package-lock.json", "!bin"]
   },
   "formatter": {
     "indentStyle": "space",

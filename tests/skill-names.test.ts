@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { isSkillName } from '../plugins/sidecut-agentskills/server/src/scaffold.ts';
+import { isSkillName } from '../src/server/scaffold.ts';
 
 // The house style's Names rule: the plugin prefix, then one plain word, or up to 3 when one won't do.
 test.each([

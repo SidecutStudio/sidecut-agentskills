@@ -12,13 +12,10 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { antigravityFiles } from '../plugins/sidecut-agentskills/server/src/antigravity.ts';
-import {
-  checkExternalLinks,
-  repoFiles,
-} from '../plugins/sidecut-agentskills/server/src/check/docs.ts';
-import { treeHash } from '../plugins/sidecut-agentskills/server/src/check/evals-stamp.ts';
-import { ignoredBy } from '../plugins/sidecut-agentskills/server/src/check/fleet.ts';
+import { antigravityFiles } from '../src/server/antigravity.ts';
+import { checkExternalLinks, repoFiles } from '../src/server/check/docs.ts';
+import { treeHash } from '../src/server/check/evals-stamp.ts';
+import { ignoredBy } from '../src/server/check/fleet.ts';
 import {
   DOC_SETS,
   docTemplate,
@@ -26,29 +23,24 @@ import {
   type Kind,
   kindTemplate,
   repoKind,
-} from '../plugins/sidecut-agentskills/server/src/check/kinds.ts';
-import {
-  bunlessToolSteps,
-  checkRepo,
-  identify,
-  jobsOf,
-} from '../plugins/sidecut-agentskills/server/src/check/repo.ts';
-import { Report } from '../plugins/sidecut-agentskills/server/src/check/report.ts';
+} from '../src/server/check/kinds.ts';
+import { bunlessToolSteps, checkRepo, identify, jobsOf } from '../src/server/check/repo.ts';
+import { Report } from '../src/server/check/report.ts';
 import {
   addSkill,
   checkPluginInput,
   displayNameOf,
   ownVersion,
   scaffoldPlugin,
-} from '../plugins/sidecut-agentskills/server/src/scaffold.ts';
-import { mergeSettings, useSettings } from '../plugins/sidecut-agentskills/server/src/settings.ts';
-import { SOLO_BLOCK } from '../plugins/sidecut-agentskills/server/src/sidecut-profile.ts';
+} from '../src/server/scaffold.ts';
+import { mergeSettings, useSettings } from '../src/server/settings.ts';
+import { SOLO_BLOCK } from '../src/server/sidecut-profile.ts';
 import { formatRepo } from './format.ts';
 
 const ID = 'sidecut-demo';
 const P = `plugins/${ID}`;
 const SKILL = `${P}/skills/demo-status`;
-const SERVER = `${P}/server/src/index.ts`;
+const SERVER = `src/server/index.ts`;
 const repoRoot = join(import.meta.dirname, '..');
 let base = '';
 const scratch: string[] = [];
@@ -488,7 +480,7 @@ const cases: [string, (repo: Repo) => void][] = [
   ],
   ['SERVER_CWD', (r) => r.append(SERVER, 'console.error(process.cwd());\n')],
   ['SERVER_BUNDLE_STALE', (r) => r.append(SERVER, 'console.error("changed");\n')],
-  ['SERVER_START', (r) => r.write(`${P}/server/index.mjs`, 'process.exit(1);\n')],
+  ['SERVER_START', (r) => r.write(`${P}/scripts/server.mjs`, 'process.exit(1);\n')],
   ['NAME_TOOL', (r) => tool(r, "'get_status',", "'status',")],
   ['TOOL_TITLE', (r) => tool(r, "title: 'Get status',", '')],
   ['TOOL_ANNOTATIONS', (r) => tool(r, 'openWorldHint: false', 'openWorldHint: undefined')],
@@ -501,7 +493,17 @@ const cases: [string, (repo: Repo) => void][] = [
         "description:\n      'Use this tool. It is good. It returns",
       ),
   ],
-  ['SERVER_LICENSES', (r) => r.rm(`${P}/server/THIRD_PARTY_LICENSES.txt`)],
+  ['SERVER_LICENSES', (r) => r.rm(`${P}/scripts/THIRD_PARTY_LICENSES.txt`)],
+  ['LAYOUT_LEGACY', (r) => r.write(`${P}/server/data/notes.md`, '# Notes\n\nAn old guide.\n')],
+  ['PLUGIN_LAYOUT', (r) => r.write(`${P}/scripts/helper.ts`, 'export const x = 1;\n')],
+  [
+    'SKILL_OVERLAP',
+    (r) => {
+      const page = r.read(`${SKILL}/SKILL.md`).replaceAll('demo-status', 'demo-health');
+      r.write(`${P}/skills/demo-health/SKILL.md`, page);
+      r.write(`${P}/skills/demo-health/agents/openai.yaml`, r.read(`${SKILL}/agents/openai.yaml`));
+    },
+  ],
   [
     'REPO_BUILD_SCRIPT',
     (r) => r.json('package.json', (v) => Object.assign(v.scripts as object, { build: 'tsc' })),
@@ -1162,13 +1164,13 @@ test('a plugin starts with a status trigger and a near miss about a different pl
   );
 });
 
-test('a summarization skill starts with two intents over the same staged file', () => {
+test('an export skill starts with a request and a near miss over the same staged notes', () => {
   const r = copy();
-  const skill = 'demo-summarize-notes';
-  const added = addSkill(join(r.root, P), { name: skill, does: 'Summarizes notes.' });
+  const skill = 'demo-export';
+  const added = addSkill(join(r.root, P), { name: skill, does: 'Exports notes.' });
   const positive = `evals/${skill}-trigger`;
-  const negative = `evals/negative-${skill}-count-notes-words`;
-  const notes: string[] = [];
+  const negative = `evals/negative-${skill}-summarize-one-note`;
+  const staged: string[] = [];
   for (const dir of [positive, negative]) {
     expect(added).toContain(`../../${dir}/prompt.md`);
     expect(r.read(`${dir}/case.yaml`)).toContain('scaffold_script: ./setup.sh');
@@ -1176,12 +1178,16 @@ test('a summarization skill starts with two intents over the same staged file', 
     scratch.push(work);
     const setup = spawnSync('sh', [join(r.root, dir, 'setup.sh')], { cwd: work });
     expect(setup.status).toBe(0);
-    notes.push(readFileSync(join(work, 'notes.md'), 'utf8'));
+    staged.push(
+      ['2026-11-23.md', '2026-11-24.md', '2026-11-25.md']
+        .map((f) => readFileSync(join(work, f), 'utf8'))
+        .join('\n'),
+    );
   }
-  expect(notes[0]).toBe(notes[1]);
-  expect(notes[0]?.trim().split(/\s+/)).toHaveLength(21);
-  expect(r.read(`${positive}/prompt.md`)).toContain('Summarize notes.md in one sentence');
-  expect(r.read(`${negative}/prompt.md`)).toContain('How many words are in notes.md?');
+  expect(staged[0]).toBe(staged[1]);
+  expect(staged[0]).toContain('Import page done');
+  expect(r.read(`${positive}/prompt.md`)).toContain("turn this week's notes into a PDF");
+  expect(r.read(`${negative}/prompt.md`)).toContain('Summarize 2026-11-24.md in one line.');
   expect(r.read(`${negative}/graders/no-skill.md`)).toContain(`"${ID}:${skill}"`);
   expect(codes(r.root)).not.toContain('EVAL_NAME');
   expect(codes(r.root)).not.toContain('EVAL_MISSING');
@@ -1511,6 +1517,9 @@ describe('each rule catches its problem', () => {
           'SKILL_REPEATED_TEXT',
           'SKILL_INVOKE_WORDS',
           'SKILL_SHAPE',
+          'LAYOUT_LEGACY',
+          'PLUGIN_LAYOUT',
+          'SKILL_OVERLAP',
         ].includes(code)
       ) {
         expect(report.advisories.map((p) => p.code)).toContain(code);
@@ -1520,6 +1529,33 @@ describe('each rule catches its problem', () => {
       }
     });
   }
+});
+
+describe('the plugin layout', () => {
+  const layoutOf = (r: { root: string }) => {
+    const report = new Report();
+    checkRepo(r.root, report);
+    return report.advisories.filter((p) => p.code === 'PLUGIN_LAYOUT').map((p) => p.file);
+  };
+
+  test('a spec, a test fixture or a folder in references/ ships in no plugin', () => {
+    const r = copy();
+    r.write(`${P}/references/specification.md`, '# Spec\n\nHow it works.\n');
+    r.write(`${P}/assets/qa/fixtures/case.json`, '{}\n');
+    r.write(`${P}/references/more/guide.md`, '# Guide\n\nMore.\n');
+    expect(layoutOf(r).sort()).toEqual(
+      [
+        `${P}/assets/qa/fixtures/case.json`,
+        `${P}/references/more/guide.md`,
+        `${P}/references/specification.md`,
+      ].sort(),
+    );
+  });
+
+  test('a freshly generated plugin and Agentskills itself follow it', () => {
+    expect(layoutOf(copy())).toEqual([]);
+    expect(layoutOf({ root: repoRoot })).toEqual([]);
+  });
 });
 
 test('jobs are read from any indentation, with comments and blocks after jobs', () => {
@@ -1689,16 +1725,16 @@ test('a scaffold without a checker source pins sidecut-check to this release', (
 
 test('scaffolds the shared user-input guide and adds it to older plugins without overwriting', () => {
   const r = copy();
-  const guide = `${P}/server/data/user-input.md`;
+  const guide = `${P}/references/user-input.md`;
   const canonical = r.read(guide);
   expect(canonical).toBe(
-    readFileSync(join(repoRoot, 'plugins/sidecut-agentskills/server/data/user-input.md'), 'utf8'),
+    readFileSync(join(repoRoot, 'plugins/sidecut-agentskills/references/user-input.md'), 'utf8'),
   );
 
   r.rm(guide);
   const files = addSkill(join(r.root, P), { name: 'demo', does: 'Routes demo requests.' });
-  expect(files).toContain('server/data/user-input.md');
-  expect(r.read(`${P}/skills/demo/SKILL.md`)).toContain('server/data/user-input.md');
+  expect(files).toContain('references/user-input.md');
+  expect(r.read(`${P}/skills/demo/SKILL.md`)).toContain('references/user-input.md');
   expect(r.read(guide)).toBe(canonical);
 
   r.write(guide, 'Local user-input guide.');
@@ -2450,18 +2486,42 @@ describe('facts another repo owns', () => {
 
 test('a plugin with the visual-reports guide but no build guide is told to sync', () => {
   const repo = copy();
-  const shared = join(repoRoot, 'plugins/sidecut-agentskills/server/data/visual-reports.md');
-  repo.write(`${P}/server/data/visual-reports.md`, readFileSync(shared, 'utf8'));
+  const shared = join(repoRoot, 'plugins/sidecut-agentskills/references/visual-reports.md');
+  repo.write(`${P}/references/visual-reports.md`, readFileSync(shared, 'utf8'));
   const report = run(repo.root);
-  expect(found(report)).not.toContain(`REPO_SYNC ${P}/server/data/visual-reports.md`);
-  expect(found(report)).toContain(`REPO_SYNC ${P}/server/data/visual-report-build.md`);
+  expect(found(report)).not.toContain(`REPO_SYNC ${P}/references/visual-reports.md`);
+  expect(found(report)).toContain(`REPO_SYNC ${P}/assets/visual-report/visual-report-build.md`);
 });
 
 test('a plugin keeps the shared visual-reports guide identical to the template', () => {
   const repo = copy();
-  repo.write(`${P}/server/data/visual-reports.md`, '# Visual reports\n\nAn older copy.\n');
+  repo.write(`${P}/references/visual-reports.md`, '# Visual reports\n\nAn older copy.\n');
   const report = run(repo.root);
-  expect(found(report)).toContain(`REPO_SYNC ${P}/server/data/visual-reports.md`);
+  expect(found(report)).toContain(`REPO_SYNC ${P}/references/visual-reports.md`);
+});
+
+test('a plugin still on the old layout keeps its shared guides in server/data/ for one release', () => {
+  const repo = copy();
+  const shared = readFileSync(
+    join(repoRoot, 'plugins/sidecut-agentskills/references/visual-reports.md'),
+    'utf8',
+  );
+  rmSync(join(repo.root, P, 'references'), { recursive: true });
+  repo.write(
+    `${P}/server/data/user-input.md`,
+    readFileSync(join(repoRoot, 'plugins/sidecut-agentskills/references/user-input.md'), 'utf8'),
+  );
+  repo.write(
+    `${P}/server/data/visual-reports.md`,
+    shared.replaceAll('../assets/visual-report/', ''),
+  );
+  const report = run(repo.root);
+  expect(found(report)).not.toContain(`REPO_SYNC ${P}/server/data/visual-reports.md`);
+  expect(found(report)).not.toContain(`REPO_SYNC ${P}/server/data/user-input.md`);
+  expect(found(report)).toContain(`REPO_SYNC ${P}/server/data/visual-report-build.md`);
+  expect(report.advisories.map((p) => `${p.code} ${p.file}`)).toContain(
+    `LAYOUT_LEGACY ${P}/server`,
+  );
 });
 
 test('in GitHub Actions, advisories show on changed lines only, each kind summarised once', () => {

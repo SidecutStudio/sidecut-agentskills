@@ -11,7 +11,7 @@ const outputs = [
     path: 'bin/' + name + '.mjs',
   })),
   {
-    entry: 'plugins/sidecut-agentskills/server/src/check/evals-stamp.ts',
+    entry: 'src/server/check/evals-stamp.ts',
     path: 'bin/evals-hash.mjs',
   },
 ];

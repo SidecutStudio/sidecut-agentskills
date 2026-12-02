@@ -7,14 +7,18 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:f
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { afterAll, expect, test } from 'vitest';
-import { scaffoldPlugin } from '../plugins/sidecut-agentskills/server/src/scaffold.ts';
+import { scaffoldPlugin } from '../src/server/scaffold.ts';
 
 const root = join(import.meta.dirname, '..');
 const plugin = 'plugins/sidecut-agentskills';
 
-/** What people install or run: the plugin, the CLI sources other repos run, the README and evals. */
+/**
+ * What people install or run: the plugin, the server and CLI sources other repos run, the README and
+ * evals.
+ */
 const SHIPPED = [
   'plugins/',
+  'src/',
   'scripts/',
   'evals/',
   'README.md',
@@ -25,19 +29,15 @@ const SHIPPED = [
 ];
 
 /** Files generated from the sources this test reads, and binary files. */
-const GENERATED = [
-  `${plugin}/server/index.mjs`,
-  `${plugin}/server/THIRD_PARTY_LICENSES.txt`,
-  `${plugin}/codex/agents/`,
-];
+const GENERATED = [`${plugin}/scripts/server.mjs`, `${plugin}/scripts/THIRD_PARTY_LICENSES.txt`];
 const BINARY = /\.(png|woff2)$/;
 
 /** The `sidecut` profile: the one place Sidecut Studio's own setup may be named. */
 const PROFILE = [
-  `${plugin}/server/src/sidecut-profile.ts`,
-  `${plugin}/server/data/profiles/sidecut.md`,
-  `${plugin}/server/data/templates/ci/sidecut/`,
-  `${plugin}/server/data/templates/solo/`,
+  'src/server/sidecut-profile.ts',
+  `${plugin}/assets/profiles/sidecut.md`,
+  `${plugin}/assets/templates/ci/sidecut/`,
+  `${plugin}/assets/templates/solo/`,
 ];
 
 type Rule = { what: string; re: RegExp; allow?: { files: string[]; why: string } };
@@ -52,7 +52,7 @@ const RULES: Rule[] = [
     what: "the workflow's settings file",
     re: /\bsolo-workflow\.toml\b/,
     allow: {
-      files: [`${plugin}/server/data/templates/repo/scripts/release.ts.tmpl`, 'scripts/release.ts'],
+      files: [`${plugin}/assets/templates/repo/scripts/release.ts.tmpl`, 'scripts/release.ts'],
       why: 'the release scripts read their required checks from it only when a repo keeps one',
     },
   },
@@ -61,7 +61,7 @@ const RULES: Rule[] = [
     re: /\b(Sidecut Builder|Next Role|next-role|Pair Board|pair-board|Lovable Workbench|Agent Issue|sidecut-ci:)/i,
     allow: {
       files: [
-        `${plugin}/server/data/house-style.md`,
+        `${plugin}/references/house-style.md`,
         `${plugin}/skills/agentskills-write/SKILL.md`,
         `${plugin}/skills/agentskills-write/references/evals.md`,
         `${plugin}/CHANGELOG.md`,
@@ -138,7 +138,7 @@ test('shipped files name nothing private outside the sidecut profile', () => {
 });
 
 test('the Sidecut profile routes through Solo without naming specialist skills', () => {
-  const profile = readFileSync(join(root, `${plugin}/server/data/profiles/sidecut.md`), 'utf8');
+  const profile = readFileSync(join(root, `${plugin}/assets/profiles/sidecut.md`), 'utf8');
   expect(profile.match(/\bsolo-(?!workflow\b)[a-z0-9-]+\b/g) ?? []).toEqual([]);
 });
 

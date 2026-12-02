@@ -23,11 +23,11 @@ Picks the one skill in this plugin that fits the request and hands over to it. E
 | A new version released to its marketplace | `agentskills-publish` |
 | Which plugin skills ran, in which host, and whether the log is on | `agentskills-usage` |
 
-When the purpose is missing and would change the route, ask before handing over. Follow `server/data/user-input.md` from the loaded plugin root.
+When the purpose is missing and would change the route, ask before handing over. Follow `references/user-input.md` from the loaded plugin root.
 
 When a request spans several, start with the one whose result the others need: `agentskills-create` before `agentskills-write`, and `agentskills-review` before `agentskills-rebuild`.
 
-For work that benefits from visual explanation, read `server/data/visual-reports.md` from the loaded plugin root. When it picks HTML, build the report with `server/data/visual-report-build.md` and the packaged layout and tokens.
+For work that benefits from visual explanation, read `references/visual-reports.md` from the loaded plugin root. When it picks HTML, build the report with `assets/visual-report/visual-report-build.md` and the packaged layout and tokens.
 
 ## Not this plugin
 

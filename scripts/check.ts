@@ -2,9 +2,9 @@
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { checkExternalLinks } from '../plugins/sidecut-agentskills/server/src/check/docs.ts';
-import { checkRepo } from '../plugins/sidecut-agentskills/server/src/check/repo.ts';
-import { type Problem, Report } from '../plugins/sidecut-agentskills/server/src/check/report.ts';
+import { checkExternalLinks } from '../src/server/check/docs.ts';
+import { checkRepo } from '../src/server/check/repo.ts';
+import { type Problem, Report } from '../src/server/check/report.ts';
 
 const usage = `Usage: sidecut-check [<repo>] [--json] [--fast] [--links] [--annotate] [--base <ref>]
 

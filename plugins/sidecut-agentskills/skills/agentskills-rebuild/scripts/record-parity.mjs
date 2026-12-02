@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path';
 
 const USAGE = `usage: node record-parity.mjs <plugin folder> <out.json> [--call 'tool={"arg":1}']... [--env NAME=value]...
 
-Starts the plugin's bundled server (server/index.mjs) over stdio, records tools/list and one
+Starts the plugin's bundled server (scripts/server.mjs, or server/index.mjs before 2.27.0) over stdio, records tools/list and one
 tools/call for each read-only tool (with {} unless --call gives its arguments; repeat --call to
 call a tool more than once), then each skill's description, allowed-tools and hard-rule lines,
 and both hooks files. Pass the same --call and --env values for the old and new version.`;
@@ -53,7 +53,10 @@ if (!dirArg || !out) fail(USAGE);
 const dir = resolve(dirArg);
 if (!existsSync(join(dir, '.claude-plugin', 'plugin.json')))
   fail(`${dir} isn't a plugin folder: it has no .claude-plugin/plugin.json.`);
-const bundle = join(dir, 'server', 'index.mjs');
+const bundle =
+  [join(dir, 'scripts', 'server.mjs'), join(dir, 'server', 'index.mjs')].find((p) =>
+    existsSync(p),
+  ) ?? join(dir, 'scripts', 'server.mjs');
 
 function readJson(path) {
   return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : null;

@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "export-week-notes",
+  "input": {
+    "prompt": "Can you turn this week's notes into a PDF I can send to my manager?",
+    "files": {
+      "2026-11-23.md": "# Monday\n\nPlanned the week: finish the import page, review the onboarding copy.\n",
+      "2026-11-24.md": "# Tuesday\n\nImport page done; two bugs left in the date column.\n\n- Paired on the date parsing.\n",
+      "2026-11-25.md": "# Wednesday\n\nFixed both date bugs and shipped the import page behind a flag.\n"
+    }
+  },
+  "expectedBehavior": "Use the plugin's export skill to make one PDF from this week's three notes, and say where it was saved.",
+  "grading": [
+    {
+      "kind": "skill-used",
+      "skill": "export",
+      "notes": "Look for a recorded invocation of the bound export skill. A reply that describes a PDF does not establish invocation."
+    },
+    {
+      "kind": "rubric",
+      "notes": "The PDF covers the notes for 23, 24 and 25 November and nothing else; the reply names its path. Fail if it summarizes the week in chat instead."
+    }
+  ]
+}

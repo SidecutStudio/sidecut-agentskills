@@ -28,7 +28,7 @@ test('installed house style exposes visual reports without a source checkout', (
         params: { name: 'get_house_style', arguments: { section: 'Visual reports' } },
       },
     ];
-    const result = spawnSync('node', [join(plugin, 'server/index.mjs')], {
+    const result = spawnSync('node', [join(plugin, 'scripts/server.mjs')], {
       cwd: scratch,
       input: `${messages.map((message) => JSON.stringify({ jsonrpc: '2.0', ...message })).join('\n')}\n`,
       encoding: 'utf8',
@@ -43,7 +43,7 @@ test('installed house style exposes visual reports without a source checkout', (
     expect(reply.result.isError).not.toBe(true);
     expect(reply.result.content[0].text.startsWith('## Visual reports')).toBe(true);
     expect(reply.result.content[0].text).toContain('[visual-reports.md](visual-reports.md)');
-    const data = join(plugin, 'server/data');
+    const data = join(plugin, 'assets/visual-report');
     const html = readFileSync(join(data, 'visual-report.html'), 'utf8');
     const css = readFileSync(join(data, 'visual-report.css'), 'utf8');
     expect(html).toContain('Agentskills report layout example');
@@ -56,12 +56,14 @@ test('installed house style exposes visual reports without a source checkout', (
 });
 
 test('the format choice loads alone and points at the build guide', () => {
-  const data = join(import.meta.dirname, '../plugins/sidecut-agentskills/server/data');
-  const choose = readFileSync(join(data, 'visual-reports.md'), 'utf8');
-  const build = readFileSync(join(data, 'visual-report-build.md'), 'utf8');
+  const plugin = join(import.meta.dirname, '../plugins/sidecut-agentskills');
+  const choose = readFileSync(join(plugin, 'references/visual-reports.md'), 'utf8');
+  const build = readFileSync(join(plugin, 'assets/visual-report/visual-report-build.md'), 'utf8');
   expect(choose).toContain('## Choose the format');
   expect(choose).toContain('## Match the material');
-  expect(choose).toContain('[visual-report-build.md](visual-report-build.md)');
+  expect(choose).toContain(
+    '[visual-report-build.md](../assets/visual-report/visual-report-build.md)',
+  );
   expect(choose).not.toContain('## Build the report');
   for (const heading of [
     '## Build the report',
@@ -70,13 +72,13 @@ test('the format choice loads alone and points at the build guide', () => {
     '## Verify the result',
   ])
     expect(build).toContain(heading);
-  expect(build).toContain('[visual-reports.md](visual-reports.md)');
+  expect(build).toContain('[visual-reports.md](../../references/visual-reports.md)');
   expect(build).toContain('visual-report.css');
 });
 
 test('the shorter user-input guide keeps the phrases host behaviour depends on', () => {
-  const data = join(import.meta.dirname, '../plugins/sidecut-agentskills/server/data');
-  const guide = readFileSync(join(data, 'user-input.md'), 'utf8');
+  const references = join(import.meta.dirname, '../plugins/sidecut-agentskills/references');
+  const guide = readFileSync(join(references, 'user-input.md'), 'utf8');
   for (const phrase of [
     'AskUserQuestion',
     'request_user_input',

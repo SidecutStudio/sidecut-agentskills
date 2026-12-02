@@ -1,11 +1,8 @@
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import {
-  SettingsNeeded,
-  scaffoldPlugin,
-} from '../plugins/sidecut-agentskills/server/src/scaffold.ts';
-import type { SettingsInput } from '../plugins/sidecut-agentskills/server/src/settings.ts';
+import { SettingsNeeded, scaffoldPlugin } from '../src/server/scaffold.ts';
+import type { SettingsInput } from '../src/server/settings.ts';
 
 const usage = `Usage: npm run new plugin <id> --description <text> --long-description <text> --keywords <a,b,c> [--checker <package spec>] [--out <dir>]
   [--profile <name>] [--org <owner>] [--author <name>] [--author-url <url>] [--homepage <url>]

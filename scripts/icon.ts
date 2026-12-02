@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { Resvg } from '@resvg/resvg-js';
-import { repoSettings } from '../plugins/sidecut-agentskills/server/src/settings.ts';
+import { repoSettings } from '../src/server/settings.ts';
 
 export const TILE = '#0a0a0a';
 

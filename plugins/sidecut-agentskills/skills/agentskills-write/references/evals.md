@@ -8,7 +8,7 @@ Each case is a folder in the repository-root `evals/` folder, outside the instal
 
 ## Starter cases
 
-Read `server/data/eval-fixtures/` from the loaded plugin root for the portable definitions and schema.
+Read `assets/eval-examples/` from the loaded plugin root for the portable cases and schema.
 
 - Use `plugin-status.json` and `other-plugin-status.json` to test whether a plugin's status skill stays quiet when the request names another plugin.
 - Use `summarize-notes.json` and `count-notes-words.json` to test two intents over the same file. A scaffolded `<prefix>-summarize-notes` skill gets both cases. Their `case.yaml` names a setup script that stages the identical `notes.md` for each run. Run this pair with `--scaffold` after reviewing the setup script.

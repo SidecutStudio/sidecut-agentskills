@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, expect, test } from 'vitest';
 
-const server = join(import.meta.dirname, '..', 'plugins/sidecut-agentskills/server/index.mjs');
+const server = join(import.meta.dirname, '..', 'plugins/sidecut-agentskills/scripts/server.mjs');
 const scratch: string[] = [];
 afterAll(() => {
   for (const dir of scratch) rmSync(dir, { recursive: true, force: true });

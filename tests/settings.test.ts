@@ -12,14 +12,10 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, expect, test } from 'vitest';
-import { checkRepo } from '../plugins/sidecut-agentskills/server/src/check/repo.ts';
-import { Report } from '../plugins/sidecut-agentskills/server/src/check/report.ts';
-import { mergeBlocks } from '../plugins/sidecut-agentskills/server/src/check/sync.ts';
-import {
-  type PluginInput,
-  SettingsNeeded,
-  scaffoldPlugin,
-} from '../plugins/sidecut-agentskills/server/src/scaffold.ts';
+import { checkRepo } from '../src/server/check/repo.ts';
+import { Report } from '../src/server/check/report.ts';
+import { mergeBlocks } from '../src/server/check/sync.ts';
+import { type PluginInput, SettingsNeeded, scaffoldPlugin } from '../src/server/scaffold.ts';
 import {
   DEFAULTS,
   packageConfig,
@@ -28,7 +24,7 @@ import {
   repoSettings,
   resolveSettings,
   userSettingsPath,
-} from '../plugins/sidecut-agentskills/server/src/settings.ts';
+} from '../src/server/settings.ts';
 import { formatRepo } from './format.ts';
 
 const repoRoot = join(import.meta.dirname, '..');
