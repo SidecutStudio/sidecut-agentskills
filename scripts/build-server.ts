@@ -1,7 +1,8 @@
-// Builds what a plugin repo generates: the MCP server bundle in server/index.mjs, the licence of
-// every package it inlines in server/THIRD_PARTY_LICENSES.txt, and a Codex profile in codex/agents/
-// for each subagent in agents/. `--check` builds into a temporary folder and fails when a committed
-// file differs. Every Sidecut plugin repo has this file unchanged.
+// Builds what a plugin repo generates: the MCP server bundle in the plugin's scripts/server.mjs from
+// src/server/, and the licence of every package it inlines in scripts/THIRD_PARTY_LICENSES.txt. A
+// plugin still on the layout before 2.27.0 builds server/src/ into server/index.mjs, and a Codex
+// profile in codex/agents/ for each subagent in agents/. `--check` builds into a temporary folder and
+// fails when a committed file differs. Every Sidecut plugin repo has this file unchanged.
 
 import {
   existsSync,
@@ -95,13 +96,23 @@ function codexProfile(markdown: string, prefix: string, role: string): string {
   ].join('\n');
 }
 
+// The plugin layout (2.27.0) builds src/server/ into scripts/; a plugin that hasn't moved yet keeps
+// server/src/ and server/index.mjs.
+const legacy =
+  !existsSync(join(plugin, 'scripts', 'server.mjs')) &&
+  (existsSync(join(plugin, 'server', 'index.mjs')) || existsSync(join(plugin, 'server', 'src')));
+const entry = legacy
+  ? join(plugin, 'server', 'src', 'index.ts')
+  : join('src', 'server', 'index.ts');
+const outDir = legacy ? 'server' : 'scripts';
+const bundleName = legacy ? 'index.mjs' : 'server.mjs';
+
 function generated(): string[] {
   const files: string[] = [];
-  const server = join(plugin, 'server');
-  mkdirSync(join(output, 'server'), { recursive: true });
+  mkdirSync(join(output, outDir), { recursive: true });
   // The same command the house-style checker uses, so its stale-bundle check compares like with like.
   const built = buildSync({
-    entryPoints: [join(server, 'src', 'index.ts')],
+    entryPoints: [entry],
     bundle: true,
     platform: 'node',
     format: 'esm',
@@ -109,7 +120,7 @@ function generated(): string[] {
     // Smaller installs; the bundle is generated, so nobody reads it.
     minify: true,
     preserveSymlinks: true,
-    outfile: join(output, 'server', 'index.mjs'),
+    outfile: join(output, outDir, bundleName),
     metafile: true,
     banner: {
       js: "import { createRequire as __sidecutRequire } from 'node:module'; const require = __sidecutRequire(import.meta.url);",
@@ -117,8 +128,8 @@ function generated(): string[] {
   });
   const inputs = Object.keys(built.metafile.inputs);
   const notices = [...packagesOf(inputs)].map(([pkg, dir]) => licence(pkg, dir));
-  writeFileSync(join(output, 'server', 'THIRD_PARTY_LICENSES.txt'), notices.join('\n---\n\n'));
-  files.push(join('server', 'index.mjs'), join('server', 'THIRD_PARTY_LICENSES.txt'));
+  writeFileSync(join(output, outDir, 'THIRD_PARTY_LICENSES.txt'), notices.join('\n---\n\n'));
+  files.push(join(outDir, bundleName), join(outDir, 'THIRD_PARTY_LICENSES.txt'));
   const agents = join(plugin, 'agents');
   const roles = existsSync(agents) ? readdirSync(agents).filter((f) => f.endsWith('.md')) : [];
   if (roles.length > 0) mkdirSync(join(output, 'codex', 'agents'), { recursive: true });

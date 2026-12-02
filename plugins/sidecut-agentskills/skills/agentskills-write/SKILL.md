@@ -14,7 +14,7 @@ Produces one skill folder that passes `check_plugin` and has trigger evals that 
 ## Before you start
 
 - Call `get_settings` and say in one line which settings you're applying. If it returns `needs: settings`, ask its questions together and once, never answering them yourself, and save the answers with `save_settings` before naming or writing anything. In an existing repo, its `.agentskills.json`, or its manifests without one, says whose it is. "The house style" means the user's: their own guide when the settings name one, starting from Agentskills' own in `get_house_style`.
-- Derive the outcome, three triggers, two near misses and the acceptance check from the request and existing materials. Ask only about gaps that would change the skill or its checks. Follow `server/data/user-input.md` from the loaded plugin root.
+- Derive the outcome, three triggers, two near misses and the acceptance check from the request and existing materials. Ask only about gaps that would change the skill or its checks. Follow `references/user-input.md` from the loaded plugin root.
 - When writing a skill that teaches writing (copy, docs, READMEs or messages), read [writing-skills.md](references/writing-skills.md) and ask for the user's own reference pages and saved verdicts (such as a repo voice file and their `voice` setting) before writing.
 - Read the "Skill folder", "Skill frontmatter" and "SKILL.md layout" sections of `get_house_style`.
 - For a rewrite, read the old skill only to list what it covers. Write the new text from that list; don't copy sentences, headings or layout.
@@ -30,7 +30,7 @@ Produces one skill folder that passes `check_plugin` and has trigger evals that 
 7. Tailor the starter cases and cover each trigger request and near miss. Then try each job phrase on a second, cheaper host with Agent Issue. Follow [evals.md](references/evals.md).
 8. Run `npm run style`, fix every problem it names, then run the evals.
 
-When choosing the output format, read `server/data/visual-reports.md` from the loaded plugin root. For skills that benefit from visual outputs, write the procedure and package its needed assets with that plugin. Preserve any other product's own design. Don't require another installed plugin or a maintainer checkout.
+When choosing the output format, read `references/visual-reports.md` from the loaded plugin root. For skills that benefit from visual outputs, write the procedure and package its needed assets with that plugin. Preserve any other product's own design. Don't require another installed plugin or a maintainer checkout.
 
 Keep the skill instructions in Markdown.
 
@@ -38,7 +38,7 @@ Keep the skill instructions in Markdown.
 
 - A step tells the agent what to do; background and explanation go in references.
 - Write SKILL.md by hand as the skill's source. When an MCP prompt or a command needs the same instructions, have it read the file; never generate the skill from code.
-- Say shared text once: failure handling or rules two skills both need go in one file under `server/data/` that each points to.
+- Say shared text once: failure handling or rules two skills both need go in one guide under the plugin's `references/` that each points to.
 - Name other skills in backticks and tools by their exact names. `check_plugin` fails on a skill or tool that doesn't exist.
 - Never put a version number or a date into a skill, except the release a Red flag ends with. Say how to check the current version instead.
 

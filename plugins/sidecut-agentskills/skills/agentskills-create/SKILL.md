@@ -13,7 +13,7 @@ Produces a new plugin repo that passes `npm run check` on its first commit and l
 
 ## Before you start
 
-- Call `get_settings` first, before proposing a name. If it returns `needs: settings`, nothing is known yet about whose plugins these are: ask its questions together, once, following `server/data/user-input.md` from the loaded plugin root (GitHub owner, author name and URL, plugin id prefix, marketplace, licence, CI mode, house style and voice). Never answer them yourself, and use the `sidecut` profile only when the user names it. Save the answers with `save_settings` and tell the user in one line where they live and how to change them.
+- Call `get_settings` first, before proposing a name. If it returns `needs: settings`, nothing is known yet about whose plugins these are: ask its questions together, once, following `references/user-input.md` from the loaded plugin root (GitHub owner, author name and URL, plugin id prefix, marketplace, licence, CI mode, house style and voice). Never answer them yourself, and use the `sidecut` profile only when the user names it. Save the answers with `save_settings` and tell the user in one line where they live and how to change them.
 - When settings are saved, say in one line which ones you're applying (owner, prefix, marketplace), then use them. Follow the user's house style and voice guides when the settings name them, starting from Agentskills' own otherwise.
 - Propose all five from the brief and the settings. Ask together about unresolved choices that affect identity or scope. Settle these details: the plugin id (the settings' prefix, then the name; with no prefix, the name alone), a one-sentence description of at most 120 characters, a 2 or 3 sentence description for the Codex listing, 3 to 8 lowercase keywords, and the [Lucide](https://lucide.dev/icons) icon for its mark.
 - Test the name by saying it cold: two plain words someone would search for. Check that no well-known project uses it.
@@ -30,7 +30,7 @@ Produces a new plugin repo that passes `npm run check` on its first commit and l
 7. A repo scaffolded with the defaults already runs CI on `ubuntu-24.04` and lists itself as a marketplace, so it is ready to be public. A repo listed in a shared marketplace starts private; when the user wants anyone to be able to install it, make it public. Follow the Install source section of `get_house_style`: run every CI job on `ubuntu-24.04`, add both marketplace files and replace the README's Install section with the public steps. `npm run check` fails until all three are in place.
 8. Add the plugin's real skills with `agentskills-write` and its real tools with `agentskills-server`. Keep `<key>-status` while the status tool is the server's only tool.
 
-Use `server/data/visual-reports.md` from the loaded plugin root when plugin or design alternatives need a visible comparison. Keep a routine scaffold result in chat.
+Use `references/visual-reports.md` from the loaded plugin root when plugin or design alternatives need a visible comparison. Keep a routine scaffold result in chat.
 
 ## Rules
 

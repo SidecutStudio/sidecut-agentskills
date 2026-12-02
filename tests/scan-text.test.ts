@@ -2,13 +2,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, expect, test } from 'vitest';
-import { Report } from '../plugins/sidecut-agentskills/server/src/check/report.ts';
-import {
-  checkScanText,
-  globMatch,
-  scannedFile,
-  scanText,
-} from '../plugins/sidecut-agentskills/server/src/check/scan-text.ts';
+import { Report } from '../src/server/check/report.ts';
+import { checkScanText, globMatch, scannedFile, scanText } from '../src/server/check/scan-text.ts';
 
 const scratch: string[] = [];
 afterAll(() => {

@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
-import { listTools, serverEnv } from '../plugins/sidecut-agentskills/server/src/check/server.ts';
+import { listTools, serverEnv } from '../src/server/check/server.ts';
 
 // A stand-in server that reports, as its instructions, whether it can see GITHUB_TOKEN.
 const FAKE = `

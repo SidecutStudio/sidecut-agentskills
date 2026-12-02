@@ -14,5 +14,5 @@
     "allowImportingTsExtensions": true,
     "types": ["node"]
   },
-  "include": ["plugins/*/server/src", "scripts", "tests"]
+  "include": ["src", "scripts", "tests"]
 }

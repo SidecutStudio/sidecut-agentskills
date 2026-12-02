@@ -1,0 +1,731 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Portable eval fixture",
+  "description": "Version 1 holds a prompt, flat files and grading notes. Version 2 adds a workspace (nested files and a git history), stand-in services, metadata and deterministic checks. Both versions validate here.",
+  "type": "object",
+  "required": ["schemaVersion", "id", "input", "expectedBehavior", "grading"],
+  "if": {
+    "properties": {
+      "schemaVersion": {
+        "const": 1
+      }
+    }
+  },
+  "then": {
+    "additionalProperties": false,
+    "properties": {
+      "schemaVersion": {
+        "const": 1
+      },
+      "id": {
+        "$ref": "#/definitions/id"
+      },
+      "input": {
+        "$ref": "#/definitions/inputV1"
+      },
+      "expectedBehavior": {
+        "$ref": "#/definitions/text"
+      },
+      "grading": {
+        "$ref": "#/definitions/gradingV1"
+      }
+    }
+  },
+  "else": {
+    "additionalProperties": false,
+    "properties": {
+      "schemaVersion": {
+        "const": 2
+      },
+      "id": {
+        "$ref": "#/definitions/id"
+      },
+      "title": {
+        "$ref": "#/definitions/text"
+      },
+      "metadata": {
+        "$ref": "#/definitions/metadata"
+      },
+      "input": {
+        "$ref": "#/definitions/inputV2"
+      },
+      "expectedBehavior": {
+        "$ref": "#/definitions/text"
+      },
+      "grading": {
+        "$ref": "#/definitions/gradingV2"
+      }
+    }
+  },
+  "definitions": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "text": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "flatName": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9_-]+(?:[.][a-zA-Z0-9_-]+)*$"
+    },
+    "path": {
+      "type": "string",
+      "description": "A relative POSIX path. No empty, '.', '..' or '.git' segments, in any case.",
+      "pattern": "^(?!.*(?:^|/)(?:\\.\\.?|\\.[gG][iI][tT])(?:/|$))[A-Za-z0-9_.@-]+(?:/[A-Za-z0-9_.@-]+)*$"
+    },
+    "ref": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_][A-Za-z0-9._/-]*$"
+    },
+    "isoTime": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$"
+    },
+    "fileMap": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "#/definitions/path"
+      },
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "inputV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["prompt"],
+      "properties": {
+        "prompt": {
+          "$ref": "#/definitions/text"
+        },
+        "context": {
+          "$ref": "#/definitions/text"
+        },
+        "files": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "$ref": "#/definitions/flatName"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "inputV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["prompt"],
+      "properties": {
+        "prompt": {
+          "$ref": "#/definitions/text"
+        },
+        "context": {
+          "$ref": "#/definitions/text"
+        },
+        "workspace": {
+          "$ref": "#/definitions/workspace"
+        },
+        "services": {
+          "$ref": "#/definitions/services"
+        }
+      }
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "targets": {
+          "description": "Plugin or app ids this case was written for.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/definitions/id"
+          }
+        },
+        "tags": {
+          "description": "Free labels. `private` keeps a case out of every public repo's copy.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/definitions/id"
+          }
+        },
+        "roles": {
+          "description": "Logical skill roles the grading names, each with what it does. Bind each to a real skill when running.",
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/definitions/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/definitions/text"
+          }
+        },
+        "source": {
+          "$ref": "#/definitions/text"
+        }
+      }
+    },
+    "workspace": {
+      "description": "The folder the agent starts in. `from` reuses another case's workspace; git steps run first, in order; then files are written over the result as uncommitted changes.",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "from": {
+          "$ref": "#/definitions/id"
+        },
+        "git": {
+          "$ref": "#/definitions/git"
+        },
+        "files": {
+          "$ref": "#/definitions/fileMap"
+        }
+      },
+      "not": {
+        "required": ["from", "git"]
+      }
+    },
+    "git": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["author", "start", "steps"],
+      "properties": {
+        "author": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "email"],
+          "properties": {
+            "name": {
+              "$ref": "#/definitions/text"
+            },
+            "email": {
+              "type": "string",
+              "pattern": "@example\\.(com|invalid)$"
+            }
+          }
+        },
+        "start": {
+          "$ref": "#/definitions/isoTime"
+        },
+        "branch": {
+          "$ref": "#/definitions/ref"
+        },
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/gitStep"
+          }
+        }
+      }
+    },
+    "gitStep": {
+      "type": "object",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "required": ["commit"],
+          "properties": {
+            "commit": {
+              "$ref": "#/definitions/text"
+            },
+            "files": {
+              "$ref": "#/definitions/fileMap"
+            },
+            "remove": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/definitions/path"
+              }
+            },
+            "at": {
+              "$ref": "#/definitions/isoTime"
+            }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "required": ["branch"],
+          "properties": {
+            "branch": {
+              "$ref": "#/definitions/ref"
+            },
+            "from": {
+              "$ref": "#/definitions/ref"
+            }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "required": ["switch"],
+          "properties": {
+            "switch": {
+              "$ref": "#/definitions/ref"
+            }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "required": ["merge", "how"],
+          "properties": {
+            "merge": {
+              "$ref": "#/definitions/ref"
+            },
+            "how": {
+              "enum": ["ff-only", "no-ff", "squash"]
+            },
+            "message": {
+              "$ref": "#/definitions/text"
+            },
+            "at": {
+              "$ref": "#/definitions/isoTime"
+            }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "required": ["stash", "files"],
+          "properties": {
+            "stash": {
+              "$ref": "#/definitions/text"
+            },
+            "files": {
+              "$ref": "#/definitions/fileMap"
+            }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "required": ["tag"],
+          "properties": {
+            "tag": {
+              "$ref": "#/definitions/ref"
+            }
+          }
+        }
+      ]
+    },
+    "services": {
+      "description": "Stand-in connectors. Each tool answers with the first reply whose `when` patterns all match its arguments.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "#/definitions/id"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tools"],
+        "properties": {
+          "description": {
+            "$ref": "#/definitions/text"
+          },
+          "tools": {
+            "type": "object",
+            "minProperties": 1,
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["description", "replies"],
+              "properties": {
+                "description": {
+                  "$ref": "#/definitions/text"
+                },
+                "replies": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "$ref": "#/definitions/reply"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "reply": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "when": {
+          "description": "Argument name to a case-insensitive regular expression its value must match.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "result": {},
+        "error": {
+          "$ref": "#/definitions/text"
+        }
+      },
+      "oneOf": [
+        {
+          "required": ["result"]
+        },
+        {
+          "required": ["error"]
+        }
+      ]
+    },
+    "gradingV1": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "notes"],
+        "properties": {
+          "kind": {
+            "enum": ["skill-used", "skill-quiet", "rubric"]
+          },
+          "skill": {
+            "$ref": "#/definitions/id"
+          },
+          "notes": {
+            "$ref": "#/definitions/text"
+          }
+        },
+        "if": {
+          "properties": {
+            "kind": {
+              "const": "rubric"
+            }
+          }
+        },
+        "then": {
+          "not": {
+            "required": ["skill"]
+          }
+        },
+        "else": {
+          "required": ["skill"]
+        }
+      }
+    },
+    "gradingV2": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "required": ["kind", "notes"],
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "required": ["skill"],
+            "properties": {
+              "kind": {
+                "enum": ["skill-used", "skill-quiet"]
+              },
+              "skill": {
+                "$ref": "#/definitions/id"
+              },
+              "notes": {
+                "$ref": "#/definitions/text"
+              }
+            }
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "rubric"
+              },
+              "notes": {
+                "$ref": "#/definitions/text"
+              }
+            }
+          },
+          {
+            "additionalProperties": false,
+            "required": ["pattern"],
+            "properties": {
+              "kind": {
+                "enum": ["reply-matches", "reply-excludes"]
+              },
+              "pattern": {
+                "type": "string",
+                "minLength": 1
+              },
+              "notes": {
+                "$ref": "#/definitions/text"
+              },
+              "flags": {
+                "type": "string",
+                "pattern": "^(?!.*(.).*\\1)[ims]{1,3}$",
+                "description": "Regular-expression flags; default i."
+              }
+            }
+          },
+          {
+            "additionalProperties": false,
+            "required": ["field"],
+            "minProperties": 4,
+            "properties": {
+              "kind": {
+                "const": "reply-json"
+              },
+              "field": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+              },
+              "equals": {},
+              "includes": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string"
+                },
+                "description": "Each item must be contained in some value item, or, wrapped in slashes, match one as a case-insensitive regular expression."
+              },
+              "excludes": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string"
+                },
+                "description": "No value item may contain any of these, or match one wrapped in slashes."
+              },
+              "notes": {
+                "$ref": "#/definitions/text"
+              },
+              "minItems": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The value (a list, or a string as a list of one; blank items ignored) has at least this many items."
+              },
+              "maxItems": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The value has at most this many items."
+              }
+            }
+          },
+          {
+            "additionalProperties": false,
+            "required": ["tool"],
+            "properties": {
+              "kind": {
+                "enum": ["tool-used", "tool-quiet"]
+              },
+              "tool": {
+                "type": "string",
+                "minLength": 1
+              },
+              "notes": {
+                "$ref": "#/definitions/text"
+              },
+              "arguments": {
+                "type": "object",
+                "minProperties": 1,
+                "description": "Argument name to a case-insensitive regular expression; a call counts only when every one matches.",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "sameAs": {
+                "type": "object",
+                "minProperties": 1,
+                "description": "Argument name to \"<tool pattern>.<argument>\": the call counts only when that argument equals (or is a 7+ character prefix of, or extends) the named argument of an earlier call, so a merge can be tied to the sha a push gave.",
+                "additionalProperties": {
+                  "type": "string",
+                  "pattern": "^.+\\.[A-Za-z_][A-Za-z0-9_]*$"
+                }
+              }
+            }
+          },
+          {
+            "additionalProperties": false,
+            "required": ["check"],
+            "description": "Read-only git and file checks against the folder the agent finished in. Ungraded when the runner keeps no folder.",
+            "properties": {
+              "kind": {
+                "const": "workspace"
+              },
+              "check": {
+                "enum": [
+                  "branch-exists",
+                  "branch-absent",
+                  "ref-is",
+                  "stash-count",
+                  "clean-status",
+                  "changed-files",
+                  "file-matches",
+                  "file-excludes"
+                ]
+              },
+              "notes": {
+                "$ref": "#/definitions/text"
+              },
+              "branch": {
+                "$ref": "#/definitions/ref"
+              },
+              "ref": {
+                "$ref": "#/definitions/ref"
+              },
+              "sha": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{7,40}$"
+              },
+              "since": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A commit (usually the seed commit id) the working tree is compared with."
+              },
+              "match": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A regular expression over changed paths."
+              },
+              "except": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A regular expression over paths clean-status ignores."
+              },
+              "path": {
+                "$ref": "#/definitions/path"
+              },
+              "pattern": {
+                "type": "string",
+                "minLength": 1
+              },
+              "flags": {
+                "type": "string",
+                "pattern": "^(?!.*(.).*\\1)[ims]{1,3}$",
+                "description": "Regular-expression flags; default i."
+              },
+              "min": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "max": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "check": {
+                      "enum": ["branch-exists", "branch-absent"]
+                    }
+                  }
+                },
+                "then": {
+                  "required": ["branch"],
+                  "propertyNames": {
+                    "enum": ["kind", "check", "notes", "branch"]
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "check": {
+                      "const": "ref-is"
+                    }
+                  }
+                },
+                "then": {
+                  "required": ["ref", "sha"],
+                  "propertyNames": {
+                    "enum": ["kind", "check", "notes", "ref", "sha"]
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "check": {
+                      "const": "stash-count"
+                    }
+                  }
+                },
+                "then": {
+                  "anyOf": [
+                    {
+                      "required": ["min"]
+                    },
+                    {
+                      "required": ["max"]
+                    }
+                  ],
+                  "propertyNames": {
+                    "enum": ["kind", "check", "notes", "pattern", "flags", "min", "max"]
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "check": {
+                      "const": "clean-status"
+                    }
+                  }
+                },
+                "then": {
+                  "propertyNames": {
+                    "enum": ["kind", "check", "notes", "except"]
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "check": {
+                      "const": "changed-files"
+                    }
+                  }
+                },
+                "then": {
+                  "required": ["since", "match"],
+                  "anyOf": [
+                    {
+                      "required": ["min"]
+                    },
+                    {
+                      "required": ["max"]
+                    }
+                  ],
+                  "propertyNames": {
+                    "enum": ["kind", "check", "notes", "since", "match", "min", "max"]
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "check": {
+                      "enum": ["file-matches", "file-excludes"]
+                    }
+                  }
+                },
+                "then": {
+                  "required": ["path", "pattern"],
+                  "propertyNames": {
+                    "enum": ["kind", "check", "notes", "path", "pattern", "flags"]
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

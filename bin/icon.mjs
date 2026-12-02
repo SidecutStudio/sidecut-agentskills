@@ -6,12 +6,12 @@ import { createRequire } from "node:module";
 import { dirname as dirname2, join as join2 } from "node:path";
 import { Resvg } from "@resvg/resvg-js";
 
-// plugins/sidecut-agentskills/server/src/settings.ts
+// src/server/settings.ts
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 
-// plugins/sidecut-agentskills/server/src/sidecut-profile.ts
+// src/server/sidecut-profile.ts
 var SOLO_START = "<!-- solo-workflow:start -->";
 var SOLO_END = "<!-- solo-workflow:end -->";
 var SOLO_BLOCK = `${SOLO_START}
@@ -37,7 +37,7 @@ var SIDECUT_SETTINGS = {
 };
 var SIDECUT_OWNER = SIDECUT_SETTINGS.org;
 
-// plugins/sidecut-agentskills/server/src/settings.ts
+// src/server/settings.ts
 var DEFAULTS = {
   profile: "",
   org: "",

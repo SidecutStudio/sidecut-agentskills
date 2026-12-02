@@ -75,10 +75,35 @@ test.each([
   expect(decide(bash(command))).toBeUndefined();
 });
 
-test('applies to the Codex profile and leaves other agents and the main session alone', () => {
+const sub = (command: string, agent_type: string) => ({
+  ...bash(command, agent_type),
+  agent_id: 'a1b2',
+});
+
+test("applies to subagents (an agent_id, or one of this plugin's roles) and leaves the main session alone", () => {
   expect(decide(bash('codex mcp list', 'agentskills_reviewer'))).toBe('deny');
-  expect(decide(bash('codex mcp list', 'Explore'))).toBeUndefined();
+  expect(decide(sub('codex mcp list', 'general-purpose'))).toBe('deny');
+  expect(decide(sub('codex mcp list', 'Explore'))).toBe('deny');
+  expect(decide(sub('CODEX_HOME=$(mktemp -d) codex mcp list', 'general-purpose'))).toBeUndefined();
   expect(decide({ tool_name: 'Bash', tool_input: { command: 'codex mcp list' } })).toBeUndefined();
+  expect(
+    decide({ agent_type: '', tool_name: 'Bash', tool_input: { command: 'codex mcp list' } }),
+  ).toBeUndefined();
+  // A main session started with --agent carries agent_type but no agent_id.
+  expect(decide(bash('claude plugin validate .', 'my-main-agent'))).toBeUndefined();
+  expect(decide(bash('codex mcp list', 'general-purpose'))).toBeUndefined();
+});
+
+test("lets Claude Code's own config agents read the settings they exist to edit", () => {
+  const read = {
+    agent_type: 'statusline-setup',
+    agent_id: 'a1b2',
+    tool_name: 'Read',
+    tool_input: { file_path: '~/.claude/settings.json' },
+  };
+  expect(decide(read)).toBeUndefined();
+  expect(decide({ ...read, agent_type: 'claude-code-guide' })).toBeUndefined();
+  expect(decide({ ...read, agent_type: 'general-purpose' })).toBe('deny');
 });
 
 test('resolves a relative path against the folder the call runs in', () => {

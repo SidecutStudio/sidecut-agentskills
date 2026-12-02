@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { expect, test } from 'vitest';
 
 const root = join(import.meta.dirname, '..');
-const templates = join(root, 'plugins/sidecut-agentskills/server/data/templates/ci');
+const templates = join(root, 'plugins/sidecut-agentskills/assets/templates/ci');
 const PIN = /uses:\s*([\w.-]+\/[\w./-]+)@([0-9a-f]{40})/g;
 
 function files(dir: string): string[] {

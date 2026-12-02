@@ -2,7 +2,7 @@
   "mcpServers": {
     "agentskills": {
       "command": "node",
-      "args": ["${PLUGIN_ROOT}/server/index.mjs"]
+      "args": ["${PLUGIN_ROOT}/scripts/server.mjs"]
     }
   }
 }

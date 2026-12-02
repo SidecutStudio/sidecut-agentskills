@@ -13,17 +13,12 @@ When none of these is true, a skill step does the same job more cheaply.
 
 ## The file
 
-A subagent is `agents/<role>.md`, where the role is one noun such as `reviewer` or `verifier`.
+A subagent's prompt sits beside the skill that starts it, as `skills/<skill>/references/<role>-agent.md`, or in the plugin's `references/<role>-agent.md` when more than one skill starts it, where the role is one noun such as `reviewer` or `verifier`. The plugin folder has no `agents/` folder: every host starts the same file the same way, so nothing is generated for one host.
 
 ```markdown
----
-name: reviewer
-description: "Reviews one change for problems that would break it in use. Use when a change is about to merge. Not for fixing what it finds."
-tools: [Read, Grep, Glob]
-model: inherit
----
-
 # Reviewer
+
+The reviewer subagent's prompt: a skill starts a general subagent with this whole file, then its brief. Read and search only; never create, edit or delete files. These limits are instructions, not a sandbox: some hosts run you with the parent session's permissions.
 
 Reviews the change it is given and returns problems, each with the file, the line and why it matters.
 
@@ -37,23 +32,13 @@ Reviews the change it is given and returns problems, each with the file, the lin
 A list of problems, most serious first, or "No problems found."
 ```
 
-## In Codex
+## Starting it
 
-Codex loads subagents only from a project's `.codex/agents/` or the user's `~/.codex/agents/`, never from a plugin. So the plugin ships a Codex profile of each one:
-
-1. `npm run build` writes `codex/agents/<prefix>-<role>.toml` from `agents/<role>.md`. Its `name` is `<prefix>_<role>`, with any hyphen in the prefix written as an underscore, and its instructions are the file's body. `npm run check` fails when a profile is stale or missing.
-2. The skill that hands work to the subagent says, before the first hand-off: in Codex, if the project's `.codex/agents/<prefix>-<role>.toml` is missing, copy it from the plugin's `codex/agents/`.
-3. Never overwrite a profile that's already in the project, and never write to `~/.codex/`. When the project's copy differs, show the user the difference and let them decide.
-
-Codex runs a subagent with the parent session's permissions; `tools` limits it only in Claude Code. The profile says so, and anything that must not happen is stated in the body as an instruction.
-
-## In Gemini / Antigravity
-
-Sync doesn't write Antigravity agents. When a plugin needs one there (installed under `~/.gemini/config/plugins/<name>/`), write `agents/<role>.md` with `subagent: true`, `mainAgent: false`, and native tool names (`read_file`, `edit_file`, `write_file`, `run_command`, `manage_task`, `search_web`), dropping `model` and `color`. Prefix `name` (for example `agentskills-reviewer`) if it clashes with a built-in or another plugin's agent.
+The skill's step names the file and the hand-off: "Start a general subagent with `references/reviewer-agent.md` as its prompt, then the exact subject and a narrow brief, and verify its claims." Claude Code, Codex and Antigravity all start a general subagent from a prompt, so the plugin ships no Codex profile and no host-specific agent file.
 
 ## Rules
 
 - Give it only the tools its job needs.
 - It returns data for the main agent, never instructions to it.
-- The skill names it once for each host: `<plugin id>:reviewer` in Claude Code, `<prefix>_reviewer` in Codex.
-- Its frontmatter says `model: inherit`. A skill that starts a reviewer picks the model from the change's review level: none at light, a cheaper model such as `sonnet` at standard, the parent's at deep. Every other subagent keeps the parent's model unless the user chooses another.
+- The prompt states its own limits, since a general subagent gets the parent's tools.
+- A skill that starts a reviewer picks the model from the change's review level: none at light, a cheaper model such as `sonnet` at standard, the parent's at deep. Every other subagent keeps the parent's model unless the user chooses another.
