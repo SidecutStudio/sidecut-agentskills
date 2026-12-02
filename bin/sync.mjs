@@ -2565,7 +2565,6 @@ function hostCopies(root2) {
   if (!existsSync9(join9(root2, ".agents"))) return none;
   if (git(root2, "rev-parse", "--show-toplevel") === void 0) return none;
   const under = (file) => file.startsWith(".agents/");
-  if (git(root2, "check-ignore", "-q", "--no-index", ".agents/") !== void 0) return under;
   const tracked = new Set(
     (git(root2, "ls-files", "-z", "--cached", "--", ".agents") ?? "").split("\0").filter(Boolean)
   );

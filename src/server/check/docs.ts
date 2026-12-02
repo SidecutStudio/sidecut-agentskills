@@ -83,17 +83,16 @@ export function isVendored(file: string): boolean {
 }
 
 /**
- * Files under a top-level `.agents/` that git keeps out of the repo: all of them when git ignores or
- * excludes the folder, else the ones it doesn't track. Agent hosts put copies of plugins and skills
- * there, which are checked where they come from; a tracked file, such as the install source's
- * `.agents/plugins/marketplace.json`, is still the repo's. Without git, nothing is skipped.
+ * Files under a top-level `.agents/` that git doesn't track. Agent hosts put copies of plugins and
+ * skills there, which are checked where they come from; a tracked file, such as the install source's
+ * `.agents/plugins/marketplace.json`, is still the repo's, even under an ignore rule. A new file there
+ * is checked once it is added. Without git, nothing is skipped.
  */
 export function hostCopies(root: string): (file: string) => boolean {
   const none = () => false;
   if (!existsSync(join(root, '.agents'))) return none;
   if (git(root, 'rev-parse', '--show-toplevel') === undefined) return none;
   const under = (file: string) => file.startsWith('.agents/');
-  if (git(root, 'check-ignore', '-q', '--no-index', '.agents/') !== undefined) return under;
   const tracked = new Set(
     (git(root, 'ls-files', '-z', '--cached', '--', '.agents') ?? '').split('\0').filter(Boolean),
   );

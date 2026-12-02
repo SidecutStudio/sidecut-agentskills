@@ -104,7 +104,7 @@ Every file in the set has a skeleton, with each section's job in one line: a kin
 
 ## Whole-repo text
 
-These rules read every file in the repo that git tracks, in every kind, skipping ignored nested git repos. CHANGELOG history and tests keep old names, dates and facts as they were; under the Sidecut profile, outside links in a CHANGELOG are still checked. Skills a skills manager installs into a host folder (`.claude/skills/`, `.agents/skills/` and the like), an app builder's own folders, and the files under a top-level `.agents/` that git ignores or doesn't track, where agent hosts put copies, are checked where they come from. Without git, `.agents/` is read like any other folder.
+These rules read every file in the repo that git tracks, in every kind, skipping ignored nested git repos. CHANGELOG history and tests keep old names, dates and facts as they were; under the Sidecut profile, outside links in a CHANGELOG are still checked. Skills a skills manager installs into a host folder (`.claude/skills/`, `.agents/skills/` and the like), an app builder's own folders, and the files under a top-level `.agents/` that git doesn't track, where agent hosts put copies, are checked where they come from; a new file there is checked once it is added. Without git, `.agents/` is read like any other folder.
 
 Exact rules block a merge. Heuristic rules can't tell intent, so they are advisories: the output names each kind once with where it shows up, and in GitHub Actions they appear as warnings on the lines a pull request changed. An advisory becomes blocking in a later checker version once a sweep of every repo shows none left.
 

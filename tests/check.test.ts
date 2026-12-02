@@ -2518,13 +2518,13 @@ describe('copies agent hosts put in .agents/', () => {
     expect(bloated(kindFolder('app', { [copyFile]: long }))).toBe(true);
   });
 
-  test('are skipped when git ignores or excludes .agents/', () => {
+  test('are skipped when git excludes .agents/, and scanned when a file there is tracked anyway', () => {
     const excluded = withCopy(false);
     excluded.append('.git/info/exclude', '.agents/\n');
     expect(bloated(excluded)).toBe(false);
-    const ignored = withCopy(true);
-    ignored.write('.gitignore', '.agents/\n');
-    expect(bloated(ignored)).toBe(false);
+    const forced = withCopy(true);
+    forced.write('.gitignore', '.agents/\n');
+    expect(bloated(forced)).toBe(true);
   });
 
   test("are skipped when git doesn't track them, and scanned when it does", () => {
