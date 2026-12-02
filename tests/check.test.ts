@@ -2378,6 +2378,18 @@ describe('doc set per kind', () => {
     expect(stray?.fix).toBe("Merge it into one of the set's files, or delete it.");
   });
 
+  test('an ops repo keeps the domain model, and a data repo warns on it', () => {
+    const domain = {
+      'docs/domain.md': '# Domain\n\nRunners and lanes.\n',
+      'docs/decisions/0001-one-pool.md': '# One pool\n\nWhy one.\n',
+    };
+    expect(strays(run(kindFolder('ops', domain).root))).toEqual([]);
+    expect(strays(run(kindFolder('data', domain).root))).toEqual([
+      'docs/decisions/0001-one-pool.md',
+      'docs/domain.md',
+    ]);
+  });
+
   test('a data repo keeps no AGENTS.md, and a site no CHANGELOG', () => {
     const data = kindFolder('data', { 'AGENTS.md': '# Data\n\nRecords.\n' });
     expect(strays(run(data.root))).toEqual(['AGENTS.md']);

@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.30.0] - 2026-12-02
+
+### Changed
+
+- An ops repo may keep the domain model too: `docs/domain.md`, `docs/domain/<context>.md` and `docs/decisions/NNNN-<slug>.md` are part of its doc set, as they are for app, site and plugin repos, so they're no longer reported as `DOC_STRAY`. An ops repo's runners, lanes and modes need one name each as much as an app's records do, and the glossary belongs beside the code it names. A data repo still has no domain model.
+
 ## [2.29.2] - 2026-12-02
 
 ### Fixed

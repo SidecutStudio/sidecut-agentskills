@@ -234,7 +234,7 @@ export function checkDocSet(root: string, kind: Kind, report: Report): void {
     (kind === 'plugin' && file === 'RELEASING.md') ||
     // Skill pages, which SKILL_DOCS checks, and the domain model and decision records.
     file.startsWith('docs/skills/') ||
-    (['app', 'site', 'plugin'].includes(kind) && DOMAIN_DOC.test(file)) ||
+    (['app', 'site', 'plugin', 'ops'].includes(kind) && DOMAIN_DOC.test(file)) ||
     studio.some((entry) => (entry.endsWith('/') ? file.startsWith(entry) : file === entry));
   for (const file of repoFiles(root).filter(isDoc))
     if (!keeps(file))
