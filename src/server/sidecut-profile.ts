@@ -2,24 +2,58 @@
 // private CI repo. Nothing here applies to a repo scaffolded with the defaults, and the portability
 // test keeps these names out of every other shipped file. The profile's values live in settings.ts.
 
-/** The settings file Sidecut Solo reads at the repo root; its `required_checks` is the merge gate. */
-export const SOLO_FILE = 'solo-workflow.toml';
-/** Solo's personal overrides beside it, which a repo never commits. */
-export const SOLO_LOCAL_FILE = 'solo-workflow.local.toml';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+
+/** The settings file Sidecut Solo reads; its `required_checks` is the merge gate. */
+export const SOLO_FILE = '.solo/config.toml';
+/** Solo's personal overrides beside it, which a repo never commits (`.solo/*.local.toml`). */
+export const SOLO_LOCAL_FILE = '.solo/config.local.toml';
+/** The gitignore line that keeps every local settings file out of the repo. */
+export const SOLO_LOCAL_IGNORE = '.solo/*.local.toml';
+/** Solo's settings file before 0.49.0, still read for one release and reported as `SOLO_LEGACY`. */
+export const SOLO_LEGACY_FILE = 'solo-workflow.toml';
+export const SOLO_LEGACY_LOCAL_FILE = 'solo-workflow.local.toml';
 /** The markers Sidecut Solo writes its AGENTS.md section between. */
 export const SOLO_START = '<!-- solo-workflow:start -->';
 export const SOLO_END = '<!-- solo-workflow:end -->';
 /** The headings Solo has used for that section. */
 export const SOLO_HEADINGS = ['Sidecut Solo', 'Solo Workflow'];
+const soloBlockFor = (file: string) => `${SOLO_START}
+## Sidecut Solo
+
+Follow \`${file}\`. Use the relevant Solo skill, or \`solo\` to route the request.
+${SOLO_END}`;
 /**
  * The section Solo's project setup writes between the markers, word for word. Solo's own
  * agents-section reference carries the same text; change both together.
  */
-export const SOLO_BLOCK = `${SOLO_START}
-## Sidecut Solo
+export const SOLO_BLOCK = soloBlockFor(SOLO_FILE);
+/** The same section in a repo whose settings are still in `solo-workflow.toml`. */
+export const SOLO_LEGACY_BLOCK = soloBlockFor(SOLO_LEGACY_FILE);
 
-Follow \`solo-workflow.toml\`. Use the relevant Solo skill, or \`solo\` to route the request.
-${SOLO_END}`;
+/** The repo's Solo settings file, relative to the root: `.solo/config.toml` first, else the old name. */
+export function soloSettings(root: string): string | null {
+  if (existsSync(join(root, SOLO_FILE))) return SOLO_FILE;
+  if (existsSync(join(root, SOLO_LEGACY_FILE))) return SOLO_LEGACY_FILE;
+  return null;
+}
+
+/** The block a repo's AGENTS.md should carry: the one naming the settings file it keeps. */
+export function soloBlockOf(root: string): string {
+  return soloSettings(root) === SOLO_LEGACY_FILE ? SOLO_LEGACY_BLOCK : SOLO_BLOCK;
+}
+
+/**
+ * Sidecut Home's shared house-rules pack: the folder inside Home's repo, and the newest Home tag
+ * the profile knows. A Sidecut repo pins it under `[[packs]]`.
+ */
+export const HOUSE_RULES = {
+  repo: 'sidecut-home',
+  path: 'plugins/sidecut-home/assets/packs',
+  pack: 'house-rules',
+  tag: 'v0.9.0',
+};
 /**
  * Docs only the studio's own tools read, which a repo with this profile keeps beside its kind's doc
  * set: Pair Board's per-repo rules and the context packs Solo writes under `docs/`.

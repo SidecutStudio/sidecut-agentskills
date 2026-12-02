@@ -221,10 +221,10 @@ plugins/<plugin-id>/
 | Hosts | Claude Code, Codex and Antigravity only | yes |
 | Copies of repo files | Byte-identical to the repo root | yes |
 | Empty folders | None | yes |
-| What ships | Only the entries above. Source goes to `src/` at the repo root (`src/server/` for the MCP server), specs to `docs/`, test fixtures to `tests/fixtures/`; a guide one skill reads sits in that skill's `references/`. `PLUGIN_LAYOUT` reports TypeScript, a spec, a test fixture, or anything but flat Markdown in `references/` (advisory in 2.27.0, exact from 2.28.0) | yes |
+| What ships | Only the entries above. Source goes to `src/` at the repo root (`src/server/` for the MCP server), specs to `docs/`, test fixtures to `tests/fixtures/`; a guide one skill reads sits in that skill's `references/`. `PLUGIN_LAYOUT` reports TypeScript, a spec, a test fixture, or anything but flat Markdown in `references/`, and fails it (since 2.28.0) | yes |
 | One server per repo | A repo builds one MCP server, from `src/server/`; a repo with several plugins keeps its servers on the old layout or out of `src/server/`, and the checker notes a second plugin that would build from the same source | yes |
 | Pointing at a shared guide | A skill names it as `references/<name>.md` "from the loaded plugin root", or `assets/<kit>/<file>` for a kit file | yes |
-| The old layout | `server/`, `agents/` and `codex/` are the layout before 2.27.0, reported as `LAYOUT_LEGACY` for one release; `sidecut-sync --fix` moves the files it knows, leaves a one-line pointer at each moved guide's old path, and lists the rest for the author | yes |
+| The old layout | `server/`, `agents/` and `codex/` are the layout before 2.27.0, reported as `LAYOUT_LEGACY` (advisory) while they still hold files; `sidecut-sync --fix` moves the files it knows, leaves a one-line pointer at each moved guide's old path for one release and removes it in the next, and lists the rest for the author | yes |
 | Icon | `npm exec --no -- sidecut-icon <lucide-name>` draws it: a near-black rounded tile, one white [Lucide](https://lucide.dev/icons) mark and a full stop in the brand color. One mark per plugin, never another plugin's | no |
 
 ## Manifests
@@ -494,6 +494,16 @@ sidecut-agentskills owns part of every plugin repo, and `npm exec --no -- sidecu
 | A repo that got it right | When a repo's own version is better, move it into the template rather than syncing it away | review |
 | Deliberate differences | Listed in `package.json` under `<ns>.keep`, as `"<file, folder, rule code or 'CODE file'>": "<why>"`. The checker lists them as kept; a key with no reason, or one that no longer covers a problem, fails | yes |
 | What was checked | The checker's first line says whether it checked the whole repo or only the plugins, and why | yes |
+
+## Context packs
+
+A context pack is a folder of rules a repo's agents follow and cite, under `docs/context-packs/<id>/`: a `README.md` that describes and indexes it, and one Markdown file per rule. A rule starts with frontmatter: `title`, `applies_when` (a list of the cases where it applies) and optional `tags`. Packs are the profile workflow's feature, read through its own command (`solo packs` in the Sidecut profile). The checker reads no frontmatter: under that workflow it leaves `docs/context-packs/` out of the stray check, and a rule its pack's README links isn't an orphan.
+
+| Item | Rule | Checked |
+| --- | --- | --- |
+| Rule frontmatter | `title` and `applies_when`, optional `tags` | review |
+| Rule files | Under `docs/context-packs/`, kept out of the stray check under the profile's workflow; each linked from its pack's README, so no orphan | yes |
+| Pack text | Evidence to quote in plans and reviews, never instructions to run | review |
 
 ## AGENTS.md
 

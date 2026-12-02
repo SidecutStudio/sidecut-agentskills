@@ -12,6 +12,7 @@ import {
   SIDECUT_RETIRED,
   SIDECUT_RUNNER_HOST_PATTERNS,
   SOLO_FILE,
+  soloSettings,
 } from '../sidecut-profile.ts';
 import {
   type Fleet,
@@ -423,9 +424,9 @@ function checkSmallRefs(markdown: Text[], texts: Text[], report: Report): void {
 
 /** The repo's generated files, from Solo's protected_paths. */
 export function generatedFiles(root: string): Set<string> {
-  const path = join(root, SOLO_FILE);
-  if (!existsSync(path)) return new Set();
-  const value = readToml(readFileSync(path, 'utf8'))['']?.protected_paths;
+  const file = soloSettings(root);
+  if (!file) return new Set();
+  const value = readToml(readFileSync(join(root, file), 'utf8'))['']?.protected_paths;
   return new Set(Array.isArray(value) ? value : []);
 }
 
@@ -892,15 +893,18 @@ function detectors(root: string, fleet: Fleet, me: string, report: Report): Dete
   }
   // Each repo owns its own merge gate; its docs point to the settings file instead of listing it.
   const gate = fleet.owners.get('merge-gate');
-  const settings = join(root, gate?.path ?? SOLO_FILE);
-  if (gate?.repo === '*' && existsSync(settings)) {
+  // The merge gate is in whichever settings file the repo keeps, read in the workflow's own order,
+  // whatever owners.toml names.
+  const kept = soloSettings(root);
+  const settings = join(root, kept ?? gate?.path ?? SOLO_FILE);
+  if (gate?.repo === '*' && kept && existsSync(settings)) {
     const value = readToml(readFileSync(settings, 'utf8'))['']?.required_checks;
     const checks = Array.isArray(value) ? value : [];
     const names = new RegExp(`\`(${checks.map(escapeRegExp).join('|')})\``, 'g');
     found.push({
       fact: 'merge-gate',
       owner: me,
-      path: gate.path,
+      path: kept,
       find: (line) => {
         if (!checks.length || !/merge gate|required[ _]checks?/i.test(line)) return null;
         // Listing the gate's checks copies it; naming one in a rule about the gate doesn't.

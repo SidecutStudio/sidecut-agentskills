@@ -1,5 +1,6 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
+import { parse } from 'smol-toml';
 import { ownVersion } from '../scaffold.ts';
 import {
   current,
@@ -15,8 +16,10 @@ import {
   SOLO_END,
   SOLO_FILE,
   SOLO_HEADINGS,
+  SOLO_LEGACY_FILE,
   SOLO_SETUP,
   SOLO_START,
+  soloSettings,
 } from '../sidecut-profile.ts';
 import { checkDocs } from './docs.ts';
 import { git, ignoredBy, isHostedOnly, jobsOf, readFleet, readGitignore } from './fleet.ts';
@@ -25,6 +28,7 @@ import { checkMarkdown, parseMarkdown, sections, tableAfter } from './markdown.t
 import { checkPlugin } from './plugin.ts';
 import type { Report } from './report.ts';
 import { checkSkillDocs } from './skills.ts';
+import { checkSoloSettings } from './solo.ts';
 import { planSync } from './sync.ts';
 import { checkTestGitEnv } from './test-git-env.ts';
 
@@ -50,7 +54,9 @@ const REQUIRED_ENTRIES = [
   'tsconfig.json',
 ];
 const OPTIONAL_ENTRIES = [
-  SOLO_FILE,
+  // Solo's settings folder, and its settings file before 0.49.0.
+  '.solo',
+  SOLO_LEGACY_FILE,
   'evals-source.json',
   '.git',
   'node_modules',
@@ -685,22 +691,23 @@ function checkInstallSource(root: string, id: string, repo: string, report: Repo
 /** The sidecut profile's merge gate: Solo's `required_checks` has to include the check job. */
 function checkSolo(root: string, report: Report): void {
   if (current().workflow !== 'solo') return;
-  const path = join(root, SOLO_FILE);
-  if (!existsSync(path)) {
+  const file = soloSettings(root);
+  if (!file) {
     report.add(
       'SOLO_REQUIRED',
       SOLO_FILE,
       undefined,
-      `There is no ${SOLO_FILE}, which the repo's workflow reads.`,
+      `There is no ${SOLO_FILE} (or ${SOLO_LEGACY_FILE}, before Solo 0.49.0), which the repo's workflow reads.`,
       SOLO_SETUP,
     );
     return;
   }
-  const required = requiredChecks(readFileSync(path, 'utf8'));
+  checkSoloSettings(root, report);
+  const required = requiredChecks(readFileSync(join(root, file), 'utf8'));
   if (!required.includes('check')) {
     report.add(
       'SOLO_REQUIRED',
-      SOLO_FILE,
+      file,
       undefined,
       '`required_checks` does not include "check".',
       'Add "check" to required_checks.',
@@ -711,22 +718,21 @@ function checkSolo(root: string, report: Report): void {
   for (const name of required.filter((name) => !runs(name)))
     report.add(
       'SOLO_REQUIRED',
-      SOLO_FILE,
+      file,
       undefined,
       `\`required_checks\` lists "${name}", but no job in .github/workflows/ reports a check by that name, so the merge gate waits for one that never runs.`,
       'Remove it from required_checks, or add the job. A check another service reports goes under the keep list in package.json with its source.',
     );
 }
 
-/** The names in Solo's `required_checks`, ignoring comments. */
+/** The names in Solo's top-level `required_checks`, read as TOML; none when it isn't TOML. */
 export function requiredChecks(toml: string): string[] {
-  const body = /^required_checks\s*=\s*\[([^\]]*)\]/m.exec(
-    toml
-      .split('\n')
-      .map((line) => line.replace(/\s#.*$/, ''))
-      .join('\n'),
-  )?.[1];
-  return body ? [...body.matchAll(/"([^"]*)"/g)].map((m) => m[1] ?? '') : [];
+  try {
+    const value = (parse(toml) as { required_checks?: unknown }).required_checks;
+    return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
+  } catch {
+    return [];
+  }
 }
 
 /**
