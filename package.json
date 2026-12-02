@@ -1,6 +1,6 @@
 {
   "name": "sidecut-agentskills",
-  "version": "2.29.2",
+  "version": "2.30.0",
   "private": true,
   "type": "module",
   "packageManager": "npm@11.19.1",

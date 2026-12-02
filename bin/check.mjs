@@ -3280,7 +3280,7 @@ function checkDocSet(root2, kind, report2) {
   const generated = generatedFiles(root2);
   const keeps = (file) => set.includes(file) || OPTIONAL_DOCS.includes(file) || ALLOWED_DOC.test(file) || generated.has(file) || // A plugin repo's layout names its release steps.
   kind === "plugin" && file === "RELEASING.md" || // Skill pages, which SKILL_DOCS checks, and the domain model and decision records.
-  file.startsWith("docs/skills/") || ["app", "site", "plugin"].includes(kind) && DOMAIN_DOC.test(file) || studio.some((entry) => entry.endsWith("/") ? file.startsWith(entry) : file === entry);
+  file.startsWith("docs/skills/") || ["app", "site", "plugin", "ops"].includes(kind) && DOMAIN_DOC.test(file) || studio.some((entry) => entry.endsWith("/") ? file.startsWith(entry) : file === entry);
   for (const file of repoFiles(root2).filter(isDoc))
     if (!keeps(file))
       report2.add(
