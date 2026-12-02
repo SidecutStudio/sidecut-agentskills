@@ -288,6 +288,7 @@ var ADVISORY_CODES = [
   "SKILL_LONG_STEP",
   "SKILL_REPEATED_TEXT",
   "SKILL_INVOKE_WORDS",
+  "SKILL_SHAPE",
   "DEAD_ORPHAN",
   "DEAD_POINTER",
   "BLOAT_LINES",
@@ -2075,6 +2076,7 @@ var DOC_SETS = {
   data: ["README.md"]
 };
 var OPTIONAL_DOCS = ["VOICE.md"];
+var DOMAIN_DOC = /^docs\/(?:domain\.md|domain\/[a-z0-9-]+\.md|decisions\/\d{4}-[a-z0-9-]+\.md)$/;
 var ALLOWED_DOC = /^(LICENSE|LICENCE|COPYING|SECURITY)(\.[\w-]+)?$/i;
 function readJson(path) {
   try {
@@ -2165,7 +2167,8 @@ function checkDocSet(root2, kind, report) {
   const studio = current().workflow === "solo" ? SIDECUT_DOCS : [];
   const generated = generatedFiles(root2);
   const keeps = (file) => set.includes(file) || OPTIONAL_DOCS.includes(file) || ALLOWED_DOC.test(file) || generated.has(file) || // A plugin repo's layout names its release steps.
-  kind === "plugin" && file === "RELEASING.md" || studio.some((entry) => entry.endsWith("/") ? file.startsWith(entry) : file === entry);
+  kind === "plugin" && file === "RELEASING.md" || // Skill pages, which SKILL_DOCS checks, and the domain model and decision records.
+  file.startsWith("docs/skills/") || ["app", "site", "plugin"].includes(kind) && DOMAIN_DOC.test(file) || studio.some((entry) => entry.endsWith("/") ? file.startsWith(entry) : file === entry);
   for (const file of repoFiles(root2).filter(isDoc))
     if (!keeps(file))
       report.add(
@@ -2436,6 +2439,9 @@ function checkServer(pluginDir, root2, report) {
         platform: "node",
         format: "esm",
         target: "node24",
+        // The repo's own build script decides, so a repo that hasn't synced the minified template
+        // yet still compares like with like.
+        minify: minifies(root2),
         preserveSymlinks: true,
         outfile: built,
         metafile: true,
@@ -2553,6 +2559,15 @@ function devDependencies(root2) {
     return pkg && typeof pkg.devDependencies === "object" ? pkg.devDependencies : {};
   } catch {
     return {};
+  }
+}
+function minifies(root2) {
+  try {
+    return /^\s*minify: true,/m.test(
+      readFileSync9(join9(root2, "scripts", "build-server.ts"), "utf8")
+    );
+  } catch {
+    return false;
   }
 }
 
@@ -2832,7 +2847,7 @@ function checkSections(dir, name, root2, report, tools, skills, plugin) {
   const prefix = skillPrefixOf(plugin);
   const title = skillTitleOf(name, prefix);
   const h1 = doc.headings.find((h) => h.level === 1);
-  if (h1 && h1.text !== title) {
+  if (h1 && !titleMatches(h1.text, title)) {
     report.add("SKILL_TITLE", file, h1.line, `H1 is "${h1.text}".`, `Make it "# ${title}".`);
   }
   const support = supportFiles(dir);
@@ -3017,7 +3032,9 @@ function checkSkills(pluginDir, root2, report, tools, plugin, brandColor) {
     const info = checkFrontmatter(name, doc.frontmatter, file, report, tools, plugin);
     checkSections(dir, name, root2, report, tools, targets, plugin);
     if (info) {
-      checkOpenAiYaml(dir, info, skillTitleOf(name, prefix), brandColor, root2, report);
+      const title = skillTitleOf(name, prefix);
+      const h1 = doc.headings.find((h) => h.level === 1)?.text ?? "";
+      checkOpenAiYaml(dir, info, titleMatches(h1, title) ? h1 : title, brandColor, root2, report);
       infos.push(info);
     }
   }
@@ -3034,7 +3051,117 @@ function checkSkills(pluginDir, root2, report, tools, plugin, brandColor) {
   }
   checkRepeatedText(skillsDir, names, root2, report);
   checkInvokeWords(pluginDir, skillsDir, names, root2, report);
+  checkShape2(
+    skillsDir,
+    names.filter((n) => n !== prefix && existsSync10(join10(skillsDir, n, "SKILL.md"))),
+    root2,
+    report
+  );
   return infos;
+}
+function titleMatches(h1, title) {
+  if (h1 === title) return true;
+  const a = h1.split(" ");
+  const b = title.split(" ");
+  return a.length === b.length && a.every((w, i) => w === b[i] || /^[A-Z]{2,6}$/.test(w) && w === b[i]?.toUpperCase());
+}
+var SHAPE = ["Red flags", "Rationalizations", "Done when"];
+function checkShape2(skillsDir, names, root2, report) {
+  const shapes = names.map((name) => {
+    const path = join10(skillsDir, name, "SKILL.md");
+    const doc = parseMarkdown(path, readFileSync10(path, "utf8"));
+    const h2 = doc.headings.filter((h) => h.level === 2);
+    const body = (title) => {
+      const at = h2.findIndex((h) => h.text === title);
+      if (at < 0) return null;
+      const end = h2[at + 1]?.line ?? doc.lines.length + 1;
+      return doc.lines.slice(h2[at]?.line ?? 0, end - 1);
+    };
+    const done = body("Done when");
+    const table = body("Rationalizations");
+    return {
+      file: relativePosix(root2, path),
+      has: SHAPE.filter((t) => h2.some((h) => h.text === t)),
+      checklist: done !== null && done.some((l) => /^- \[[ x]\] /.test(l)),
+      twoColumns: table === null || table.some((l) => /^\|[^|]+\|[^|]+\|$/.test(l.trim()))
+    };
+  });
+  const wanted = SHAPE.filter((t) => shapes.some((s) => s.has.includes(t)));
+  const checklists = shapes.some((s) => s.checklist);
+  for (const s of shapes) {
+    const missing = wanted.filter((t) => !s.has.includes(t));
+    if (missing.length > 0)
+      report.add(
+        "SKILL_SHAPE",
+        s.file,
+        void 0,
+        `The plugin's other skills carry ${missing.map((m) => `## ${m}`).join(", ")}; this one doesn't.`,
+        "Give every task skill the same skeleton: Steps, its own sections, Red flags, Rationalizations, the Resolve section, then a Done when checklist."
+      );
+    else if (checklists && s.has.includes("Done when") && !s.checklist)
+      report.add(
+        "SKILL_SHAPE",
+        s.file,
+        void 0,
+        "Done when isn't a `- [ ]` checklist like the plugin's other skills.",
+        "Write each condition as a `- [ ]` item the agent ticks before it reports."
+      );
+    else if (!s.twoColumns)
+      report.add(
+        "SKILL_SHAPE",
+        s.file,
+        void 0,
+        "Rationalizations isn't a two-column table.",
+        "Use `| What the agent tells itself | What's true |` with one row each."
+      );
+  }
+}
+var SKILL_PAGE = ["What it does", "When to reach for it", "It's working if"];
+function checkSkillDocs(root2, report) {
+  const dir = join10(root2, "docs", "skills");
+  if (!existsSync10(dir)) return;
+  const plugins = join10(root2, "plugins");
+  const skills = /* @__PURE__ */ new Set();
+  if (existsSync10(plugins))
+    for (const p of readdirSync5(plugins)) {
+      const d = join10(plugins, p, "skills");
+      if (!existsSync10(d)) continue;
+      for (const n of readdirSync5(d)) if (existsSync10(join10(d, n, "SKILL.md"))) skills.add(n);
+    }
+  const pages = readdirSync5(dir).filter((f) => f.endsWith(".md"));
+  for (const name of [...skills].sort())
+    if (!pages.includes(`${name}.md`))
+      report.add(
+        "SKILL_DOCS",
+        `docs/skills/${name}.md`,
+        void 0,
+        `docs/skills/ has no page for ${name}.`,
+        `Add it with ${SKILL_PAGE.map((h) => `## ${h}`).join(", ")}.`
+      );
+  for (const page of pages.sort()) {
+    const file = `docs/skills/${page}`;
+    if (!skills.has(page.slice(0, -3))) {
+      report.add(
+        "SKILL_DOCS",
+        file,
+        void 0,
+        `No skill is named ${page.slice(0, -3)}.`,
+        "Rename the page to its skill, or delete it."
+      );
+      continue;
+    }
+    const doc = parseMarkdown(join10(dir, page), readFileSync10(join10(dir, page), "utf8"));
+    const h2 = doc.headings.filter((h) => h.level === 2).map((h) => h.text);
+    const deeper = doc.headings.some((h) => h.level > 2);
+    if (h2.join("\n") !== SKILL_PAGE.join("\n") || deeper)
+      report.add(
+        "SKILL_DOCS",
+        file,
+        void 0,
+        `The page's headings are ${h2.map((h) => `"${h}"`).join(", ") || "none"}.`,
+        `Use exactly ${SKILL_PAGE.map((h) => `## ${h}`).join(", ")}, in that order.`
+      );
+  }
 }
 var INVOKE_WORDS = 4e3;
 function checkInvokeWords(pluginDir, skillsDir, names, root2, report) {
@@ -3896,7 +4023,11 @@ function checkReadme(pluginDir, _description, skills, root2, report) {
   }
   const whatItDoes = found.find((h) => h.text === "What it does");
   if (whatItDoes) {
-    const rows = tableAfter(doc, whatItDoes);
+    const rows = tableAfter(doc, whatItDoes).map(
+      (row, i) => i === 0 ? row : row.map(
+        (cell, j) => j === 0 ? cell.replace(/^\[(`[^`]+`)\]\([^)\s]*\/docs\/skills\/[^)\s]+\.md\)$/, "$1") : cell
+      )
+    );
     const want = [["Skill", "Does"], ...skills.map((s) => [`\`${s.name}\``, s.firstSentence])];
     if (!sameJson(rows, want)) {
       report.add(
@@ -5281,6 +5412,7 @@ function checkRepo(root2, report, options = {}) {
     }
     if (kind !== "plugin") checkShape(root2, kind, report);
     else checkDocSet(root2, kind, report);
+    checkSkillDocs(root2, report);
     checkDocs(root2, kind, fleet, report);
     report.applyKeep(keep);
     return;
@@ -5301,6 +5433,7 @@ function checkRepo(root2, report, options = {}) {
     if (plugin) reportSync(root2, { id: plugin, repo: repoName2, scope: "beside" }, report);
     checkTestGitEnv(root2, report);
     checkDocSet(root2, kind, report);
+    checkSkillDocs(root2, report);
     checkDocs(root2, kind, fleet, report);
     report.applyKeep(keep);
     return;
@@ -5345,6 +5478,7 @@ function checkRepo(root2, report, options = {}) {
     checkMarkdown(parseMarkdown(security, text), text, root2, report);
   }
   checkDocSet(root2, kind, report);
+  checkSkillDocs(root2, report);
   checkDocs(root2, kind, fleet, report);
   report.applyKeep(keep);
 }

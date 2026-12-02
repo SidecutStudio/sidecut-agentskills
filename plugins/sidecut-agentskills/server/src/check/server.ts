@@ -149,6 +149,9 @@ export function checkServer(pluginDir: string, root: string, report: Report): Se
         platform: 'node',
         format: 'esm',
         target: 'node24',
+        // The repo's own build script decides, so a repo that hasn't synced the minified template
+        // yet still compares like with like.
+        minify: minifies(root),
         preserveSymlinks: true,
         outfile: built,
         metafile: true,
@@ -273,5 +276,16 @@ function devDependencies(root: string): Record<string, string> {
     return pkg && typeof pkg.devDependencies === 'object' ? pkg.devDependencies : {};
   } catch {
     return {};
+  }
+}
+
+/** Whether the repo's scripts/build-server.ts minifies the bundle, as the template's does. */
+function minifies(root: string): boolean {
+  try {
+    return /^\s*minify: true,/m.test(
+      readFileSync(join(root, 'scripts', 'build-server.ts'), 'utf8'),
+    );
+  } catch {
+    return false;
   }
 }

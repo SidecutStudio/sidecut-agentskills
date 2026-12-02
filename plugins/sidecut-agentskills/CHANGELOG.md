@@ -1,5 +1,21 @@
 # Changelog
 
+## [2.26.0] - 2026-12-01
+
+### Added
+
+- One skeleton for every task skill: Steps, the skill's own sections, `## Red flags` (one line each, each from a real incident and the release that fixed it), `## Rationalizations` (a two-column table), the Resolve section, then `## Done when` as a `- [ ]` checklist. `SKILL_SHAPE`, an advisory, flags a skill that carries a different set of them than the plugin's others.
+- Skill pages: a repo may keep `docs/skills/<skill>.md` with exactly `## What it does`, `## When to reach for it` and `## It's working if`. `SKILL_DOCS` (exact) fails a missing page, a page for no skill, or other headings.
+- The domain model's files, `docs/domain.md`, `docs/domain/<context>.md` and `docs/decisions/NNNN-<slug>.md`, are part of the app, site and plugin doc sets, so `DOC_STRAY` leaves them alone. The app AGENTS.md template points at them for a new or renamed concept, route, table or top-level folder.
+- `tests/routing.test.ts` in the template and in Agentskills itself: three requests per skill and a negative owned by a neighbouring skill in `tests/fixtures/routing.json`, ranked by TF-IDF over each skill's name and description. It fails below 95% at rank 1, when a negative reaches the skill it must not, or when swapping two descriptions leaves it passing.
+- The template's status skill and its new `docs/skills/<key>-status.md` page follow the skeleton.
+
+### Changed
+
+- `SKILL_TITLE` accepts the name word as an all-caps acronym (`# QA`), and `agents/openai.yaml` may use the same.
+- The template's `scripts/build-server.ts` minifies the bundled server. The stale-bundle check builds the way the repo's own build script does, so a repo that hasn't synced it yet still passes. Agentskills' own bundle drops from about 1.0 MB to 0.55 MB.
+- Agentskills' own skills carry the skeleton and a page each, and four descriptions say the request words their routing test missed.
+
 ## [2.25.1] - 2026-12-01
 
 ### Added

@@ -39,7 +39,25 @@ Keep the skill instructions in Markdown.
 - Write SKILL.md by hand as the skill's source. When an MCP prompt or a command needs the same instructions, have it read the file; never generate the skill from code.
 - Say shared text once: failure handling or rules two skills both need go in one file under `server/data/` that each points to.
 - Name other skills in backticks and tools by their exact names. `check_plugin` fails on a skill or tool that doesn't exist.
-- Never put a version number or a date into a skill. Say how to check the current version instead.
+- Never put a version number or a date into a skill, except the release a Red flag ends with. Say how to check the current version instead.
+
+## Red flags
+
+- Writes a "Use when" that leaves out a job the body handles, or a "Not for" that excludes one (2.21.0).
+- Wraps an action in a checked command and leaves the plain commands it replaces unnamed and allowed (2.21.0).
+- Shortens a shared guide or skill and drops a rule that no test guarded (review, 2.24.0).
+- Pastes the same rule or failure list into several skills instead of one shared file (2.4.0).
+- Names a read-only tool of its own plugin, even in a failure section, without listing it in `allowed-tools` (2.7.0).
+
+## Rationalizations
+
+| What the agent tells itself | What's true |
+| --- | --- |
+| "The body covers that job." | A job missing from "Use when" never opens the skill: a request to clean up merged branches opened none. |
+| "The agent will use the helper." | An agent found a safe branch with the checked command, then deleted it with `git branch -D`. |
+| "Same rules, fewer words." | A shortened guide lost four rules no test guarded, and only a line-by-line read caught them. Tests now assert each rule. |
+| "Each skill should be self-contained." | One rule pasted into nine skills used up words that two skills needed. |
+| "It's only mentioned in the failure section." | Every tool the skill names needs its `allowed-tools` line, and the checker can miss one. |
 
 ## Fix validation failures
 
@@ -50,7 +68,9 @@ Keep the skill instructions in Markdown.
 
 ## Done when
 
-`npm run style` reports no problems for the skill and every trigger and near-miss eval passes.
+- [ ] `npm run style` reports no problems for the skill.
+- [ ] Every trigger eval passes.
+- [ ] Every near-miss eval passes.
 
 ## References
 

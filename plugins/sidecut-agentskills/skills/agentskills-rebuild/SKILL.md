@@ -1,6 +1,6 @@
 ---
 name: agentskills-rebuild
-description: "Rebuilds an existing plugin repo so it follows the house style, keeping everything it does and proving nothing was lost. Use when the user wants an older plugin brought up to the template, cleaned of drift, or moved onto the Agentskills layout. Not for one change to a plugin that already passes `check_plugin` (use `agentskills-write` or `agentskills-server`)."
+description: "Rebuilds an existing plugin repo so it follows the house style, keeping everything it does and proving nothing was lost. Use when the user wants an old plugin brought up to the template without losing anything, cleaned of drift, or moved onto the Agentskills layout. Not for one change to a plugin that already passes `check_plugin` (use `agentskills-write` or `agentskills-server`)."
 allowed-tools:
   - mcp__plugin_sidecut-agentskills_agentskills__check_plugin
   - mcp__plugin_sidecut-agentskills_agentskills__get_house_style
@@ -42,6 +42,24 @@ Produces the same plugin in the house style on a branch, with a before-and-after
 - A behavior that changes, such as a renamed tool, goes in the CHANGELOG under Changed with the version bump that `agentskills-publish` makes. A rename people have to act on starts with "Breaking:" and says what they do.
 - The parity records and the list of differences stay in the scratch folder and the PR body. Nothing about the rebuild itself, such as "candidate", "comparison" or "unpublished", goes into the repo's files.
 
+## Red flags
+
+- Records parity without running the trigger evals before and after (2.7.0).
+- Copies files from `scaffold_plugin` whose `templatesVersion` isn't the version the repo pins (2.8.1).
+- Accepts a hard rule that came out weaker because the tests still pass (0.4.0).
+- Calls a rename done while other repos, marketplaces or docs still use the old name (0.4.0).
+- Trusts `sidecut-sync` saying "Nothing to sync" while the checker still reports missing files (2.10.0).
+
+## Rationalizations
+
+| What the agent tells itself | What's true |
+| --- | --- |
+| "Skills, rules, tools and hooks are enough." | Without the evals before, a near miss that already failed on the old version looks like a regression after. |
+| "`scaffold_plugin` gives the current templates." | The session's server is the version the session started with, and can be older than the repo's pin. |
+| "Same behavior, cleaner text." | A weaker never, always or must is a regression even when every test passes. |
+| "The rename is done in this repo." | After a skill rename, another plugin still named the old skill in its router, specification and README. |
+| "Sync says it's current." | In a repo that ships a plugin beside other work, files and AGENTS.md sections had to be added by hand. |
+
 ## Resolve rebuild problems
 
 - **A tool's output differs and the house style doesn't explain it:** that is a regression. Fix the port before going on.
@@ -51,7 +69,10 @@ Produces the same plugin in the house style on a branch, with a before-and-after
 
 ## Done when
 
-`npm run check` passes on the branch, and the comparison shows the same tools, skills, hard rules, hook decisions and checks, with every difference explained. Every place that used an old name is updated, or the user has chosen to leave it.
+- [ ] `npm run check` passes on the branch.
+- [ ] The comparison shows the same tools, skills, hard rules, hook decisions and checks.
+- [ ] Every difference in the comparison is explained.
+- [ ] Every place that used an old name is updated, or the user has chosen to leave it.
 
 ## References
 

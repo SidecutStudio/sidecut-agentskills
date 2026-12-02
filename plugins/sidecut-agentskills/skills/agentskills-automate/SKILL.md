@@ -1,6 +1,6 @@
 ---
 name: agentskills-automate
-description: "Designs what a plugin does on its own: hooks that run at set moments, subagents it hands work to, and the CI jobs that check it. Use when the user wants something to happen automatically, work split across agents, or a plugin check added to CI. Not for a project's own agent rules or a repeated mistake in an app repo, which belong to that repo's own workflow."
+description: "Designs what a plugin does on its own: hooks that run at set moments, subagents it hands work to, and the CI jobs that check it. Use when the user wants something to happen automatically every time a skill or tool runs, work split across agents, or a plugin check added to CI. Not for a project's own agent rules or a repeated mistake in an app repo, which belong to that repo's own workflow."
 allowed-tools:
   - mcp__plugin_sidecut-agentskills_agentskills__get_house_style
   - mcp__plugin_sidecut-agentskills_agentskills__get_settings
@@ -43,6 +43,24 @@ Use `server/data/visual-reports.md` from the loaded plugin root when a flow or a
 - Every hook and subagent works in both Claude Code and Codex: register hooks in both hook files, and ship each subagent's Codex profile with `npm run build`.
 - CI follows the template for the repo's CI mode and pins every action by SHA.
 
+## Red flags
+
+- Writes a hook that decides by parsing shell commands instead of words or recorded state (2.13.0).
+- Writes a prompt hook that acts on text the user didn't type, such as a quoted report (2.13.0).
+- Writes hook work that grows faster than its input (2.13.0).
+- Lets a plugin's subagents run `codex` or `claude`, or read `~/.codex` and `~/.claude` (2.11.0).
+- Expects a changed hook to apply in the session that changed it (2.1.1).
+
+## Rationalizations
+
+| What the agent tells itself | What's true |
+| --- | --- |
+| "Match the merge command and its wrappers." | Three reviews in a row each found another shell form, so the fixes never converged. |
+| "The slash command is in the prompt." | A session was told it hadn't loaded a skill because a peer's quoted report named it. |
+| "Prompts are short." | A pasted megabyte line took over three seconds against the five-second hook limit. |
+| "Subagents are read-only." | A reviewer printed a live token from the real Codex config; a hook now refuses it. |
+| "It's saved." | Both hosts read hooks when a session starts, so start a new session after a change. |
+
 ## Resolve workflow problems
 
 - **A hook never fires:** check its event and matcher in `hooks.json` or `codex-hooks.json`, then run the script by hand with sample input. In Codex, check the user has trusted the plugin's hooks.
@@ -51,7 +69,9 @@ Use `server/data/visual-reports.md` from the loaded plugin root when a flow or a
 
 ## Done when
 
-The behavior happens in a real session or CI run, a test covers it, and `npm run check` passes.
+- [ ] The behavior happens in a real session or CI run.
+- [ ] A test covers it.
+- [ ] `npm run check` passes.
 
 ## References
 

@@ -1,0 +1,103 @@
+{
+  "note": "Requests a user would type, and the Agentskills skill each should route to. A negative belongs to the neighbouring skill named as its owner and must not rank this skill first. tests/routing.test.ts ranks every skill by TF-IDF over its name and description.",
+  "skills": {
+    "agentskills": {
+      "requests": [
+        {
+          "request": "I want to improve the agent tooling in my plugins but I'm not sure where to start"
+        },
+        { "request": "help me with my plugins, not sure which part needs work" },
+        { "request": "something is off with my agent tooling, route me to the right fix" }
+      ],
+      "negatives": [
+        { "request": "Review my notes plugin before I publish it", "owner": "agentskills-review" }
+      ]
+    },
+    "agentskills-automate": {
+      "requests": [
+        {
+          "request": "Make my notes plugin record something automatically every time one of its skills runs"
+        },
+        { "request": "Add a hook that runs at session start in my plugin" },
+        { "request": "Split this plugin's work across subagents and add a CI check for it" }
+      ],
+      "negatives": [
+        { "request": "Which of my plugin skills ran this week?", "owner": "agentskills-usage" }
+      ]
+    },
+    "agentskills-create": {
+      "requests": [
+        { "request": "Make me a new plugin that tracks how many API credits I spend each week" },
+        { "request": "Start a new plugin repo for my release checklist tooling" },
+        { "request": "Create a fresh plugin from the template for a marketplace" }
+      ],
+      "negatives": [
+        { "request": "Bring my old plugin up to the template", "owner": "agentskills-rebuild" }
+      ]
+    },
+    "agentskills-publish": {
+      "requests": [
+        { "request": "Release a new version of my notes plugin to its marketplace" },
+        { "request": "ship 1.0 of the plugin" },
+        { "request": "Publish my plugin so it shows up in Codex and Claude Code" }
+      ],
+      "negatives": [{ "request": "Is my plugin ready to publish?", "owner": "agentskills-review" }]
+    },
+    "agentskills-rebuild": {
+      "requests": [
+        {
+          "request": "Bring my old deploy-helper plugin up to the Agentskills template without losing anything it does"
+        },
+        {
+          "request": "This older plugin drifted from the house style, rebuild it and prove nothing was lost"
+        },
+        { "request": "Move my plugin onto the Agentskills layout" }
+      ],
+      "negatives": [{ "request": "Make me a brand new plugin repo", "owner": "agentskills-create" }]
+    },
+    "agentskills-review": {
+      "requests": [
+        { "request": "Is my notes plugin ready to publish? Check it against the house style" },
+        { "request": "Review this plugin and list what breaks the house style" },
+        { "request": "another agent changed my plugin, review it before I merge" }
+      ],
+      "negatives": [
+        { "request": "Release version 2.0 of my plugin", "owner": "agentskills-publish" }
+      ]
+    },
+    "agentskills-server": {
+      "requests": [
+        { "request": "Add an MCP tool to my notes plugin that lists my open pull requests" },
+        { "request": "Bundle our hosted MCP server in this plugin as an app connector" },
+        { "request": "agents keep picking the wrong tool from my plugin's server, fix the tool" }
+      ],
+      "negatives": [
+        { "request": "Write a skill that summarizes my notes", "owner": "agentskills-write" }
+      ]
+    },
+    "agentskills-usage": {
+      "requests": [
+        {
+          "request": "Which of my plugin skills did I actually use this week, and in which app? Show me"
+        },
+        { "request": "Is my skill usage being recorded at all?" },
+        { "request": "show which plugin skills ran in Codex and which in Claude Code" }
+      ],
+      "negatives": [
+        { "request": "Add a hook that logs every skill run", "owner": "agentskills-automate" }
+      ]
+    },
+    "agentskills-write": {
+      "requests": [
+        {
+          "request": "I keep pasting the same release checklist into chat every Friday. Turn it into a skill in my notes plugin"
+        },
+        { "request": "my skill fires too often, fix its description and add evals" },
+        { "request": "this SKILL.md is too long, cut it down" }
+      ],
+      "negatives": [
+        { "request": "Add an MCP tool that lists my notes", "owner": "agentskills-server" }
+      ]
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "note": "Requests a user would type, and the skill each should route to. A negative belongs to the neighbouring skill named as its owner and must not rank this skill first. tests/routing.test.ts ranks every skill by TF-IDF over its name and description. Add three requests and a negative for each new skill.",
+  "skills": {
+    "{{key}}-status": {
+      "requests": [
+        { "request": "the {{displayName}} tools seem to be missing" },
+        { "request": "which version of {{displayName}} is running?" },
+        { "request": "I just updated the plugin, is its server answering?" }
+      ],
+      "negatives": []
+    }
+  }
+}

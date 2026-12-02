@@ -62,6 +62,9 @@ export const DOC_SETS: Record<Kind, string[]> = {
 /** Docs any kind may add to its set: the lines meant to sell, approved and rejected. */
 const OPTIONAL_DOCS = ['VOICE.md'];
 
+/** The domain model and decision records, created when first needed: `docs/domain.md`, one file per context under `docs/domain/`, and `docs/decisions/NNNN-<slug>.md`. */
+const DOMAIN_DOC = /^docs\/(?:domain\.md|domain\/[a-z0-9-]+\.md|decisions\/\d{4}-[a-z0-9-]+\.md)$/;
+
 /** Docs the house style already allows beside the set: the licence and the security policy. */
 const ALLOWED_DOC = /^(LICENSE|LICENCE|COPYING|SECURITY)(\.[\w-]+)?$/i;
 
@@ -204,6 +207,9 @@ export function checkDocSet(root: string, kind: Kind, report: Report): void {
     generated.has(file) ||
     // A plugin repo's layout names its release steps.
     (kind === 'plugin' && file === 'RELEASING.md') ||
+    // Skill pages, which SKILL_DOCS checks, and the domain model and decision records.
+    file.startsWith('docs/skills/') ||
+    (['app', 'site', 'plugin'].includes(kind) && DOMAIN_DOC.test(file)) ||
     studio.some((entry) => (entry.endsWith('/') ? file.startsWith(entry) : file === entry));
   for (const file of repoFiles(root).filter(isDoc))
     if (!keeps(file))

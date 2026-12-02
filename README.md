@@ -39,15 +39,15 @@ The repos it makes run these commands from it: `npm exec --no -- sidecut-check` 
 
 | Skill | Does |
 | --- | --- |
-| `agentskills` | Routes a request about plugins, skills, MCP servers or plugin repos to the right Agentskills skill. |
-| `agentskills-automate` | Designs what a plugin does on its own: hooks that run at set moments, subagents it hands work to, and the CI jobs that check it. |
-| `agentskills-create` | Creates a new plugin repo from the Agentskills template, with Claude Code and Codex manifests, a bundled MCP server and a first skill. |
-| `agentskills-publish` | Publishes a new version of a plugin through its marketplace, with the version, CHANGELOG and both listings in step. |
-| `agentskills-rebuild` | Rebuilds an existing plugin repo so it follows the house style, keeping everything it does and proving nothing was lost. |
-| `agentskills-review` | Reviews a plugin repo against the house style, listing what breaks it most serious first without changing anything. |
-| `agentskills-server` | Builds the MCP side of a plugin: the tools in its bundled server, or a connection to a hosted server. |
-| `agentskills-usage` | Shows which plugin skills ran in Claude Code and Codex, from the local skill log. |
-| `agentskills-write` | Writes one skill for a plugin, new or rewritten, that triggers on the right requests and follows the house style. |
+| [`agentskills`](https://github.com/SidecutStudio/sidecut-agentskills/blob/main/docs/skills/agentskills.md) | Routes a request about plugins, skills, MCP servers or plugin repos to the right Agentskills skill. |
+| [`agentskills-automate`](https://github.com/SidecutStudio/sidecut-agentskills/blob/main/docs/skills/agentskills-automate.md) | Designs what a plugin does on its own: hooks that run at set moments, subagents it hands work to, and the CI jobs that check it. |
+| [`agentskills-create`](https://github.com/SidecutStudio/sidecut-agentskills/blob/main/docs/skills/agentskills-create.md) | Creates a new plugin repo from the Agentskills template, with Claude Code and Codex manifests, a bundled MCP server and a first skill. |
+| [`agentskills-publish`](https://github.com/SidecutStudio/sidecut-agentskills/blob/main/docs/skills/agentskills-publish.md) | Publishes a new version of a plugin through its marketplace, with the version, CHANGELOG and both listings in step. |
+| [`agentskills-rebuild`](https://github.com/SidecutStudio/sidecut-agentskills/blob/main/docs/skills/agentskills-rebuild.md) | Rebuilds an existing plugin repo so it follows the house style, keeping everything it does and proving nothing was lost. |
+| [`agentskills-review`](https://github.com/SidecutStudio/sidecut-agentskills/blob/main/docs/skills/agentskills-review.md) | Reviews a plugin repo against the house style, listing what breaks it most serious first without changing anything. |
+| [`agentskills-server`](https://github.com/SidecutStudio/sidecut-agentskills/blob/main/docs/skills/agentskills-server.md) | Builds the MCP side of a plugin: the tools in its bundled server, or a connection to a hosted server. |
+| [`agentskills-usage`](https://github.com/SidecutStudio/sidecut-agentskills/blob/main/docs/skills/agentskills-usage.md) | Shows which plugin skills ran in Claude Code and Codex, from the local skill log. |
+| [`agentskills-write`](https://github.com/SidecutStudio/sidecut-agentskills/blob/main/docs/skills/agentskills-write.md) | Writes one skill for a plugin, new or rewritten, that triggers on the right requests and follows the house style. |
 
 The MCP server behind them has seven tools: `get_settings` and `save_settings` hold who your plugins belong to, `get_house_style` and `get_patterns` return the rules and the reasons for them, `check_plugin` checks a repo against them, and `scaffold_plugin` and `add_skill` write new plugins and skills from the template.
 

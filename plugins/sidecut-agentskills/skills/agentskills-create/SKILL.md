@@ -38,6 +38,22 @@ Use `server/data/visual-reports.md` from the loaded plugin root when plugin or d
 - Leave the generated manifests, MCP files, hook and CI workflow as written. `check_plugin` reports anything that drifts from them.
 - Publishing is a separate step: `agentskills-publish`.
 
+## Red flags
+
+- Scaffolds from the session's server without checking which template version it wrote (2.8.1).
+- Pins the new repo's checker to the new plugin's own version instead of the Agentskills release (0.9.1).
+- Hands over a new repo whose CI from the template has never run green (1.3.0).
+- Gives the new repo's dev server a port another repo reserves (2.22.0).
+
+## Rationalizations
+
+| What the agent tells itself | What's true |
+| --- | --- |
+| "The server is current." | A session's server is the version it started with; a repo scaffolded hours after a release got the older templates. |
+| "Pin to this repo's version." | A fresh repo pinned that way failed its check and had no `sidecut-icon`. |
+| "The template is tested." | Repos made from one template release failed their secrets job and would have failed their first release. |
+| "Any free port." | One repo's dev server took the port another repo's viewer reserves; `PORT_TAKEN` now blocks it. |
+
 ## Resolve setup problems
 
 - **Folder not empty:** `scaffold_plugin` refuses. Ask the user for another folder; never clear one.
@@ -46,4 +62,5 @@ Use `server/data/visual-reports.md` from the loaded plugin root when plugin or d
 
 ## Done when
 
-`npm run check` passes in the new repo and `<key>-status` returns the plugin's version in a `--plugin-dir` session.
+- [ ] `npm run check` passes in the new repo.
+- [ ] `<key>-status` returns the plugin's version in a `--plugin-dir` session.
