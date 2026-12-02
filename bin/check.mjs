@@ -2140,7 +2140,7 @@ import { parse } from "smol-toml";
 var PACK_FIELDS = ["source", "ref", "path", "pack"];
 var FULL_SHA = /^[0-9a-f]{40}$/;
 var SOLO_RELEASE_TAG = "v2.28.0";
-var PUBLISH_PIN = /SidecutStudio\/sidecut-agentskills\/\.github\/workflows\/publish-plugin\.ya?ml@([\w.-]+)/g;
+var PUBLISH_PIN = /SidecutStudio\/sidecut-agentskills\/\.github\/workflows\/publish-plugin\.ya?ml@([\w.-]+)(?:\s+#\s*(v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?))?/;
 function isGitSource(source) {
   return /^(https?|ssh|git|file):\/\//.test(source) || /^[\w.-]+@[\w.-]+:/.test(source) || /\.git\/?$/.test(source);
 }
@@ -2194,7 +2194,19 @@ function olderTag(a, b) {
   const [pa, pb] = [x[4], y[4]];
   if (pa && !pb) return true;
   if (!pa || !pb) return false;
-  return pa < pb;
+  const ia = pa.split(".");
+  const ib = pb.split(".");
+  for (let i = 0; i < Math.max(ia.length, ib.length); i++) {
+    const [u, v] = [ia[i], ib[i]];
+    if (u === void 0) return true;
+    if (v === void 0) return false;
+    if (u === v) continue;
+    const [nu, nv] = [/^\d+$/.test(u), /^\d+$/.test(v)];
+    if (nu && nv) return Number(u) < Number(v);
+    if (nu !== nv) return nu;
+    return u < v;
+  }
+  return false;
 }
 function layers(root2, file) {
   const local = file === SOLO_LEGACY_FILE ? [SOLO_LEGACY_LOCAL_FILE, SOLO_LOCAL_FILE] : [SOLO_LOCAL_FILE];
@@ -2227,25 +2239,31 @@ function publishPins(root2) {
   if (!existsSync9(dir)) return [];
   const pins = [];
   for (const name of readdirSync5(dir).filter((n) => /\.ya?ml$/.test(n)).sort()) {
-    const text = readFileSync7(join9(dir, name), "utf8");
-    PUBLISH_PIN.lastIndex = 0;
-    for (const m of text.matchAll(PUBLISH_PIN))
-      pins.push({ file: `.github/workflows/${name}`, ref: m[1] ?? "" });
+    for (const line of readFileSync7(join9(dir, name), "utf8").split("\n")) {
+      if (line.trimStart().startsWith("#")) continue;
+      const m = PUBLISH_PIN.exec(line);
+      if (m) pins.push({ file: `.github/workflows/${name}`, ref: m[1] ?? "", version: m[2] });
+    }
   }
   return pins;
 }
-function releasePinOld(ref) {
-  if (!isVersionTag(ref)) return null;
-  return olderTag(ref, SOLO_RELEASE_TAG);
+function releasePin(pin) {
+  const tag = FULL_SHA.test(pin.ref) || /^[0-9a-f]{7,39}$/.test(pin.ref) ? pin.version : pin.ref;
+  if (tag === void 0) return "sha";
+  if (!isVersionTag(tag)) return "ok";
+  return olderTag(tag, SOLO_RELEASE_TAG) ? "old" : "ok";
 }
+var pinName = (p) => /^[0-9a-f]{7,40}$/.test(p.ref) ? `${p.ref.slice(0, 7)}${p.version ? ` (${p.version})` : ""}` : p.ref;
+var shaNote = (p) => `${p.file} pins publish-plugin.yml at commit ${p.ref.slice(0, 7)} with no \`# vX.Y.Z\` comment, so it can't be compared with ${SOLO_RELEASE_TAG}; add the version comment, and make sure its release script reads ${SOLO_FILE} before the settings move.`;
 function checkSoloSettings(root2, report2) {
   if (current().workflow !== "solo") return;
   const file = soloSettings(root2);
   if (!file) return;
   const pins = publishPins(root2);
   if (file === SOLO_LEGACY_FILE) {
-    const old = pins.filter((p) => releasePinOld(p.ref) !== false);
-    const first = old.length ? `First move ${old.map((p) => `${p.file}'s publish-plugin.yml pin (${p.ref})`).join(" and ")} to ${SOLO_RELEASE_TAG} or later, since an older release script reads only ${SOLO_LEGACY_FILE}. Then run` : "Run";
+    const old = pins.filter((p) => releasePin(p) === "old");
+    for (const p of pins) if (releasePin(p) === "sha") report2.notes.push(shaNote(p));
+    const first = old.length ? `First move ${old.map((p) => `${p.file}'s publish-plugin.yml pin (${pinName(p)})`).join(" and ")} to ${SOLO_RELEASE_TAG} or later, since an older release script reads only ${SOLO_LEGACY_FILE}. Then run` : "Run";
     report2.add(
       "SOLO_LEGACY",
       SOLO_LEGACY_FILE,
@@ -2263,26 +2281,23 @@ function checkSoloSettings(root2, report2) {
         `Delete ${SOLO_LEGACY_FILE} once its settings are in ${SOLO_FILE}.`
       );
     for (const p of pins) {
-      const old = releasePinOld(p.ref);
-      if (old === true)
+      const kind = releasePin(p);
+      if (kind === "old")
         report2.add(
           "SOLO_RELEASE_PIN",
           p.file,
           void 0,
-          `The shared publish workflow is pinned at ${p.ref}, whose release script reads only ${SOLO_LEGACY_FILE}, but this repo's settings are in ${SOLO_FILE}, so the release fails.`,
+          `The shared publish workflow is pinned at ${pinName(p)}, whose release script reads only ${SOLO_LEGACY_FILE}, but this repo's settings are in ${SOLO_FILE}, so the release fails.`,
           `Pin SidecutStudio/sidecut-agentskills/.github/workflows/publish-plugin.yml at ${SOLO_RELEASE_TAG} or later.`
         );
-      else if (old === null)
-        report2.notes.push(
-          `${p.file} pins publish-plugin.yml at ${p.ref}, which can't be compared with ${SOLO_RELEASE_TAG}; its release script must read ${SOLO_FILE}.`
-        );
+      else if (kind === "sha") report2.notes.push(shaNote(p));
     }
   }
   const { layers: found, unreadable } = layers(root2, file);
   for (const f of unreadable)
     report2.add(
       "SOLO_PACKS",
-      f.startsWith("~") ? file : f,
+      f,
       void 0,
       `${f} isn't TOML, so its [[packs]] can't be read.`,
       "Fix the file so Solo can read it."

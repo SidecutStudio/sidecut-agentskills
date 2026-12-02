@@ -32,6 +32,7 @@ import {
   requiredChecks,
 } from '../src/server/check/repo.ts';
 import { Report } from '../src/server/check/report.ts';
+import { olderTag, releasePin } from '../src/server/check/solo.ts';
 import {
   addSkill,
   checkPluginInput,
@@ -3435,6 +3436,81 @@ describe('Solo settings in .solo/', () => {
     const legacy = pinOf();
     expect(legacy.problems).toEqual([]);
     expect(legacy.legacy).toMatch(/First move .*publish-plugin\.yml pin \(v2\.27\.0\)/);
+  });
+
+  test('a sha pin is read by its version comment; commented lines and branches are fine', () => {
+    const r = copy();
+    const sha = 'd25ca53e1c9a4b6f0e7d8c2b1a3f4e5d6c7b8a90';
+    const write = (line: string) =>
+      r.write(
+        '.github/workflows/release.yml',
+        `name: Release\non: push\njobs:\n  release:\n${line}\n`,
+      );
+    const pinOf = () => {
+      const report = new Report();
+      checkRepo(r.root, report);
+      return {
+        problems: report.problems.filter((p) => p.code === 'SOLO_RELEASE_PIN').length,
+        notes: report.notes.filter((n) => n.includes('publish-plugin.yml')),
+        legacy: report.advisories.find((a) => a.code === 'SOLO_LEGACY')?.fix ?? '',
+      };
+    };
+    const uses = (ref: string) =>
+      `    uses: SidecutStudio/sidecut-agentskills/.github/workflows/publish-plugin.yml@${ref}`;
+    // The fleet's own shape: a sha with its version comment.
+    write(`${uses(sha)} # v2.18.1`);
+    expect(pinOf().problems).toBe(1);
+    write(`${uses(sha)} # v2.28.0`);
+    expect(pinOf()).toMatchObject({ problems: 0, notes: [] });
+    // A sha with no comment is a note asking for one, not a problem.
+    write(uses(sha));
+    expect(pinOf().problems).toBe(0);
+    expect(pinOf().notes.join('\n')).toContain('d25ca53 with no `# vX.Y.Z` comment');
+    // A commented-out line doesn't count.
+    write(
+      `    # uses: SidecutStudio/sidecut-agentskills/.github/workflows/publish-plugin.yml@v2.20.0`,
+    );
+    expect(pinOf()).toMatchObject({ problems: 0, notes: [] });
+    // A branch reads the newest script: no problem, no note.
+    for (const ref of ['main', 'v2']) {
+      write(uses(ref));
+      expect(pinOf()).toMatchObject({ problems: 0, notes: [] });
+    }
+    // Still on solo-workflow.toml: a branch gets no "first move"; an old commented sha does.
+    r.write('solo-workflow.toml', r.read('.solo/config.toml'));
+    r.rm('.solo/config.toml');
+    r.edit('AGENTS.md', (t) => t.replace(SOLO_BLOCK, SOLO_LEGACY_BLOCK));
+    write(uses('main'));
+    expect(pinOf().legacy).not.toMatch(/First move/);
+    write(`${uses(sha)} # v2.18.1`);
+    expect(pinOf().legacy).toMatch(/First move .*pin \(d25ca53 \(v2\.18\.1\)\)/);
+  });
+
+  test('release pins and prerelease tags compare as versions', () => {
+    expect(releasePin({ ref: 'v2.27.0' })).toBe('old');
+    expect(releasePin({ ref: 'main' })).toBe('ok');
+    expect(releasePin({ ref: 'a'.repeat(40) })).toBe('sha');
+    expect(releasePin({ ref: 'a'.repeat(40), version: 'v2.18.1' })).toBe('old');
+    expect(olderTag('v1.0.0-rc.2', 'v1.0.0-rc.10')).toBe(true);
+    expect(olderTag('v1.0.0-rc.10', 'v1.0.0-rc.2')).toBe(false);
+    expect(olderTag('v1.0.0-1', 'v1.0.0-alpha')).toBe(true);
+    expect(olderTag('v1.0.0-alpha', 'v1.0.0-alpha.1')).toBe(true);
+    expect(olderTag('v1.0.0-rc.1', 'v1.0.0')).toBe(true);
+  });
+
+  test('a personal settings file that is not TOML is named at its own path', () => {
+    const r = copy();
+    const prefs = join(process.env.XDG_CONFIG_HOME ?? '', 'solo', 'preferences.toml');
+    mkdirSync(join(prefs, '..'), { recursive: true });
+    writeFileSync(prefs, '[[packs]\nsource = \n');
+    try {
+      const report = new Report();
+      checkRepo(r.root, report);
+      const bad = report.advisories.find((a) => a.message.includes('preferences.toml'));
+      expect(bad?.file).toBe('~/.config/solo/preferences.toml');
+    } finally {
+      rmSync(prefs);
+    }
   });
 
   test('an old solo-workflow.toml left beside .solo/config.toml is reported', () => {
