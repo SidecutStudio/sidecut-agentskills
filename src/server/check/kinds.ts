@@ -80,6 +80,19 @@ function readJson(path: string): Record<string, unknown> | null {
 
 const SITE_TOOLS = ['astro', 'next', '@docusaurus/core', 'vitepress', '@11ty/eleventy'];
 
+/** Where a plugin repo kept its manifest before the plugin moved into `plugins/<plugin-id>/`. */
+const ROOT_MANIFESTS = ['.claude-plugin/plugin.json', '.codex-plugin/plugin.json'];
+
+/**
+ * The root manifest of a plugin repo in the old layout: a plugin manifest at the top, with `skills/`
+ * or `commands/` beside it and no `plugins/` folder. Null for any other repo.
+ */
+export function rootPluginManifest(root: string): string | null {
+  if (existsSync(join(root, 'plugins'))) return null;
+  if (!['skills', 'commands'].some((dir) => existsSync(join(root, dir)))) return null;
+  return ROOT_MANIFESTS.find((file) => existsSync(join(root, file))) ?? null;
+}
+
 /**
  * The repo's kind: what `package.json` (or `web/package.json`) declares, else the fleet's repo
  * index, else a guess from its files. `ships` says the repo exists to ship one plugin.
@@ -109,7 +122,7 @@ export function repoKind(
   }
   const listed = fleet?.kinds.get(repoName(root));
   if (listed && KINDS.includes(listed as Kind)) return { kind: listed as Kind, how: 'listed' };
-  if (ships) return { kind: 'plugin', how: 'inferred' };
+  if (ships || rootPluginManifest(root)) return { kind: 'plugin', how: 'inferred' };
   const market = readJson(join(root, '.claude-plugin', 'marketplace.json'));
   if (existsSync(join(root, 'bundled')) || ((market?.plugins as unknown[]) ?? []).length > 1)
     return { kind: 'marketplace', how: 'inferred' };

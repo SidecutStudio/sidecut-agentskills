@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.29.1] - 2026-12-02
+
+### Fixed
+
+- A plugin repo in the layout from before `plugins/<plugin-id>/`, with `.claude-plugin/plugin.json` or `.codex-plugin/plugin.json` at the root beside `skills/` or `commands/` and no `plugins/` folder, was guessed to be an app, so the check asked for AGENTS.md, PRODUCT.md and the `docs/` set and a review never named the layout. It is now checked as a plugin repo: `REPO_NO_PLUGINS` blocks on the root manifest and says what moves into `plugins/<plugin-id>/`, where the server's source and any commands go, and to run `sidecut-sync --fix` after. A declared kind still wins, and a root manifest beside `plugins/` or with no skills or commands keeps the kind it had.
+- The text rules no longer read the files under a top-level `.agents/` that git ignores, excludes or doesn't track, where agent hosts put copies of plugins and skills, so a copy's length is no longer reported as `BLOAT_LINES` in the repo. Files git tracks there, such as `.agents/plugins/marketplace.json`, are still read, and a folder that isn't a git checkout is read as before.
+
 ## [2.29.0] - 2026-12-02
 
 ### Changed
