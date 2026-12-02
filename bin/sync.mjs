@@ -3172,6 +3172,10 @@ function detectors(root2, fleet, me, report) {
   } else if (pins && missing(pins)) {
     const plugins = [...fleet.kinds].filter(([repo, kind]) => kind === "plugin" && repo !== me);
     if (plugins.length === 0) unread.push(`plugin-pins (no ${pins.repo} checkout)`);
+    else
+      report.notes.push(
+        `Plugin versions checked against the repo index only: no ${pins.repo} checkout, so a plugin the index doesn't name isn't checked.`
+      );
     for (const [repo] of plugins)
       versioned.set(repo, { fact: "plugin-pins", owner: pins.repo, path: pins.path });
   }
@@ -3916,7 +3920,7 @@ function checkServer(pluginDir, root2, report) {
     } catch {
       if (devDependencies(root2).esbuild !== void 0) {
         report.notes.push(
-          `Server build not checked: esbuild is in devDependencies but isn't installed, so this checkout has no node_modules. Run \`npm ci\` in the repo, then check again.`
+          `Server build not checked: esbuild is in devDependencies but isn't installed, so this checkout has no node_modules. ${UNBUILT} Run \`npm ci\` in the repo, then check again.`
         );
         return null;
       }
@@ -3950,9 +3954,9 @@ function checkServer(pluginDir, root2, report) {
       });
       inputs = Object.keys(result.metafile.inputs);
     } catch (error) {
-      if (OTHER_PLATFORM.test(error instanceof Error ? error.message : String(error))) {
+      if (!inCI() && loadFailure(error)) {
         report.notes.push(
-          `Server build not checked: this checkout's esbuild was installed for another platform, so it can't run here. Run \`npm ci\` in the repo, then check again.`
+          `Server build not checked: this checkout's esbuild was installed for another platform, so it can't run here. ${UNBUILT} Run \`npm ci\` in the repo, then check again.`
         );
         return null;
       }
@@ -4058,6 +4062,17 @@ function checkServer(pluginDir, root2, report) {
   return new Map(listing.tools.map((t) => [t.name, t.annotations?.readOnlyHint === true]));
 }
 var OTHER_PLATFORM = /installed esbuild for another platform|could not be found, and is needed by esbuild|host version .* does not match binary version/i;
+var UNBUILT = "The skills' `allowed-tools` entries and tool names weren't checked against the server either.";
+function inCI() {
+  return [process.env.CI, process.env.GITHUB_ACTIONS].some(
+    (v) => v !== void 0 && !["", "0", "false"].includes(v.toLowerCase())
+  );
+}
+function loadFailure(error) {
+  const errors = error?.errors;
+  if (Array.isArray(errors) && errors.length > 0) return false;
+  return OTHER_PLATFORM.test(error instanceof Error ? error.message : String(error));
+}
 function buildError(error) {
   const first = error?.errors?.[0];
   if (first?.text)
@@ -7145,7 +7160,9 @@ if (values.help) {
 var root = resolve2(positionals[0] ?? ".");
 var who = identify(root);
 var id = who.id ?? who.plugin;
+var planned;
 function planFixes() {
+  if (planned) return planned;
   const report = new Report();
   checkRepo(root, report);
   const byFile = /* @__PURE__ */ new Map();
@@ -7160,7 +7177,8 @@ function planFixes() {
     if (!entry.what.includes(fix.what)) entry.what.push(fix.what);
     byFile.set(fix.file, { ...entry, next });
   }
-  return [...byFile].map(([file, entry]) => ({ file, ...entry }));
+  planned = [...byFile].map(([file, entry]) => ({ file, ...entry }));
+  return planned;
 }
 function guard(files) {
   if (values.check || values.force || files.length === 0) return;
@@ -7263,6 +7281,7 @@ if (values.check) {
   process.exit(1);
 }
 var left = applySync(root, changes);
+planned = void 0;
 if (values.fix) runFixes(true);
 for (const change of changes)
   if (change.next !== null) console.log(`Changed ${change.file}: ${change.what}`);

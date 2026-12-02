@@ -160,7 +160,7 @@ export function checkServer(pluginDir: string, root: string, report: Report): Se
       // Listed but not installed is a checkout without node_modules, not a repo defect.
       if (devDependencies(root).esbuild !== undefined) {
         report.notes.push(
-          `Server build not checked: esbuild is in devDependencies but isn't installed, so this checkout has no node_modules. Run \`npm ci\` in the repo, then check again.`,
+          `Server build not checked: esbuild is in devDependencies but isn't installed, so this checkout has no node_modules. ${UNBUILT} Run \`npm ci\` in the repo, then check again.`,
         );
         return null;
       }
@@ -195,10 +195,12 @@ export function checkServer(pluginDir: string, root: string, report: Report): Se
       inputs = Object.keys(result.metafile.inputs);
     } catch (error) {
       // esbuild installed for another platform, such as a Linux node_modules on a Mac, can't build
-      // here at all; that's the checkout, not the repo.
-      if (OTHER_PLATFORM.test(error instanceof Error ? error.message : String(error))) {
+      // here at all; that's the checkout, not the repo. The same messages also come from a lockfile
+      // defect (no @esbuild/<platform> entry, --omit=optional, mismatched @esbuild pins), so CI, the
+      // clean install that would show one, still blocks, and only a load failure is let through.
+      if (!inCI() && loadFailure(error)) {
         report.notes.push(
-          `Server build not checked: this checkout's esbuild was installed for another platform, so it can't run here. Run \`npm ci\` in the repo, then check again.`,
+          `Server build not checked: this checkout's esbuild was installed for another platform, so it can't run here. ${UNBUILT} Run \`npm ci\` in the repo, then check again.`,
         );
         return null;
       }
@@ -312,6 +314,27 @@ export function checkServer(pluginDir: string, root: string, report: Report): Se
 /** What esbuild says when the checkout's esbuild was installed for another platform. */
 const OTHER_PLATFORM =
   /installed esbuild for another platform|could not be found, and is needed by esbuild|host version .* does not match binary version/i;
+
+/** What else a server that isn't built leaves unchecked: the skills check tool names against it. */
+const UNBUILT =
+  "The skills' `allowed-tools` entries and tool names weren't checked against the server either.";
+
+/** Whether this runs in CI, where a clean install makes an esbuild that can't load a lockfile defect. */
+function inCI(): boolean {
+  return [process.env.CI, process.env.GITHUB_ACTIONS].some(
+    (v) => v !== undefined && !['', '0', 'false'].includes(v.toLowerCase()),
+  );
+}
+
+/**
+ * Whether esbuild failed to load for this platform rather than to build: its platform message, and
+ * none of the build errors a real build failure carries.
+ */
+function loadFailure(error: unknown): boolean {
+  const errors = (error as { errors?: unknown[] } | null)?.errors;
+  if (Array.isArray(errors) && errors.length > 0) return false;
+  return OTHER_PLATFORM.test(error instanceof Error ? error.message : String(error));
+}
 
 /**
  * esbuild's own message for a failed build: its first error with where it is, or else the first

@@ -907,6 +907,10 @@ function detectors(root: string, fleet: Fleet, me: string, report: Report): Dete
     // With no checkout of the pins' repo, as in CI, the repo index still names every plugin repo.
     const plugins = [...fleet.kinds].filter(([repo, kind]) => kind === 'plugin' && repo !== me);
     if (plugins.length === 0) unread.push(`plugin-pins (no ${pins.repo} checkout)`);
+    else
+      report.notes.push(
+        `Plugin versions checked against the repo index only: no ${pins.repo} checkout, so a plugin the index doesn't name isn't checked.`,
+      );
     for (const [repo] of plugins)
       versioned.set(repo, { fact: 'plugin-pins', owner: pins.repo, path: pins.path });
   }

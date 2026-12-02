@@ -924,25 +924,64 @@ test('a checkout that lists esbuild but has no node_modules is not checked, not 
   checkRepo(repo.root, report);
   expect(report.problems.map((p) => p.code)).not.toContain('SERVER_BUILD');
   expect(report.notes.join('\n')).toContain(
-    "Server build not checked: esbuild is in devDependencies but isn't installed, so this checkout has no node_modules. Run `npm ci` in the repo, then check again.",
+    "Server build not checked: esbuild is in devDependencies but isn't installed, so this checkout has no node_modules. The skills' `allowed-tools` entries and tool names weren't checked against the server either. Run `npm ci` in the repo, then check again.",
   );
 });
 
-test("esbuild installed for another platform is not checked; it isn't the repo's fault", () => {
+/** A checkout whose esbuild throws `thrown` from buildSync, checked with CI set or not. */
+function withEsbuildThrowing(thrown: string, ci: boolean): Report {
   const repo = copy();
   repo.rm('node_modules');
-  // What esbuild throws when a Linux node_modules is run on a Mac: its message starts with a blank line.
   repo.write('node_modules/esbuild/package.json', '{ "name": "esbuild", "main": "index.js" }\n');
-  repo.write(
-    'node_modules/esbuild/index.js',
-    'exports.buildSync = () => { throw new Error("\\nYou installed esbuild for another platform than the one you\'re currently using.\\n"); };\n',
-  );
-  const report = new Report();
-  checkRepo(repo.root, report);
+  repo.write('node_modules/esbuild/index.js', `exports.buildSync = () => { ${thrown} };\n`);
+  const before = { CI: process.env.CI, GITHUB_ACTIONS: process.env.GITHUB_ACTIONS };
+  process.env.CI = ci ? 'true' : '';
+  process.env.GITHUB_ACTIONS = '';
+  try {
+    const report = new Report();
+    checkRepo(repo.root, report);
+    return report;
+  } finally {
+    for (const [key, value] of Object.entries(before)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+}
+
+// What esbuild throws when a Linux node_modules is run on a Mac: its message starts with a blank line.
+const OTHER_PLATFORM_THROW =
+  'throw new Error("\\nYou installed esbuild for another platform than the one you\'re currently using.\\n");';
+
+test("esbuild installed for another platform is not checked outside CI; it isn't the repo's fault", () => {
+  const report = withEsbuildThrowing(OTHER_PLATFORM_THROW, false);
   expect(report.problems.map((p) => p.code)).not.toContain('SERVER_BUILD');
-  expect(report.notes.join('\n')).toContain(
+  const notes = report.notes.join('\n');
+  expect(notes).toContain(
     "Server build not checked: this checkout's esbuild was installed for another platform",
   );
+  // The skills' tool checks need the server's tools, so the note says they were skipped too.
+  expect(notes).toContain("The skills' `allowed-tools` entries and tool names weren't checked");
+});
+
+test("in CI an esbuild that can't load still blocks: a clean install there means a lockfile defect", () => {
+  const report = withEsbuildThrowing(
+    'throw new Error("The package \\"@esbuild/linux-x64\\" could not be found, and is needed by esbuild.");',
+    true,
+  );
+  const build = report.problems.find((p) => p.code === 'SERVER_BUILD');
+  expect(build?.message).toContain('could not be found, and is needed by esbuild');
+  expect(report.notes.join('\n')).not.toContain('Server build not checked');
+});
+
+test('a build error that mentions the platform message still blocks outside CI', () => {
+  // esbuild's build errors come in its errors array; a load failure has none.
+  const report = withEsbuildThrowing(
+    'const e = new Error("Build failed"); e.errors = [{ text: "host version 1 does not match binary version 2" }]; throw e;',
+    false,
+  );
+  expect(report.problems.map((p) => p.code)).toContain('SERVER_BUILD');
+  expect(report.notes.join('\n')).not.toContain('Server build not checked');
 });
 
 test("a server that doesn't build says esbuild's own error", () => {
@@ -2682,7 +2721,10 @@ describe('facts another repo owns', () => {
     // The repo index names the plugin repos, and the actions' owner needs no checkout.
     expect(facts.join('\n')).toContain('Agent Issue 0.2.0');
     expect(facts.join('\n')).toContain('sidecut-ops 3.12.2');
-    expect(notes).toEqual(['Owned facts not checked: runners (no sidecut-ops checkout).']);
+    expect(notes).toEqual([
+      "Plugin versions checked against the repo index only: no sidecut-plugins checkout, so a plugin the index doesn't name isn't checked.",
+      'Owned facts not checked: runners (no sidecut-ops checkout).',
+    ]);
   });
 
   test("Home's fleet data is read only from assets/fleet/, where its plugin layout keeps it", () => {
