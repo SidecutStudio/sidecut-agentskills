@@ -33,7 +33,14 @@ agy plugin install ./sidecut-agentskills/plugins/sidecut-agentskills
 - "Is my notes plugin ready to publish?"
 - "Bring my old deploy plugin up to the Agentskills template without losing anything."
 
-The repos it makes run these commands from it: `npm exec --no -- sidecut-check` checks a repo against the house style, `npm exec --no -- sidecut-sync` applies the shared files and tool versions from the pinned release, `sidecut-icon` draws a plugin icon in your brand color, and `sidecut-version` syncs the version across manifests and changelogs. A repo that ships its plugin beside other work gets the plugin's files, the eval script and the marked blocks from sync, and keeps the rest of its files and tool versions. `sidecut-check` reads a repo of any kind, not only plugin repos: an app, a marketplace, an ops repo, a site or a data repo keeps its kind's AGENTS.md sections, and every repo is checked for broken links, retired names, dated notes, dead and pointer-only files, unsynced copies, facts another repo owns and AGENTS.md past its budget, with weaker signals shown as advice on the lines a pull request changed. `sidecut-sync --fix` fixes what has one right answer. A repo that doesn't run `sidecut-check` can still check its copied evals with `npm exec --no -- sidecut-evals-stamp`. Every plugin it makes also installs in Antigravity: sync writes its `.antigravity-plugin/plugin.json`, `mcp_config.json` and `hooks.json` from the Claude Code and Codex files.
+The repos it creates run four commands from this package:
+
+- `npm exec --no -- sidecut-check` checks a repo against the house style.
+- `npm exec --no -- sidecut-sync` applies the shared files and tool versions from the pinned release (`--fix` applies safe fixes automatically).
+- `sidecut-icon` draws a plugin icon in your brand color.
+- `sidecut-version` syncs the version across manifests and changelogs.
+
+A repo that ships its plugin beside other work gets the plugin's files, the eval script and the marked blocks from sync, while keeping its own toolkit. `sidecut-check` works on any repo kind (plugin, app, marketplace, ops, site or data). It verifies each kind's `AGENTS.md` sections and checks for broken links, retired names, dated notes, dead files, unsynced copies and facts another repo owns. Weaker signals appear as advice on changed PR lines. Repos without `sidecut-check` can still verify copied evals with `npm exec --no -- sidecut-evals-stamp`. Sync also writes `.antigravity-plugin/plugin.json`, `mcp_config.json` and `hooks.json` from the Claude Code and Codex files so every plugin installs in Antigravity.
 
 ## What it does
 
@@ -49,7 +56,7 @@ The repos it makes run these commands from it: `npm exec --no -- sidecut-check` 
 | [`agentskills-usage`](https://github.com/SidecutStudio/sidecut-agentskills/blob/main/docs/skills/agentskills-usage.md) | Shows which plugin skills ran in Claude Code and Codex, from the local skill log. |
 | [`agentskills-write`](https://github.com/SidecutStudio/sidecut-agentskills/blob/main/docs/skills/agentskills-write.md) | Writes one skill for a plugin, new or rewritten, that triggers on the right requests and follows the house style. |
 
-The MCP server behind them has seven tools: `get_settings` and `save_settings` hold who your plugins belong to, `get_house_style` and `get_patterns` return the rules and the reasons for them, `check_plugin` checks a repo against them, and `scaffold_plugin` and `add_skill` write new plugins and skills from the template.
+The bundled MCP server exposes seven tools. `get_settings` and `save_settings` manage your plugin defaults. `get_house_style` and `get_patterns` return the rules and their rationale. `check_plugin` audits a repo against those rules, and `scaffold_plugin` and `add_skill` generate new plugins and skills from the template.
 
 ## Settings
 
@@ -79,7 +86,7 @@ Nothing in the plugin makes network calls or sends data anywhere. What it runs o
 
 | Part | Runs | Reads and writes |
 | --- | --- | --- |
-| MCP server | `node` runs `scripts/server.mjs` locally | `get_settings`, `get_house_style`, `get_patterns` and `check_plugin` only read. `save_settings` writes only your settings file. `scaffold_plugin` and `add_skill` write files only into the folder you name, and refuse one that already has files |
+| MCP server | `node` runs `plugins/sidecut-agentskills/scripts/server.mjs` locally | `get_settings`, `get_house_style`, `get_patterns` and `check_plugin` only read. `save_settings` writes only your settings file. `scaffold_plugin` and `add_skill` write files only into the folder you name, and refuse one that already has files |
 | `check_plugin` | Read-only `git` commands in the repo you name, then that repo's own `esbuild` to build its server into a temporary folder, then that server, started with only `PATH`, `HOME`, temp and locale variables so it sees no tokens | Reads the repo; deletes the temporary folder after |
 | Usage log hook | `node` runs `hooks/post-tool-use-skill-log.mjs` after a skill runs | Adds one line to `~/.sidecut/skill-log.jsonl` |
 
