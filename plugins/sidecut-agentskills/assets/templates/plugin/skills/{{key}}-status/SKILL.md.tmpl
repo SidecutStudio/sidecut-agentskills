@@ -14,6 +14,12 @@ Confirms the {{displayName}} MCP server answers and tells the user which version
 1. Call the `get_status` tool.
 2. Tell the user the plugin name and version from the result.
 
+## Reply
+
+Say whether {{displayName}} is running and which version, in one plain sentence: "{{displayName}} 1.4.0 is running." When it isn't, say so in that sentence instead, then what to try.
+
+Put the tool name and the raw `get_status` result after it, in a folded details part.
+
 ## Resolve connection problems
 
 - **Tool missing:** tell the user the MCP server isn't loaded and that restarting the session or reinstalling the plugin usually fixes it. Stop.

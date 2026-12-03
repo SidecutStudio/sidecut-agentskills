@@ -1651,6 +1651,71 @@ describe('each rule catches its problem', () => {
   }
 });
 
+describe("a skill's Reply opens with the outcome", () => {
+  const replyWith = (first: string) => {
+    const repo = copy();
+    repo.edit(skillMd, (t) => t.replace(/## Reply\n\n[^\n]*\n/, `## Reply\n\n${first}\n`));
+    return run(repo.root);
+  };
+  const replies = (report: Report) =>
+    report.advisories.filter((p) => p.code === 'REPLY_MACHINERY').map((p) => p.message);
+
+  test('the starter skill opens its Reply with a plain sentence', () => {
+    const repo = copy();
+    expect(repo.read(skillMd)).toContain('## Reply\n\nSay whether Sidecut Demo is running');
+    expect(replies(run(repo.root))).toEqual([]);
+  });
+
+  test('a file path first is an advisory, never a problem', () => {
+    const report = replyWith('`plugins/demo/notes.md` has the summary.');
+    expect(replies(report)).toEqual([
+      'The Reply opens with a file path, `plugins/demo/notes.md`, before saying what happened.',
+    ]);
+    expect(found(report)).toEqual([]);
+  });
+
+  test('a tool name first is flagged', () => {
+    expect(replies(replyWith('`get_status` returned the version.'))).toEqual([
+      'The Reply opens with a tool name, `get_status`, before saying what happened.',
+    ]);
+    expect(replies(replyWith('- `mcp__plugin_demo_demo__get_status`: ok'))).toHaveLength(1);
+  });
+
+  test('a command first is flagged, inside a code fence too', () => {
+    expect(replies(replyWith('$ npm run check passed.'))).toEqual([
+      'The Reply opens with a command, `npm`, before saying what happened.',
+    ]);
+    expect(replies(replyWith('```text\ngit push origin main\n```'))).toEqual([
+      'The Reply opens with a command, `git`, before saying what happened.',
+    ]);
+  });
+
+  test('a PR number first is flagged', () => {
+    expect(replies(replyWith('**PR #12** is merged.'))).toEqual([
+      'The Reply opens with a PR number, `PR #12`, before saying what happened.',
+    ]);
+    expect(replies(replyWith('> #12 merged and released.'))).toHaveLength(1);
+  });
+
+  test('a plain sentence that names a tool later is fine', () => {
+    expect(
+      replies(
+        replyWith(
+          'Your notes are summarized; `get_status` and `npm run check` are in the details.',
+        ),
+      ),
+    ).toEqual([]);
+    expect(replies(replyWith('Git history is clean, and PR #12 is merged.'))).toEqual([]);
+  });
+
+  test('a skill with no Reply section is not flagged', () => {
+    const repo = copy();
+    repo.edit(skillMd, (t) => t.replace(/## Reply\n\n[\s\S]*?\n(?=## )/, ''));
+    expect(repo.read(skillMd)).not.toContain('## Reply');
+    expect(replies(run(repo.root))).toEqual([]);
+  });
+});
+
 describe('the plugin layout', () => {
   const layoutOf = (r: { root: string }) => {
     const report = new Report();

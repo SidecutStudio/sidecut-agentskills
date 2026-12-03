@@ -332,7 +332,7 @@ Keep procedures in SKILL.md and move detail into references when it is useful. A
 
 Every task skill follows one skeleton, so an agent finds the same parts in the same place:
 
-1. The opening and `## Steps`, then the skill's own sections, with headings that name the work (`## Rules`, `## Check UI and routing conventions`).
+1. The opening and `## Steps`, then the skill's own sections, with headings that name the work (`## Rules`, `## Check UI and routing conventions`), and `## Reply` when the skill's answer has a set shape, under [Replies](#replies).
 2. `## Red flags`: observable things the agent does wrong, one line each, at most five. Each comes from a real incident: a fix in the CHANGELOG, a review finding or a failed eval. Once the plugin has releases, each ends with where it was fixed in parentheses: the release (`(2.21.0)`), or `(review, 2.24.0)` for one a reviewer caught before that release. Never invent one; a skill with little history has few or none.
 3. `## Rationalizations`: a two-column table, `| What the agent tells itself | What's true |`, at most five rows, from the same incidents.
 4. The skill's `## Resolve … problems` section, when it has one.
@@ -413,6 +413,21 @@ The only telemetry a plugin made with Agentskills has.
 ## Wording
 
 Use [VOICE.md](../assets/templates/repo/VOICE.md.tmpl) as editorial guidance. It is not a release gate. Keep literal commands, paths, tool names, and approval boundaries exact.
+
+## Replies
+
+A reply is what a skill says to the person in the session, in chat, as it works and when it's done. [README](#readme) covers how a repo's README talks to its readers; this covers what an agent says in a session. A skill's own reply format, in its `## Reply` or `## Reply format` section, wins over these rules.
+
+| Item | Rule | Checked |
+| --- | --- | --- |
+| First line | What's now true, or what the person needs to do, in one plain sentence | review |
+| Choices and statuses | Cards where the host draws them, otherwise a short list | review |
+| Questions | Only for a decision that's really the person's: one click with the host's question tool, otherwise one short question. [user-input.md](user-input.md) names the tool on each host | review |
+| Gaps | A gap, a failed step or a fact nobody confirmed stays in the visible part, said plainly | review |
+| Details | Tool names, files, commands, PR numbers and review notes go after the first line, in a folded details part | review |
+| Progress | In the host's task list, not in chat | review |
+| One default | The same reply for everyone, with no technical or non-technical switch. When a plugin offers a detail setting, its `full` value shows the details open instead of folded | review |
+| A skill's `## Reply` | Its first line, or the first line inside a code block that starts the section, is the outcome in one plain sentence; one that starts with a file path, a tool name, a command or a PR number is flagged (`REPLY_MACHINERY`) | advisory |
 
 ## Visual reports
 
