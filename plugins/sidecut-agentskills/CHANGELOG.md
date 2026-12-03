@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.30.2] - 2026-12-03
+
+### Changed
+
+- `agentskills-review` explicitly checks network/subprocess timeouts, pinned versions/SHAs, eval coverage and CHANGELOG/manifest sync during review, and offers `agentskills-rebuild` as a follow-up when a plugin has widespread layout or house-style drift.
+
 ## [2.30.1] - 2026-12-03
 
 ### Changed
