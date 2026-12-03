@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.30.3] - 2026-12-03
+
+### Changed
+
+- Refreshed `README.md` (and `plugins/sidecut-agentskills/README.md`) to lead with a clear, human overview before installation, added `docs/domain.md` glossary and lifecycles, and added the repo-owned `docs/context-packs/agentskills-checker/` context pack.
+
 ## [2.30.2] - 2026-12-03
 
 ### Changed
