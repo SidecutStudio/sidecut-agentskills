@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.30.1] - 2026-12-03
+
+### Changed
+
+- Tighten README and SECURITY wording and use repo-root paths for `plugins/sidecut-agentskills/scripts/server.mjs` so `solo docs-check` resolves cleanly.
+
 ## [2.30.0] - 2026-12-02
 
 ### Changed
