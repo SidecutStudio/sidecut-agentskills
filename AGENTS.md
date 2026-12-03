@@ -7,6 +7,7 @@ This repo ships the Sidecut Agentskills plugin, the template every Sidecut plugi
 | You're working on | Read |
 | --- | --- |
 | What the plugin does, installing it | [README.md](README.md) |
+| Agentskills' vocabulary, lifecycles, and repo-owned rules | [domain.md](docs/domain.md) and [context packs](docs/context-packs/README.md) |
 | A house-style rule or a repo kind's doc set | [house-style.md](plugins/sidecut-agentskills/references/house-style.md) |
 | Why a rule exists | [patterns.md](plugins/sidecut-agentskills/references/patterns.md) |
 | Versioning, releasing, the marketplace handoff | [RELEASING.md](RELEASING.md) |
