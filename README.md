@@ -1,8 +1,10 @@
 # Sidecut Agentskills
 
-**The house-style builder and checker for Claude Code, Codex and Antigravity plugins.**
+Builds, checks, and keeps agent plugins in step across Claude Code, Codex, and Antigravity.
 
-Ask for a new plugin and your agent writes a working repo with tests, checks and automated releases on the first commit. From then on, one checker points at every break with its file, line and fix, and one sync command keeps shared files current across all your repos.
+Ask your agent for a new plugin and it scaffolds a working repo with tests, checks, and automated releases on the first commit. When you add a skill or change a rule, one checker points at every break with its file, line, and fix. One sync command keeps shared files and tool versions aligned across every repo you maintain.
+
+It works for standalone plugin repos and for plugins that live beside an app or service, without forcing a new toolkit on the rest of your project.
 
 ## Install
 
@@ -40,7 +42,7 @@ The repos it creates run four commands from this package:
 - `sidecut-icon` draws a plugin icon in your brand color.
 - `sidecut-version` syncs the version across manifests and changelogs.
 
-A repo that ships its plugin beside other work gets the plugin's files, the eval script and the marked blocks from sync, while keeping its own toolkit. `sidecut-check` works on any repo kind (plugin, app, marketplace, ops, site or data). It verifies each kind's `AGENTS.md` sections and checks for broken links, retired names, dated notes, dead files, unsynced copies and facts another repo owns. Weaker signals appear as advice on changed PR lines. Repos without `sidecut-check` can still verify copied evals with `npm exec --no -- sidecut-evals-stamp`. Sync also writes `.antigravity-plugin/plugin.json`, `mcp_config.json` and `hooks.json` from the Claude Code and Codex files so every plugin installs in Antigravity.
+A repo that ships its plugin beside other work gets the plugin files, eval script, and marked sync blocks while keeping its own toolkit. `sidecut-check` works on any repo kind (plugin, app, marketplace, ops, site, or data), catching broken links, retired names, dated notes, dead files, and unsynced copies. Sync also keeps the Antigravity manifests and hook configs aligned with Claude Code and Codex so every plugin installs cleanly on all three hosts. Repos without `sidecut-check` can verify copied evals with `npm exec --no -- sidecut-evals-stamp`.
 
 ## What it does
 
@@ -56,7 +58,7 @@ A repo that ships its plugin beside other work gets the plugin's files, the eval
 | [`agentskills-usage`](https://github.com/SidecutStudio/sidecut-agentskills/blob/main/docs/skills/agentskills-usage.md) | Shows which plugin skills ran in Claude Code and Codex, from the local skill log. |
 | [`agentskills-write`](https://github.com/SidecutStudio/sidecut-agentskills/blob/main/docs/skills/agentskills-write.md) | Writes one skill for a plugin, new or rewritten, that triggers on the right requests and follows the house style. |
 
-The bundled MCP server exposes seven tools. `get_settings` and `save_settings` manage your plugin defaults. `get_house_style` and `get_patterns` return the rules and their rationale. `check_plugin` audits a repo against those rules, and `scaffold_plugin` and `add_skill` generate new plugins and skills from the template.
+The bundled MCP server lets your agent read and save defaults (`get_settings`, `save_settings`), look up the house style and patterns (`get_house_style`, `get_patterns`), audit a repo (`check_plugin`), and scaffold new plugins or skills (`scaffold_plugin`, `add_skill`).
 
 ## Settings
 
