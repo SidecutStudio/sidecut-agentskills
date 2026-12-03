@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.31.0] - 2026-12-03
+
+### Changed
+
+- Updated `plugins/sidecut-agentskills/assets/templates/plugin/README.md.tmpl` and `house-style.md` so scaffolded plugins open with a plain one-sentence summary and two short, second-person story paragraphs before `## Install` instead of a bold tagline.
+
 ## [2.30.3] - 2026-12-03
 
 ### Changed
