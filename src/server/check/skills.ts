@@ -7,7 +7,7 @@ import {
   skillPrefixOf,
   skillTitleOf,
 } from '../scaffold.ts';
-import { checkMarkdown, parseMarkdown, prose } from './markdown.ts';
+import { checkMarkdown, type MarkdownDoc, parseMarkdown, prose } from './markdown.ts';
 import { type Report, relativePosix, sentences } from './report.ts';
 import type { ServerTools } from './server.ts';
 
@@ -331,6 +331,16 @@ function checkSections(
       201,
       `SKILL.md has ${doc.lines.length} lines.`,
       'Move detail into references/ to stay at 200 or fewer.',
+    );
+  }
+  const reply = replyMachinery(doc);
+  if (reply) {
+    report.add(
+      'REPLY_MACHINERY',
+      file,
+      reply.line,
+      `The Reply opens with a ${reply.kind}, \`${reply.token}\`, before saying what happened.`,
+      `Open the Reply with the outcome in one plain sentence; move the ${reply.kind} into the details.`,
     );
   }
   const prefix = skillPrefixOf(plugin);
@@ -882,4 +892,84 @@ function checkOverlap(skillsDir: string, names: string[], root: string, report: 
         'Merge them into one skill, or give each a job the other leaves alone and say so in its Not for.',
       );
     }
+}
+
+// Commands a reply might open with. Lowercase and case-sensitive, so a sentence that starts with a
+// capital never matches; product names that are also commands stay out.
+const REPLY_COMMANDS = new Set([
+  'git',
+  'gh',
+  'npm',
+  'npx',
+  'pnpm',
+  'yarn',
+  'bun',
+  'bunx',
+  'node',
+  'deno',
+  'sh',
+  'bash',
+  'zsh',
+  'curl',
+  'wget',
+  'python',
+  'python3',
+  'uv',
+  'docker',
+  'brew',
+]);
+
+export type ReplyOpening = { line: number; text: string; kind: string; token: string };
+
+/**
+ * The first line of a skill's `## Reply` (or `## Reply format`) section when it opens with
+ * machinery: a file path, a tool name, a command or a PR or issue number. Null when the section
+ * opens with a plain sentence, or the skill has no such section. A section that starts with a code
+ * fence is read from the first line inside it.
+ */
+export function replyMachinery(doc: MarkdownDoc): ReplyOpening | null {
+  const at = doc.headings.findIndex(
+    (h) => (h.level === 2 || h.level === 3) && /^reply(?: format)?$/i.test(h.text.trim()),
+  );
+  const heading = doc.headings[at];
+  if (!heading) return null;
+  const end = doc.headings[at + 1]?.line ?? doc.lines.length + 1;
+  for (let i = heading.line; i < end - 1; i++) {
+    const raw = doc.lines[i] ?? '';
+    if (/^\s*(```|~~~)/.test(raw) || raw.trim() === '') continue;
+    const kind = replyOpensWith(raw);
+    return kind ? { line: i + 1, text: raw.trim(), ...kind } : null;
+  }
+  return null;
+}
+
+function replyOpensWith(raw: string): { kind: string; token: string } | null {
+  let s = raw.trim();
+  // Quotes and list markers, in any mix, then bold or italic markers.
+  for (let before = ''; before !== s; ) {
+    before = s;
+    s = s.replace(/^>\s*/, '').replace(/^(?:[-*+]|\d+[.)])\s+/, '');
+  }
+  s = s.replace(/^(?:\*\*|__|\*|_)+/, '');
+  const ticked = /^`([^`]+)`/.exec(s)?.[1];
+  if (ticked && (/^mcp__\w+/.test(ticked) || /^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/.test(ticked)))
+    return { kind: 'tool name', token: ticked };
+  const plain = s.replace(/`/g, '').replace(/^(?:\*\*|__)+/, '');
+  if (/^\$ \S/.test(plain)) return { kind: 'command', token: plain.slice(2).split(/\s+/)[0] ?? '' };
+  const pr = /^(?:(?:PR|pull request)\s*#?\d+|issue\s*#\d+|#\d+)\b/i.exec(plain)?.[0];
+  if (pr) return { kind: 'PR number', token: pr };
+  const first = (plain.split(/\s+/)[0] ?? '').replace(/[.,:;!?)]+$/, '');
+  // A host's slash command, such as `/plugin install`, is a command too.
+  if (
+    (REPLY_COMMANDS.has(first) && (ticked !== undefined || /^\S+\s+\S/.test(plain))) ||
+    /^\/[a-z][\w:-]*$/.test(first)
+  )
+    return { kind: 'command', token: first };
+  if (
+    !/^[a-z][a-z0-9+.-]*:\/\//i.test(first) &&
+    (/^(?:\.{1,2}\/|~\/|\/)\S/.test(first) ||
+      /^[^/\s]*\/\S*\.[A-Za-z][A-Za-z0-9]{0,5}$/.test(first))
+  )
+    return { kind: 'file path', token: first };
+  return null;
 }

@@ -33,7 +33,7 @@
   "plugins/sidecut-demo/mcp.json": "aa97e64f37851ab00e783a085c789213b8351b50703e362403d577c740bc6450",
   "plugins/sidecut-demo/mcp_config.json": "0cfbf6fbc7a3c4b172925b9d3cb0c577603243292066c62e95d53944bcdc92cb",
   "plugins/sidecut-demo/references/user-input.md": "f8a584a3560066ed181764d2168670731333c48172c38116ec797a3e99b678ff",
-  "plugins/sidecut-demo/skills/demo-status/SKILL.md": "a4de5bff49794ca686ccbd2d83286ab0cb069578e22d16e77411160463e581c2",
+  "plugins/sidecut-demo/skills/demo-status/SKILL.md": "fe415f1b623d5a8981eeea4b6a216b6f9585819f05bd3d84dd7471d78ca44e1f",
   "plugins/sidecut-demo/skills/demo-status/agents/openai.yaml": "83ed2fe35582792b37c3124010b4e7c0bd8ccff8ad56ab7dc0b443c313bbbdc7",
   "scripts/build-server.ts": "334396a91e807c1c143064c4ec746a2e71b3044b896ad5f6b9745c25e8ef25f3",
   "scripts/eval.mjs": "bdd0b7149baf1f8cdf8e5268c5af1761dbf09873b7487247ffebb8333a659034",

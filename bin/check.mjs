@@ -2545,7 +2545,8 @@ var ADVISORY_CODES = [
   "SOLO_LEGACY",
   "SOLO_PACKS",
   "SOLO_PACKS_PUBLIC",
-  "SKILL_OVERLAP"
+  "SKILL_OVERLAP",
+  "REPLY_MACHINERY"
 ];
 function keepCovers(key, code, file) {
   return key === code || key === file || file.startsWith(`${key}/`) || key === `${code} ${file}`;
@@ -4083,6 +4084,16 @@ function checkSections(dir, name, root2, report2, tools, skills, plugin) {
       "Move detail into references/ to stay at 200 or fewer."
     );
   }
+  const reply = replyMachinery(doc);
+  if (reply) {
+    report2.add(
+      "REPLY_MACHINERY",
+      file,
+      reply.line,
+      `The Reply opens with a ${reply.kind}, \`${reply.token}\`, before saying what happened.`,
+      `Open the Reply with the outcome in one plain sentence; move the ${reply.kind} into the details.`
+    );
+  }
   const prefix = skillPrefixOf(plugin);
   const title = skillTitleOf(name, prefix);
   const h1 = doc.headings.find((h) => h.level === 1);
@@ -4537,6 +4548,64 @@ ${page}`
         "Merge them into one skill, or give each a job the other leaves alone and say so in its Not for."
       );
     }
+}
+var REPLY_COMMANDS = /* @__PURE__ */ new Set([
+  "git",
+  "gh",
+  "npm",
+  "npx",
+  "pnpm",
+  "yarn",
+  "bun",
+  "bunx",
+  "node",
+  "deno",
+  "sh",
+  "bash",
+  "zsh",
+  "curl",
+  "wget",
+  "python",
+  "python3",
+  "uv",
+  "docker",
+  "brew"
+]);
+function replyMachinery(doc) {
+  const at = doc.headings.findIndex(
+    (h) => (h.level === 2 || h.level === 3) && /^reply(?: format)?$/i.test(h.text.trim())
+  );
+  const heading = doc.headings[at];
+  if (!heading) return null;
+  const end = doc.headings[at + 1]?.line ?? doc.lines.length + 1;
+  for (let i = heading.line; i < end - 1; i++) {
+    const raw = doc.lines[i] ?? "";
+    if (/^\s*(```|~~~)/.test(raw) || raw.trim() === "") continue;
+    const kind = replyOpensWith(raw);
+    return kind ? { line: i + 1, text: raw.trim(), ...kind } : null;
+  }
+  return null;
+}
+function replyOpensWith(raw) {
+  let s = raw.trim();
+  for (let before = ""; before !== s; ) {
+    before = s;
+    s = s.replace(/^>\s*/, "").replace(/^(?:[-*+]|\d+[.)])\s+/, "");
+  }
+  s = s.replace(/^(?:\*\*|__|\*|_)+/, "");
+  const ticked = /^`([^`]+)`/.exec(s)?.[1];
+  if (ticked && (/^mcp__\w+/.test(ticked) || /^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/.test(ticked)))
+    return { kind: "tool name", token: ticked };
+  const plain = s.replace(/`/g, "").replace(/^(?:\*\*|__)+/, "");
+  if (/^\$ \S/.test(plain)) return { kind: "command", token: plain.slice(2).split(/\s+/)[0] ?? "" };
+  const pr = /^(?:(?:PR|pull request)\s*#?\d+|issue\s*#\d+|#\d+)\b/i.exec(plain)?.[0];
+  if (pr) return { kind: "PR number", token: pr };
+  const first = (plain.split(/\s+/)[0] ?? "").replace(/[.,:;!?)]+$/, "");
+  if (REPLY_COMMANDS.has(first) && (ticked !== void 0 || /^\S+\s+\S/.test(plain)) || /^\/[a-z][\w:-]*$/.test(first))
+    return { kind: "command", token: first };
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(first) && (/^(?:\.{1,2}\/|~\/|\/)\S/.test(first) || /^[^/\s]*\/\S*\.[A-Za-z][A-Za-z0-9]{0,5}$/.test(first)))
+    return { kind: "file path", token: first };
+  return null;
 }
 
 // src/server/check/plugin.ts

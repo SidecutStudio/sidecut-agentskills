@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.32.0] - 2026-12-03
+
+### Added
+
+- `house-style.md` has a Replies section on how a skill talks to the person in a session: the outcome first in one plain sentence, choices and statuses as cards or a short list, questions only for the person's own decisions, gaps kept visible, tool names, files, commands and PR numbers in a folded details part, progress in the task list, and one default for everyone.
+- `REPLY_MACHINERY`, a new advisory in `sidecut-check`, flags a skill whose `## Reply` section opens with a file path, a tool name, a command or a PR number instead of the outcome.
+
+### Changed
+
+- The status skill template has a `## Reply` section that opens with whether the plugin is running and its version, with the `get_status` result after it.
+- `agentskills-write`'s `writing-skills.md` shows the shape of a skill's Reply, and `agentskills-review` reports Reply sections that open with machinery as warnings.
+
 ## [2.31.0] - 2026-12-03
 
 ### Changed

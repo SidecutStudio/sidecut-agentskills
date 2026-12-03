@@ -52,6 +52,7 @@ export const ADVISORY_CODES = [
   'SOLO_PACKS',
   'SOLO_PACKS_PUBLIC',
   'SKILL_OVERLAP',
+  'REPLY_MACHINERY',
 ];
 
 /** Whether a sidecut.keep key covers a problem: its code, its file, a folder holding it, or "CODE file". */

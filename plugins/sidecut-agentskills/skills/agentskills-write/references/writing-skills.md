@@ -1,6 +1,6 @@
 # Writing skills and plugin copy
 
-Read this when writing a skill that teaches writing (copy, docs, READMEs or messages), drafting a plugin's README and feature copy, or turning a pattern you saw elsewhere into a skill's own guidance. Rules alone produce flat or jargon-heavy text; fill-in shapes and real examples produce a voice.
+Read this when writing a skill that teaches writing (copy, docs, READMEs or messages), drafting a plugin's README and feature copy, writing a skill's `## Reply`, or turning a pattern you saw elsewhere into a skill's own guidance. Rules alone produce flat or jargon-heavy text; fill-in shapes and real examples produce a voice.
 
 ## Ask the user first
 
@@ -57,6 +57,10 @@ check my notes plugin before i publish it
 ```
 
 Finish a landing section or closing call to action with one plain line with a little personality and the install command (`"Your notes deserve better than a folder called misc."`).
+
+### A skill's Reply
+
+When a skill's answer has a set shape, give it a `## Reply` section and write its first line as the person will read it: the outcome in one plain sentence (`"Your notes plugin passes, with two warnings to look at."`). Statuses and choices come next, as cards or a short list, then a folded details part with the tool names, files, commands and PR numbers. The Replies section of `references/house-style.md`, from the loaded plugin root, has the whole rule.
 
 ## Words to keep out of the first screen
 
