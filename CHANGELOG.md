@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.35.0] - 2026-12-04
+
+### Added
+
+- The house style asks for no hard-coded model IDs (`claude-…`, `gpt-…`, `gemini-…`, the o-series) in skills, prompts, code or config. Name a tier (fast, standard, deep) or the host's alias, and keep any IDs in one table, a file whose name says tier, models or prices. `check_plugin` reports each one it finds as a `MODEL_ID` advisory with its file and line. It reads code and config anywhere, and Markdown in `plugins/` or a prompt file, and skips tests, evals, run records (`dogfood/`, `records/`), changelogs, generated bundles and lockfiles.
+
 ## [2.34.0] - 2026-12-04
 
 ### Added

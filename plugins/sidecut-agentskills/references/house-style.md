@@ -120,6 +120,7 @@ Exact rules block a merge. Heuristic rules can't tell intent, so they are adviso
 | Reserved ports | Another repo's reserved port written out is an advisory (`OWNED_PORT`), since reservations share numbers with framework defaults; a repo may say its own | advisory |
 | Taken ports | Code or config outside history and tests never listens on or defaults to a port the ownership map reserves for another repo (`PORT_TAKEN`), other than framework and database defaults such as 3000, 5173 and 5432; reserve one for the repo first | yes |
 | Retired names | None of the profile's retired names written as names in text people read; a URL, path or package name that still carries one is an identifier and stays. `sidecut-sync --fix` replaces a retired studio name | yes |
+| Model IDs | No model ID (`claude-…`, `gpt-…`, `gemini-…`, the o-series) written into skills, prompts, code or config. Name a tier (fast, standard, deep) or the host's alias, and keep any IDs in one table, a file whose name says tier, models or prices. Tests, evals, run records and history may pin them (`MODEL_ID`) | advisory |
 | Dated notes | No "as of", "read on" or "last checked" note with a date; say what is true and link the source | advisory |
 | Pointer-only files | No Markdown file that only sends the reader to another | advisory |
 | AGENTS.md budget | 200 lines and 32 KiB at most: it loads on every task, and Codex stops reading at 32 KiB | advisory |

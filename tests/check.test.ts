@@ -24,6 +24,7 @@ import {
   kindTemplate,
   repoKind,
 } from '../src/server/check/kinds.ts';
+import { modelIds } from '../src/server/check/model-ids.ts';
 import {
   bunlessToolSteps,
   checkRepo,
@@ -520,6 +521,10 @@ const cases: [string, (repo: Repo) => void][] = [
       r.write('solo-workflow.toml', r.read('.solo/config.toml'));
       r.rm('.solo/config.toml');
     },
+  ],
+  [
+    'MODEL_ID',
+    (r) => r.write('src/server/review.ts', "export const model = 'claude-sonnet-4-5';\n"),
   ],
   [
     'SOLO_TEMPLATE',
@@ -1664,6 +1669,7 @@ describe('each rule catches its problem', () => {
           'SOLO_PACKS_PUBLIC',
           'SOLO_TEMPLATE',
           'STARTER_DOCS',
+          'MODEL_ID',
         ].includes(code)
       ) {
         expect(report.advisories.map((p) => p.code)).toContain(code);
@@ -2636,6 +2642,49 @@ describe('copies agent hosts put in .agents/', () => {
 });
 
 describe('text across the repo', () => {
+  test('model IDs are found; aliases and names that only start the same are not', () => {
+    const ids = (text: string) => modelIds(text).map((h) => h.id);
+    expect(
+      ids(
+        'a: claude-opus-4-1-20250805\nb: claude-3-5-sonnet-latest\nc: "gpt-5.1-codex"\nd: gemini-2.5-pro\ne: o3-mini\nf: model = "o3"\ng: us.anthropic.claude-haiku-4-5.',
+      ),
+    ).toEqual([
+      'claude-opus-4-1-20250805',
+      'claude-3-5-sonnet-latest',
+      'gpt-5.1-codex',
+      'gemini-2.5-pro',
+      'o3-mini',
+      'o3',
+      'claude-haiku-4-5',
+    ]);
+    expect(
+      ids(
+        'claude-code, .claude-plugin/plugin.json, review_model = "sonnet", a gpt-like model, o3 without quotes, foo3-mini',
+      ),
+    ).toEqual([]);
+  });
+
+  test('a model ID is an advisory with its line, outside tests, history, tier tables and prose docs', () => {
+    const r = appFolder({
+      'src/review.ts': "// picks a reviewer\nexport const model = 'claude-opus-4-1';\n",
+      'src/model-tiers.ts': "export const TIERS = { deep: 'claude-opus-4-1' };\n",
+      'src/lib/prices.ts': "export const PRICES = { 'claude-opus-4-1': 15 };\n",
+      'dogfood/2026-01-01-run/run.json': '{ "model": "claude-opus-4-1" }\n',
+      'tests/review.test.ts': "expect(model).toBe('claude-opus-4-1');\n",
+      'docs/architecture.md': '# Architecture\n\nThe reviewer runs on gpt-5 today.\n',
+      'plugins/demo/skills/demo-review/SKILL.md':
+        '# Review\n\nStart a reviewer on gemini-2.5-pro.\n',
+      'CHANGELOG.md': '# Changelog\n\n- Moved off claude-3-opus.\n',
+    });
+    const report = new Report();
+    checkRepo(r.root, report);
+    const hits = report.advisories
+      .filter((a) => a.code === 'MODEL_ID')
+      .map((a) => `${a.file}:${a.line}`);
+    expect(hits).toEqual(['plugins/demo/skills/demo-review/SKILL.md:3', 'src/review.ts:2'].sort());
+    expect(report.problems.map((p) => p.code)).not.toContain('MODEL_ID');
+  });
+
   test('an internal link to a missing file blocks', () => {
     const repo = appFolder();
     repo.append('docs/shipping.md', '\nSee [the runbook](runbook.md).\n');
