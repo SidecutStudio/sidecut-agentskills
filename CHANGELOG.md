@@ -4,7 +4,7 @@
 
 ### Added
 
-- `get_settings` returns `new_settings` after an upgrade: the setup questions added since the user's settings file was saved, each with its key, the release it arrived in, its default and the question. Every question records the settings version it arrived in (`SETTING_ARRIVALS`), and `save_settings` records the current version in the file (`settingsVersion`), so a question is asked once and never again, a kept default included. A file saved before versions were recorded reads as version 1, and a profile answers every question. Every question so far predates versions, so nothing is asked until a release adds one.
+- `get_settings` returns `new_settings` after an upgrade: the setup questions added since the user's settings file was saved, each with its key, the release it arrived in, its default and the question. Every question records the settings version it arrived in (`SETTING_ARRIVALS`), and the user's file records the version it was saved on (`settingsVersion`). A save raises it to the current version once the save answers every new question, a kept default included, so each is asked once and never again; a save that changes one value leaves pending questions open. A file saved before versions were recorded reads as version 1, and a profile answers every question. Every question so far predates versions, so nothing is asked until a release adds one.
 - The skills that call `get_settings` ask about any `new_settings` in one question, recommending each default, and save the answers; the house style's settings section says the same.
 
 ## [2.32.2] - 2026-12-04

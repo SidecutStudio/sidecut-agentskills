@@ -234,16 +234,37 @@ export function readScanTextAllow(root: string): string[] {
   }
 }
 
-/** Saves `input` as the user's settings at the current settings version; returns where. */
+/**
+ * Saves `input` as the user's settings and returns where. The file records `version`, by default
+ * what `versionAfterSave` gives for a save of `input` over the file already there.
+ */
 export function writeUserSettings(
   input: SettingsInput,
   env: NodeJS.ProcessEnv = process.env,
+  version = versionAfterSave(readUserSettings(env), userSettingsVersion(env), input),
 ): string {
   const path = userSettingsPath(env);
   mkdirSync(dirname(path), { recursive: true });
-  const saved = { [VERSION_FIELD]: SETTINGS_VERSION, ...cleanSettings(input) };
+  const saved = { [VERSION_FIELD]: version, ...cleanSettings(input) };
   writeFileSync(path, `${JSON.stringify(saved, null, 2)}\n`);
   return path;
+}
+
+/**
+ * The settings version a save records: the current one for a first save, or one that answers every
+ * new question of the file already saved (`answers` holds each key the user gave, a kept default
+ * included); otherwise the file's own, so a save that changes one value never hides a question.
+ */
+export function versionAfterSave(
+  previous: SettingsInput | null,
+  version: number,
+  answers: SettingsInput,
+  arrivals = SETTING_ARRIVALS,
+): number {
+  const newest = Math.max(...Object.values(arrivals).map((a) => a?.version ?? 1));
+  if (!previous) return newest;
+  const open = newSettings(previous, version, '', arrivals);
+  return open.every((q) => answers[q.key] !== undefined) ? newest : version;
 }
 
 /**

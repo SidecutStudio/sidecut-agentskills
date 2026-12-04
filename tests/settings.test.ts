@@ -20,13 +20,16 @@ import {
   DEFAULTS,
   newSettings,
   packageConfig,
+  QUESTIONS,
   REPO_FILE,
   readUserSettings,
   repoSettings,
   resolveSettings,
+  SETTING_ARRIVALS,
   SETTINGS_VERSION,
   userSettingsPath,
   userSettingsVersion,
+  versionAfterSave,
   writeUserSettings,
 } from '../src/server/settings.ts';
 import { formatRepo } from './format.ts';
@@ -378,4 +381,22 @@ test('saving records the current settings version, and a file without one reads 
   expect(readUserSettings(env)).toEqual({ org: 'jane-doe', authorName: 'Jane Doe' });
   expect(userSettingsVersion(envWith({ settingsVersion: 'two' }))).toBe(1);
   expect(userSettingsVersion(envWith())).toBe(1);
+});
+
+test('every setup question records when it arrived', () => {
+  for (const q of QUESTIONS) expect(SETTING_ARRIVALS[q.key], q.key).toBeDefined();
+});
+
+test('a save raises the version only once it answers every new question', () => {
+  // Every question is version 1 today, so an old file has none open and any save settles it.
+  const saved = { org: 'jane-doe', authorName: 'Jane Doe' };
+  expect(versionAfterSave(null, 1, {})).toBe(SETTINGS_VERSION);
+  expect(versionAfterSave(saved, 1, { license: 'MIT' })).toBe(SETTINGS_VERSION);
+  // With voice added in a later version, changing only the licence leaves it open; answering it,
+  // even with the default, settles it.
+  const arrivals = { ...SETTING_ARRIVALS, voice: { version: 2, release: '2.40.0' } };
+  expect(versionAfterSave(saved, 1, { license: 'MIT' }, arrivals)).toBe(1);
+  expect(versionAfterSave(saved, 1, { voice: '' }, arrivals)).toBe(2);
+  // A profile answers every question.
+  expect(versionAfterSave({ profile: 'sidecut' }, 1, {}, arrivals)).toBe(2);
 });

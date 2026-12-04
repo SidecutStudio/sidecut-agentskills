@@ -21,6 +21,7 @@ import {
   userSettingsPath,
   userSettingsVersion,
   validateSettings,
+  versionAfterSave,
   writeUserSettings,
 } from './settings.ts';
 
@@ -277,7 +278,9 @@ server.registerTool(
       // An empty profile leaves the saved one, keeping only the values the user gave themselves.
       if (settings.profile === '') delete previous.profile;
       const merged = validateSettings(mergeSettings(previous, settings));
-      const path = writeUserSettings(answersOf(merged));
+      // The call's own keys say which new questions it answers; answersOf drops kept defaults.
+      const version = versionAfterSave(readUserSettings(), userSettingsVersion(), settings);
+      const path = writeUserSettings(answersOf(merged), process.env, version);
       return text({
         saved: true,
         settingsFile: path,
