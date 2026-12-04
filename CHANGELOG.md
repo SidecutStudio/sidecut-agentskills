@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.32.1] - 2026-12-03
+
+### Fixed
+
+- Check that a bundled app id still resolves in its intended account or workspace when rebuilding a plugin or investigating a failed connection.
+
 ## [2.32.0] - 2026-12-03
 
 ### Added

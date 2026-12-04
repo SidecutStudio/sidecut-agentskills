@@ -59,7 +59,7 @@ Keep the direct MCP files under the same declaration name as the app, so API-key
 
 ## Managed app declaration
 
-Find the connector id in its installed `.app.json`, supported connector metadata or the owning registration, or take the one the owner copied when registering a new app. Copy it unchanged after checking the connector's name and endpoint. A plugin id, a plugin URL and an MCP endpoint are not connector ids; if the registration cannot be verified, resolve it before wiring the package.
+Before editing or rebuilding a bundle, read the connector id from the current registration or its generated app manifest in the account or workspace that will use it. Compare that id with the bundle and check the registration's name, MCP endpoint and audience. Treat an id already in a repo or installed bundle as a value to compare. If the host shows a raw app id or cannot load the connector, check whether that id still resolves in the intended account or workspace before debugging OAuth. Use an existing replacement registration when it matches the endpoint and audience.
 
 Add this file at the plugin root as `.app.json`, replacing the placeholder with that verified connector id:
 
@@ -83,7 +83,7 @@ An app declaration can stand alone when no direct fallback is needed. It does no
 
 1. Run the repo's checks. The checker validates the app-file shape, manifest reference, declaration key and remote fallback; it cannot prove registration ownership, endpoint identity or successful sign-in.
 2. Test malformed declarations, a missing app file or manifest reference, mismatched names and an app that accidentally shadows a local server. A valid managed connection and a direct-only plugin must still pass.
-3. After authorized delivery, refresh through the existing marketplace and read back the installed version and packaged app id. Do not replace unrelated installed plugins or create a second registration.
+3. After authorized delivery, refresh through the existing marketplace. Compare the installed version and app id with the release and current registration. In the intended account or workspace, open the installed app and check that the host resolves its name and shows its connection screen before trying sign-in.
 4. In each intended host, sign in through the host itself and perform a harmless read: the app's connection where there is one, and the direct route in an isolated profile ([codex-testing.md](codex-testing.md)). A scripted OAuth client proves the server, not the host. Exercise the direct route separately when API-key support is required; a working managed connection does not prove its fallback works. `agentskills-publish` doesn't release until each host is signed in or named as unproven.
 5. If the server provides MCP Apps views, check a rendered tool result in the intended chat host. Installation, authentication and rendering are separate checks; report only what was observed. A package-only change needs no server deployment.
 

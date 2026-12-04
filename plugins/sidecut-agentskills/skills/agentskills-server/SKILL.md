@@ -52,6 +52,7 @@ Use `references/visual-reports.md` from the loaded plugin root for useful archit
 
 - Ships a new hosted server to Codex as a plain server entry when the user asked for an app (2.11.0).
 - Writes the id in `.app.json` with the `plugin_` prefix the ChatGPT page shows (2.12.1).
+- Carries over a well-formed app id from an older bundle without resolving it in the intended account or workspace.
 - Tests the server with `codex` in the owner's real profile instead of an isolated one (2.11.0).
 
 ## Rationalizations
