@@ -1,0 +1,20 @@
+name: pr-title
+# Fails a pull request whose title isn't a Conventional Commit; squash merges make the title the
+# commit on main (SidecutStudio/sidecut-ops README, "pr-title"). Its own workflow so a title edit
+# reruns it, and every edit runs it, since GitHub counts a skipped required check as passed.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+# GitHub-hosted Linux, which is free for public repos. A public repo must never reach self-hosted
+# runners: a fork's pull request could run code there.
+jobs:
+  pr-title:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: SidecutStudio/sidecut-ops/.github/actions/pr-title@2c7501bf5eaefd33906076b1b1ac7c7a7d953852 # v3.13.0

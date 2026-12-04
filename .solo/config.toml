@@ -23,7 +23,11 @@ protected_paths = [
 # --- Checks ---
 
 # CI checks that gate a PR (.github/workflows/check.yml): gate covers check and secrets; the house-style checker also wants check listed.
-required_checks = ["gate", "check"]
+required_checks = ["gate", "check", "pr-title"]
+commit_style = "conventional"
+plans_dir = "docs/plans"
+review_tier = "standard"
+deep_review_tier = "deep"
 
 # --- Review ---
 
@@ -60,3 +64,6 @@ check = "npm run check"
 # source = "ssh://git@example.com/your-org/house-rules.git"
 # ref = "v1.0.0"                   # required for a git source: a tag or a full commit sha
 # path = "packs"                   # the folder inside that repo that holds the packs
+
+[integrations]
+issue_tracker = "Linear (team Sidecut Studio, key SC; one project per repo)"
