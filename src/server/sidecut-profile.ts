@@ -62,7 +62,7 @@ export const HOUSE_RULES = {
  */
 export const SOLO_BASELINE = {
   issueTracker: 'Linear (team Sidecut Studio, key SC; one project per repo)',
-  houseRulesRef: 'v0.18.1',
+  houseRulesRef: 'v0.18.3',
 };
 /** Sidecut Ops' check that a pull request's title is a Conventional Commit, run only on pull requests. */
 export const PR_TITLE_CHECK = 'pr-title';
@@ -193,3 +193,18 @@ export const SIDECUT_PRIVATE_GITHUB_LINK =
 export const SIDECUT_PRIVATE_SITE_PATTERNS = [
   /https?:\/\/linear\.app\/sidecutstudio(?:\/[^\s"'`),;]*)?/gi,
 ];
+
+/** Sidecut's house-rules pack at the Home release the Solo baseline pins, as Solo's settings declare it. */
+export function houseRulesBlock(): string {
+  return [
+    '',
+    '',
+    "# Sidecut's house rules at a Home release. A public repo moves this entry to",
+    '# .solo/config.local.toml, since it names a private repo.',
+    '[[packs]]',
+    `source = "ssh://git@github.com/${SIDECUT_SETTINGS.org}/${HOUSE_RULES.repo}.git"`,
+    `ref = "${SOLO_BASELINE.houseRulesRef}"`,
+    `path = "${HOUSE_RULES.path}"`,
+    `pack = "${HOUSE_RULES.pack}"`,
+  ].join('\n');
+}

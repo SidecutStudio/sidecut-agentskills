@@ -48,7 +48,7 @@ var HOUSE_RULES = {
 };
 var SOLO_BASELINE = {
   issueTracker: "Linear (team Sidecut Studio, key SC; one project per repo)",
-  houseRulesRef: "v0.18.1"
+  houseRulesRef: "v0.18.3"
 };
 var PR_TITLE_CHECK = "pr-title";
 var SIDECUT_DOCS = ["pair-board.md", "docs/context-packs/"];
@@ -141,6 +141,19 @@ var SIDECUT_PRIVATE_GITHUB_LINK = /(?:https?:\/\/(?:raw\.githubusercontent\.com|
 var SIDECUT_PRIVATE_SITE_PATTERNS = [
   /https?:\/\/linear\.app\/sidecutstudio(?:\/[^\s"'`),;]*)?/gi
 ];
+function houseRulesBlock() {
+  return [
+    "",
+    "",
+    "# Sidecut's house rules at a Home release. A public repo moves this entry to",
+    "# .solo/config.local.toml, since it names a private repo.",
+    "[[packs]]",
+    `source = "ssh://git@github.com/${SIDECUT_SETTINGS.org}/${HOUSE_RULES.repo}.git"`,
+    `ref = "${SOLO_BASELINE.houseRulesRef}"`,
+    `path = "${HOUSE_RULES.path}"`,
+    `pack = "${HOUSE_RULES.pack}"`
+  ].join("\n");
+}
 
 // src/server/settings.ts
 var DEFAULTS = {
@@ -2926,11 +2939,11 @@ function settingsVars(id, s = current()) {
     requiredChecks: s.ci === "sidecut" ? `"check", "${PR_TITLE_CHECK}"` : '"check", "secrets"',
     releaseChecks: s.ci === "sidecut" ? "['check']" : "['check', 'secrets']",
     installBlock,
-    issueTracker: SOLO_BASELINE.issueTracker,
-    houseRulesRepo: `${SIDECUT_SETTINGS.org}/${HOUSE_RULES.repo}`,
-    houseRulesRef: SOLO_BASELINE.houseRulesRef,
-    houseRulesPath: HOUSE_RULES.path,
-    houseRulesPack: HOUSE_RULES.pack,
+    requiredChecksNote: s.ci === "sidecut" ? `CI jobs that gate a PR (.github/workflows/check.yml), and ${PR_TITLE_CHECK}, which has its own workflow
+# (.github/workflows/${PR_TITLE_CHECK}.yml); the required-checks ruleset enforces them.` : "CI jobs that gate a PR (.github/workflows/check.yml); the required-checks ruleset enforces them.",
+    // Sidecut's tracker and house rules are live only under its profile; other repos get examples.
+    issueTrackerLine: s.profile === "sidecut" ? `issue_tracker = "${SOLO_BASELINE.issueTracker}"` : '# issue_tracker = "Your issue tracker"',
+    houseRulesBlock: s.profile === "sidecut" ? houseRulesBlock() : "",
     contextPackRow: s.workflow === "solo" ? "\n| A rule this repo's agents follow | [docs/context-packs/](docs/context-packs/README.md) |" : "",
     workflowMarkers: s.workflow === "solo" ? `
 
@@ -3035,18 +3048,28 @@ function olderTag(a, b) {
 }
 var VERSION_LINE = /^#\s*solo-template-version:\s*(\d+)\s*$/m;
 function soloTemplateVersion(text) {
-  const match = VERSION_LINE.exec(text);
+  const head = text.split("\n");
+  const end = head.findIndex((line) => line.trim() !== "" && !line.trimStart().startsWith("#"));
+  const match = VERSION_LINE.exec(head.slice(0, end === -1 ? head.length : end).join("\n"));
   return match ? Number(match[1]) : void 0;
 }
 var SOLO_TEMPLATE_VERSION = soloTemplateVersion(readFileSync7(join9(templatesRoot, "solo", SOLO_FILE + ".tmpl"), "utf8")) ?? 1;
 function checkSoloStart(root2, report2) {
-  const version = soloTemplateVersion(readFileSync7(join9(root2, SOLO_FILE), "utf8")) ?? 1;
+  let text;
+  try {
+    text = readFileSync7(join9(root2, SOLO_FILE), "utf8");
+  } catch {
+    return;
+  }
+  const found = soloTemplateVersion(text);
+  const version = found ?? 1;
+  const on = found === void 0 ? "has no `# solo-template-version` line, which Solo reads as template version 1" : `is on Solo settings template version ${version}`;
   if (version < SOLO_TEMPLATE_VERSION)
     report2.add(
       "SOLO_TEMPLATE",
       SOLO_FILE,
       1,
-      `${SOLO_FILE} is on Solo settings template version ${version}; this release writes version ${SOLO_TEMPLATE_VERSION}, whose newer keys (such as the reviewer model tiers) this repo hasn't answered.`,
+      `${SOLO_FILE} ${on}; this release writes version ${SOLO_TEMPLATE_VERSION}, whose newer keys (such as the reviewer model tiers) Solo still asks about.`,
       "`solo config` lists them as new_settings; answer them with `solo config --answer key=value --write`, which raises the version line, and match the keys Home's Solo baseline sets."
     );
   if (!existsSync9(join9(root2, "docs", "context-packs")))

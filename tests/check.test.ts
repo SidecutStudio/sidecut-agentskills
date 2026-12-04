@@ -3608,6 +3608,30 @@ describe('Solo settings in .solo/', () => {
     expect(codesOf(r).advisories).toContain('SOLO_PACKS .solo/config.toml');
   });
 
+  test('a settings file behind the template, or with no version line at its top, is reported', () => {
+    const r = copy();
+    const behind = () => codesOf(r).advisories.filter((a) => a.startsWith('SOLO_TEMPLATE'));
+    expect(behind()).toEqual([]);
+    r.edit('.solo/config.toml', (t) => t.replace('# solo-template-version: 2\n', ''));
+    expect(behind()).toEqual(['SOLO_TEMPLATE .solo/config.toml']);
+    // A version line below the first key isn't Solo's.
+    r.edit('.solo/config.toml', (t) => `${t}\n# solo-template-version: 2\n`);
+    expect(behind()).toEqual(['SOLO_TEMPLATE .solo/config.toml']);
+  });
+
+  test('a missing glossary and a missing context pack are each reported', () => {
+    const r = copy();
+    const starter = () => codesOf(r).advisories.filter((a) => a.startsWith('STARTER_DOCS'));
+    expect(starter()).toEqual([]);
+    r.rm('docs/context-packs');
+    expect(starter()).toEqual(['STARTER_DOCS docs/context-packs/']);
+    const other = copy();
+    other.rm('docs/domain.md');
+    expect(codesOf(other).advisories.filter((a) => a.startsWith('STARTER_DOCS'))).toEqual([
+      'STARTER_DOCS docs/domain.md',
+    ]);
+  });
+
   test('the pin counts in the team file, with no pack or a list, and an older tag is reported', () => {
     const r = copy();
     r.rm('.solo/config.local.toml');
@@ -3646,10 +3670,11 @@ describe('Solo settings in .solo/', () => {
       join(repoRoot, 'plugins/sidecut-agentskills/assets/templates/solo/.solo/config.toml.tmpl'),
       'utf8',
     );
-    expect(requiredChecks(template.replace('{{requiredChecks}}', '"gate", "check"'))).toEqual([
-      'gate',
-      'check',
-    ]);
+    // The profile's lines render empty for a repo without it.
+    const rendered = template
+      .replace('{{requiredChecks}}', '"gate", "check"')
+      .replace(/\{\{\w+\}\}/g, '');
+    expect(requiredChecks(rendered)).toEqual(['gate', 'check']);
     // A commented key keeps the default: no required checks.
     expect(requiredChecks('# required_checks = []             # CI jobs\n')).toEqual([]);
     for (const file of ['.solo/config.toml', 'solo-workflow.toml']) {

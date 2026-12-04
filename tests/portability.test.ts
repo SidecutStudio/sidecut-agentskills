@@ -210,3 +210,26 @@ test("a repo scaffolded with someone else's settings is free of Sidecut's setup"
   expect(findings(out, files, [])).toEqual([]);
   expect(readFileSync(join(out, 'AGENTS.md'), 'utf8')).not.toMatch(/solo/i);
 });
+
+test("a stranger on Solo's workflow gets examples, not Sidecut's tracker or private house rules", () => {
+  const home = mkdtempSync(join(tmpdir(), 'agentskills-solo-home-'));
+  const out = join(mkdtempSync(join(tmpdir(), 'agentskills-solo-')), 'notes');
+  scratch.push(home, join(out, '..'));
+  scaffoldPlugin(
+    {
+      id: 'notes',
+      description: 'Keeps short notes beside your code.',
+      longDescription: 'Keeps short notes beside your code. Finds them again when you ask.',
+      keywords: ['memo', 'jot', 'text'],
+      date: '2026-01-01',
+      settings: { org: 'acme', authorName: 'Acme', workflow: 'solo' },
+    },
+    out,
+    { HOME: home, XDG_CONFIG_HOME: join(home, '.config') },
+  );
+  const settings = readFileSync(join(out, '.solo/config.toml'), 'utf8');
+  expect(settings).toMatch(/^# solo-template-version: 2\n/);
+  expect(settings).not.toMatch(/SidecutStudio|sidecut-home|key SC/);
+  expect(settings).toContain('# issue_tracker = "Your issue tracker"');
+  expect(settings).toContain('source = "docs/context-packs"');
+});

@@ -14,8 +14,7 @@ worktrees = "when-overlapping"     # always | when-overlapping | never: a separa
 
 # --- Checks ---
 
-# CI jobs that gate a PR (.github/workflows/check.yml), and pr-title, which has its own workflow
-# (.github/workflows/pr-title.yml); the required-checks ruleset enforces them.
+# {{requiredChecksNote}}
 required_checks = [{{requiredChecks}}]
 
 # --- Review ---
@@ -44,7 +43,7 @@ check = "npm run check"
 # --- Integrations, only for services the project uses; "off" in a local file disables one ---
 
 [integrations]
-issue_tracker = "{{issueTracker}}"
+{{issueTrackerLine}}
 # task_board = "Your task board"
 # ci = "Your CI service or runner guide"
 
@@ -52,12 +51,4 @@ issue_tracker = "{{issueTracker}}"
 
 # This repo's own rules, in docs/context-packs/.
 [[packs]]
-source = "docs/context-packs"
-
-# Sidecut's house rules at a Home release. A public repo moves this entry to
-# .solo/config.local.toml, since it names a private repo.
-[[packs]]
-source = "ssh://git@github.com/{{houseRulesRepo}}.git"
-ref = "{{houseRulesRef}}"
-path = "{{houseRulesPath}}"
-pack = "{{houseRulesPack}}"
+source = "docs/context-packs"{{houseRulesBlock}}

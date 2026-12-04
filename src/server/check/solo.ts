@@ -138,7 +138,10 @@ const VERSION_LINE = /^#\s*solo-template-version:\s*(\d+)\s*$/m;
 
 /** The Solo template version a settings file names in its first comment lines, or undefined. */
 export function soloTemplateVersion(text: string): number | undefined {
-  const match = VERSION_LINE.exec(text);
+  // Only the comment block that opens the file, where Solo writes it.
+  const head = text.split('\n');
+  const end = head.findIndex((line) => line.trim() !== '' && !line.trimStart().startsWith('#'));
+  const match = VERSION_LINE.exec(head.slice(0, end === -1 ? head.length : end).join('\n'));
   return match ? Number(match[1]) : undefined;
 }
 
@@ -153,13 +156,24 @@ export const SOLO_TEMPLATE_VERSION =
  * the baseline keys.
  */
 function checkSoloStart(root: string, report: Report): void {
-  const version = soloTemplateVersion(readFileSync(join(root, SOLO_FILE), 'utf8')) ?? 1;
+  let text: string;
+  try {
+    text = readFileSync(join(root, SOLO_FILE), 'utf8');
+  } catch {
+    return;
+  }
+  const found = soloTemplateVersion(text);
+  const version = found ?? 1;
+  const on =
+    found === undefined
+      ? 'has no `# solo-template-version` line, which Solo reads as template version 1'
+      : `is on Solo settings template version ${version}`;
   if (version < SOLO_TEMPLATE_VERSION)
     report.add(
       'SOLO_TEMPLATE',
       SOLO_FILE,
       1,
-      `${SOLO_FILE} is on Solo settings template version ${version}; this release writes version ${SOLO_TEMPLATE_VERSION}, whose newer keys (such as the reviewer model tiers) this repo hasn't answered.`,
+      `${SOLO_FILE} ${on}; this release writes version ${SOLO_TEMPLATE_VERSION}, whose newer keys (such as the reviewer model tiers) Solo still asks about.`,
       "`solo config` lists them as new_settings; answer them with `solo config --answer key=value --write`, which raises the version line, and match the keys Home's Solo baseline sets.",
     );
   if (!existsSync(join(root, 'docs', 'context-packs')))

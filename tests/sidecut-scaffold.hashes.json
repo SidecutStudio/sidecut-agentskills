@@ -3,7 +3,7 @@
   ".github/workflows/pr-title.yml": "0238b6690ca6bd403b2770f36288a0eb9def57f5485370a7e18c69d27653023f",
   ".github/workflows/release.yml": "e2b7f2621de8ed6565a5ebb0c0442337c80cbd737dca43e3868f65b7dea4993d",
   ".gitignore": "c7b3bdd4e6c1ced0d9bf250304d20f52f5375233ce82f1afc79a054dd6a7792b",
-  ".solo/config.toml": "a8abd1e9d3b7ff0fceba161628c5b237f2a7f7f968927492e8b32f47b70a08e5",
+  ".solo/config.toml": "eeafcb22a39be2510cc679065b1ca65d057ef0d67e2b0fbcabbc76cef7d71a94",
   "AGENTS.md": "1ca3d81c10ec8902b562c5461368e890384e607f64ef17798b125de443720385",
   "CHANGELOG.md": "76c3866f5f8eff33a2871f8e9eabd3db0e4aeef629f61913c27317f7184f2e03",
   "CLAUDE.md": "336cc4fbf19beaada7ccf9986414fa91851a8d7a07dfb3ccbe800a69eed0ab49",
