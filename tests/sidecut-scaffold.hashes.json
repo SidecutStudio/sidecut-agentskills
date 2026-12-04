@@ -37,7 +37,7 @@
   "plugins/sidecut-demo/skills/demo-status/agents/openai.yaml": "83ed2fe35582792b37c3124010b4e7c0bd8ccff8ad56ab7dc0b443c313bbbdc7",
   "scripts/build-server.ts": "334396a91e807c1c143064c4ec746a2e71b3044b896ad5f6b9745c25e8ef25f3",
   "scripts/eval.mjs": "bdd0b7149baf1f8cdf8e5268c5af1761dbf09873b7487247ffebb8333a659034",
-  "scripts/release.ts": "cea06b1aed01293a726d0518d11d23b786d8912ef0fd1358b2b722e6cd8ef8c1",
+  "scripts/release.ts": "4e7ee98255011e9c6caa8338f309cc83f38fd390f04f636de958d199e09d439c",
   "src/server/index.ts": "75b86d412afd16bdc8ab4cf6e91c1be22cf69f9035d5845266a55f0aa07b3b7a",
   "tests/fixtures/routing.json": "531d2a67ed303b3c4926f5ed1237fdab741fb3a79e906657c4979422d49be867",
   "tests/plugin.test.ts": "4e2cebc3341296af1ed0d0ced73c5e27792433079df4d02bc9e4909bfcda19d0",

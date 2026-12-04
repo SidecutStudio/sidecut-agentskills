@@ -57,12 +57,18 @@ export function releaseNeeded(existing: { found: boolean; isDraft?: boolean }) {
   return !existing.found || existing.isDraft !== false;
 }
 
+// Checks that read only the pull request, such as its title, never run on the commit main gets.
+const PULL_REQUEST_ONLY = new Set(['pr-title']);
+
 export function requiredChecksPass(
   required: string[],
   checks: { id: number; name: string; status: string; conclusion: string | null }[],
 ) {
   if (!required.length) throw new Error('No required checks are configured.');
-  for (const name of required) {
+  const onCommit = required.filter((check) => !PULL_REQUEST_ONLY.has(check));
+  if (!onCommit.length)
+    throw new Error('Every required check runs only on pull requests, so none can gate a release.');
+  for (const name of onCommit) {
     const latest = checks.filter((check) => check.name === name).sort((a, b) => b.id - a.id)[0];
     if (latest?.status !== 'completed' || latest.conclusion !== 'success')
       throw new Error(`Required check ${name} has not passed on the release commit.`);

@@ -1,3 +1,7 @@
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import {
   findRelease,
@@ -11,6 +15,7 @@ import {
   requiredChecksPass,
   waitForRelease,
 } from '../scripts/release.ts';
+import { renderFile, settingsVars } from '../src/server/scaffold.ts';
 
 const changelog =
   '# Changelog\n\n## [1.2.0] - 2026-11-13\n\n### Added\n\n- A thing.\n\n## [1.1.0]\n';
@@ -181,5 +186,46 @@ describe('release script', () => {
     expect(() => requiredChecksPass(['check'], [run(1, 'check', null, 'in_progress')])).toThrow();
     expect(() => requiredChecksPass([], [])).toThrow('No required checks');
     requiredChecksPass(['check'], [run(1, 'check', 'failure'), run(2, 'check', 'success')]);
+  });
+});
+
+type Gate = typeof requiredChecksPass;
+const ran = (name: string, conclusion: string | null = 'success') => ({
+  id: 1,
+  name,
+  status: 'completed',
+  conclusion,
+});
+
+// pr-title reads only the pull request, so it never runs on the commit main gets. The publisher here
+// and the one every plugin repo gets from the template both leave it out of the release gate.
+async function templateGate(): Promise<Gate> {
+  const root = mkdtempSync(join(tmpdir(), 'release-template-'));
+  mkdirSync(join(root, 'scripts'));
+  writeFileSync(join(root, 'package.json'), '{ "name": "sidecut-example" }\n');
+  symlinkSync(join(import.meta.dirname, '..', 'node_modules'), join(root, 'node_modules'));
+  const file = join(root, 'scripts', 'release.ts');
+  writeFileSync(file, renderFile('repo/scripts/release.ts.tmpl', settingsVars('sidecut-example')));
+  try {
+    return (await import(pathToFileURL(file).href)).requiredChecksPass;
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+describe.each([
+  ['publisher', async () => requiredChecksPass],
+  ['template', templateGate],
+])('the %s release gate', (_, load: () => Promise<Gate>) => {
+  test("doesn't wait for pr-title, which never runs on a main commit", async () => {
+    const gate = await load();
+    expect(() => gate(['gate', 'pr-title'], [ran('gate')])).not.toThrow();
+    expect(() => gate(['gate', 'pr-title'], [ran('gate', 'failure')])).toThrow(/gate/);
+    expect(() => gate(['gate', 'pr-title'], [])).toThrow(/gate/);
+  });
+
+  test('refuses a gate that only pull-request checks make up', async () => {
+    const gate = await load();
+    expect(() => gate(['pr-title'], [ran('pr-title')])).toThrow(/only on pull requests/);
   });
 });

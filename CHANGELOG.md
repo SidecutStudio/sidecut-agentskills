@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.32.2] - 2026-12-04
+
+### Fixed
+
+- Releases no longer wait for `pr-title` on the main commit. That check reads only the pull request's title, so it never runs on main, and a repo that listed it in `required_checks` could never release. The shared publisher (`scripts/release.ts`) and the release script every plugin repo gets from the template both leave pull-request-only checks out of the release gate, and refuse a gate made up of nothing else.
+
 ## [2.32.1] - 2026-12-03
 
 ### Fixed
