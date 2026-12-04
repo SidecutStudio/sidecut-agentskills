@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'smol-toml';
+import { templatesRoot } from '../scaffold.ts';
 import { current } from '../settings.ts';
 import {
   HOUSE_RULES,
@@ -133,6 +134,44 @@ export function olderTag(a: string, b: string): boolean {
   return false;
 }
 
+const VERSION_LINE = /^#\s*solo-template-version:\s*(\d+)\s*$/m;
+
+/** The Solo template version a settings file names in its first comment lines, or undefined. */
+export function soloTemplateVersion(text: string): number | undefined {
+  const match = VERSION_LINE.exec(text);
+  return match ? Number(match[1]) : undefined;
+}
+
+/** The Solo template version this release's `.solo/config.toml` template is written on. */
+export const SOLO_TEMPLATE_VERSION =
+  soloTemplateVersion(readFileSync(join(templatesRoot, 'solo', SOLO_FILE + '.tmpl'), 'utf8')) ?? 1;
+
+/**
+ * A `.solo/config.toml` written on an older Solo template than this release's (`SOLO_TEMPLATE`),
+ * whose newer keys nobody has answered; and a repo with no context pack folder for `solo packs` to
+ * read (`STARTER_DOCS`). Both advisories: Solo asks the new keys itself, and Home's sync bot brings
+ * the baseline keys.
+ */
+function checkSoloStart(root: string, report: Report): void {
+  const version = soloTemplateVersion(readFileSync(join(root, SOLO_FILE), 'utf8')) ?? 1;
+  if (version < SOLO_TEMPLATE_VERSION)
+    report.add(
+      'SOLO_TEMPLATE',
+      SOLO_FILE,
+      1,
+      `${SOLO_FILE} is on Solo settings template version ${version}; this release writes version ${SOLO_TEMPLATE_VERSION}, whose newer keys (such as the reviewer model tiers) this repo hasn't answered.`,
+      "`solo config` lists them as new_settings; answer them with `solo config --answer key=value --write`, which raises the version line, and match the keys Home's Solo baseline sets.",
+    );
+  if (!existsSync(join(root, 'docs', 'context-packs')))
+    report.add(
+      'STARTER_DOCS',
+      'docs/context-packs/',
+      undefined,
+      "There is no docs/context-packs/ folder, so `solo packs` has none of this repo's own rules to match a change against.",
+      'Start it with a README.md that lists the packs and one pack folder holding a rule this repo already follows; a new repo from the template shows the shape.',
+    );
+}
+
 /** Each settings layer's `[[packs]]`, or a note naming a file that isn't TOML. */
 function layers(root: string, file: string): { layers: Layer[]; unreadable: string[] } {
   const local =
@@ -234,6 +273,7 @@ export function checkSoloSettings(root: string, report: Report): void {
       `${first} \`solo config --migrate\`, then \`--write\` once the diff looks right; it moves them to ${SOLO_FILE}.`,
     );
   } else {
+    checkSoloStart(root, report);
     if (existsSync(join(root, SOLO_LEGACY_FILE)))
       report.add(
         'SOLO_LEGACY',

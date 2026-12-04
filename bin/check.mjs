@@ -46,6 +46,11 @@ var HOUSE_RULES = {
   pack: "house-rules",
   tag: "v0.9.0"
 };
+var SOLO_BASELINE = {
+  issueTracker: "Linear (team Sidecut Studio, key SC; one project per repo)",
+  houseRulesRef: "v0.18.1"
+};
+var PR_TITLE_CHECK = "pr-title";
 var SIDECUT_DOCS = ["pair-board.md", "docs/context-packs/"];
 var SOLO_SETUP = "Run solo-setup.";
 var PRIVATE_ACTIONS = /SidecutStudio\/sidecut-ops\/\.github\/actions\//;
@@ -2560,6 +2565,8 @@ var ADVISORY_CODES = [
   "SOLO_LEGACY",
   "SOLO_PACKS",
   "SOLO_PACKS_PUBLIC",
+  "SOLO_TEMPLATE",
+  "STARTER_DOCS",
   "SKILL_OVERLAP",
   "REPLY_MACHINERY"
 ];
@@ -2916,9 +2923,15 @@ function settingsVars(id, s = current()) {
     securityAlt: host ? `, or through [${host}](${s.homepage})` : "",
     ciLayout: s.ci === "sidecut" ? CI_LAYOUT : "CI on GitHub-hosted runners",
     // The sidecut CI template scans for secrets inside check; the hosted one keeps a secrets job.
-    requiredChecks: s.ci === "sidecut" ? '"check"' : '"check", "secrets"',
+    requiredChecks: s.ci === "sidecut" ? `"check", "${PR_TITLE_CHECK}"` : '"check", "secrets"',
     releaseChecks: s.ci === "sidecut" ? "['check']" : "['check', 'secrets']",
     installBlock,
+    issueTracker: SOLO_BASELINE.issueTracker,
+    houseRulesRepo: `${SIDECUT_SETTINGS.org}/${HOUSE_RULES.repo}`,
+    houseRulesRef: SOLO_BASELINE.houseRulesRef,
+    houseRulesPath: HOUSE_RULES.path,
+    houseRulesPack: HOUSE_RULES.pack,
+    contextPackRow: s.workflow === "solo" ? "\n| A rule this repo's agents follow | [docs/context-packs/](docs/context-packs/README.md) |" : "",
     workflowMarkers: s.workflow === "solo" ? `
 
 ${SOLO_START}
@@ -3020,6 +3033,31 @@ function olderTag(a, b) {
   }
   return false;
 }
+var VERSION_LINE = /^#\s*solo-template-version:\s*(\d+)\s*$/m;
+function soloTemplateVersion(text) {
+  const match = VERSION_LINE.exec(text);
+  return match ? Number(match[1]) : void 0;
+}
+var SOLO_TEMPLATE_VERSION = soloTemplateVersion(readFileSync7(join9(templatesRoot, "solo", SOLO_FILE + ".tmpl"), "utf8")) ?? 1;
+function checkSoloStart(root2, report2) {
+  const version = soloTemplateVersion(readFileSync7(join9(root2, SOLO_FILE), "utf8")) ?? 1;
+  if (version < SOLO_TEMPLATE_VERSION)
+    report2.add(
+      "SOLO_TEMPLATE",
+      SOLO_FILE,
+      1,
+      `${SOLO_FILE} is on Solo settings template version ${version}; this release writes version ${SOLO_TEMPLATE_VERSION}, whose newer keys (such as the reviewer model tiers) this repo hasn't answered.`,
+      "`solo config` lists them as new_settings; answer them with `solo config --answer key=value --write`, which raises the version line, and match the keys Home's Solo baseline sets."
+    );
+  if (!existsSync9(join9(root2, "docs", "context-packs")))
+    report2.add(
+      "STARTER_DOCS",
+      "docs/context-packs/",
+      void 0,
+      "There is no docs/context-packs/ folder, so `solo packs` has none of this repo's own rules to match a change against.",
+      "Start it with a README.md that lists the packs and one pack folder holding a rule this repo already follows; a new repo from the template shows the shape."
+    );
+}
 function layers(root2, file) {
   const local = file === SOLO_LEGACY_FILE ? [SOLO_LEGACY_LOCAL_FILE, SOLO_LOCAL_FILE] : [SOLO_LOCAL_FILE];
   const config = process.env.XDG_CONFIG_HOME || join9(homedir(), ".config");
@@ -3084,6 +3122,7 @@ function checkSoloSettings(root2, report2) {
       `${first} \`solo config --migrate\`, then \`--write\` once the diff looks right; it moves them to ${SOLO_FILE}.`
     );
   } else {
+    checkSoloStart(root2, report2);
     if (existsSync9(join9(root2, SOLO_LEGACY_FILE)))
       report2.add(
         "SOLO_LEGACY",
@@ -3292,6 +3331,14 @@ function checkDocSet(root2, kind, report2) {
         { what: `Started ${file} from the ${kind} skeleton.`, apply: (have) => have || skeleton }
       );
     }
+  if (kind === "plugin" && !existsSync10(join10(root2, "docs", "domain.md")) && !existsSync10(join10(root2, "docs", "domain")))
+    report2.add(
+      "STARTER_DOCS",
+      "docs/domain.md",
+      void 0,
+      "There is no docs/domain.md, so the words the skills, tools and docs use for the same things are written down nowhere.",
+      "Start docs/domain.md with a glossary of the terms the plugin uses (term, meaning, where it lives); a new repo from the template shows the shape."
+    );
   const studio = current().workflow === "solo" ? SIDECUT_DOCS : [];
   const generated = generatedFiles(root2);
   const keeps = (file) => set.includes(file) || OPTIONAL_DOCS.includes(file) || ALLOWED_DOC.test(file) || generated.has(file) || // A plugin repo's layout names its release steps.

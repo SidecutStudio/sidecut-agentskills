@@ -1,0 +1,11 @@
+# Domain model
+
+The terms {{displayName}} uses in its skills, tools and docs. Add a term when a skill, a tool or a screen starts using it, and use the same word everywhere.
+
+## Glossary
+
+| Term | Meaning | Lives in |
+| --- | --- | --- |
+| **Plugin** | What people install: the folder under `plugins/{{id}}/` with its Claude Code, Codex and Antigravity manifests, skills and bundled MCP server. | `plugins/{{id}}/` |
+| **Skill** | One job the plugin does, in `plugins/{{id}}/skills/<name>/SKILL.md`, loaded when a request matches its description. | `plugins/{{id}}/skills/` |
+| **Tool** | One call the plugin's MCP server answers, such as `get_status`. | `src/server/index.ts` |

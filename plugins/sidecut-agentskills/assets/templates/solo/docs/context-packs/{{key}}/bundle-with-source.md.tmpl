@@ -1,0 +1,14 @@
+---
+title: Commit the bundle with its source
+applies_when:
+  - Changing files under src/server/
+tags: [build, release]
+---
+
+# Commit the bundle with its source
+
+The plugin runs `plugins/{{id}}/scripts/server.mjs`, built from `src/server/`. Run `npm run build` after changing the source and commit what it writes in the same commit, so the installed plugin runs the code that was reviewed.
+
+## How to check
+
+`npm run check` fails when the bundle is stale.

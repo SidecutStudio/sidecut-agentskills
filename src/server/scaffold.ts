@@ -37,6 +37,10 @@ import {
 } from './settings.ts';
 import {
   CI_LAYOUT,
+  HOUSE_RULES,
+  PR_TITLE_CHECK,
+  SIDECUT_SETTINGS,
+  SOLO_BASELINE,
   SOLO_END,
   SOLO_LEGACY_LOCAL_FILE,
   SOLO_LOCAL_IGNORE,
@@ -372,9 +376,18 @@ export function settingsVars(id: string, s: Settings = current()): Record<string
     securityAlt: host ? `, or through [${host}](${s.homepage})` : '',
     ciLayout: s.ci === 'sidecut' ? CI_LAYOUT : 'CI on GitHub-hosted runners',
     // The sidecut CI template scans for secrets inside check; the hosted one keeps a secrets job.
-    requiredChecks: s.ci === 'sidecut' ? '"check"' : '"check", "secrets"',
+    requiredChecks: s.ci === 'sidecut' ? `"check", "${PR_TITLE_CHECK}"` : '"check", "secrets"',
     releaseChecks: s.ci === 'sidecut' ? "['check']" : "['check', 'secrets']",
     installBlock,
+    issueTracker: SOLO_BASELINE.issueTracker,
+    houseRulesRepo: `${SIDECUT_SETTINGS.org}/${HOUSE_RULES.repo}`,
+    houseRulesRef: SOLO_BASELINE.houseRulesRef,
+    houseRulesPath: HOUSE_RULES.path,
+    houseRulesPack: HOUSE_RULES.pack,
+    contextPackRow:
+      s.workflow === 'solo'
+        ? "\n| A rule this repo's agents follow | [docs/context-packs/](docs/context-packs/README.md) |"
+        : '',
     workflowMarkers: s.workflow === 'solo' ? `\n\n${SOLO_START}\n${SOLO_END}` : '',
     workflowIgnore:
       s.workflow === 'solo' ? `\n${SOLO_LOCAL_IGNORE}\n${SOLO_LEGACY_LOCAL_FILE}` : '',

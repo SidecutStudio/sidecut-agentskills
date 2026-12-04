@@ -58,6 +58,8 @@ ref = "v0.9.0"
 path = "plugins/sidecut-home/assets/packs"
 pack = "house-rules"
 `;
+// The scaffold's team file pins the house rules; tests of other pins start without it.
+const unpinned = (text: string) => text.replace(/\n# Sidecut's house rules[\s\S]*$/, '\n');
 const scratch: string[] = [];
 
 function build(root: string): void {
@@ -519,7 +521,27 @@ const cases: [string, (repo: Repo) => void][] = [
       r.rm('.solo/config.toml');
     },
   ],
-  ['SOLO_PACKS', (r) => r.rm('.solo/config.local.toml')],
+  [
+    'SOLO_TEMPLATE',
+    (r) =>
+      r.edit('.solo/config.toml', (t) =>
+        t.replace('solo-template-version: 2', 'solo-template-version: 1'),
+      ),
+  ],
+  [
+    'STARTER_DOCS',
+    (r) => {
+      r.rm('docs/domain.md');
+      r.rm('docs/context-packs');
+    },
+  ],
+  [
+    'SOLO_PACKS',
+    (r) => {
+      r.rm('.solo/config.local.toml');
+      r.edit('.solo/config.toml', unpinned);
+    },
+  ],
   [
     'SOLO_PACKS_PUBLIC',
     (r) => {
@@ -1640,6 +1662,8 @@ describe('each rule catches its problem', () => {
           'SOLO_LEGACY',
           'SOLO_PACKS',
           'SOLO_PACKS_PUBLIC',
+          'SOLO_TEMPLATE',
+          'STARTER_DOCS',
         ].includes(code)
       ) {
         expect(report.advisories.map((p) => p.code)).toContain(code);
@@ -2186,8 +2210,9 @@ function appFolder(extra: Record<string, string | null> = {}): Repo {
     'package.json': `${JSON.stringify({ name: 'demo-app', private: true, sidecut: { kind: 'app' } })}\n`,
     'AGENTS.md': `${kindTemplate('app')}\n`,
     'CLAUDE.md': '@AGENTS.md\n',
-    '.solo/config.toml': 'required_checks = ["gate", "check"]\n',
+    '.solo/config.toml': '# solo-template-version: 2\nrequired_checks = ["gate", "check"]\n',
     '.solo/config.local.toml': HOUSE_RULES_PIN,
+    'docs/context-packs/README.md': '# Context packs\n\nNone yet.\n',
     'README.md': '# Demo app\n\nPlans a week of meals from what is in the fridge.\n',
     'PRODUCT.md': '# Product\n\nFor people who cook at home.\n',
     'docs/architecture.md': '# Architecture\n\nThe app is one page and a small API.\n',
@@ -3565,9 +3590,11 @@ describe('Solo settings in .solo/', () => {
     };
   };
 
-  test('a fresh Sidecut scaffold writes .solo/config.toml and is told to pin the house rules', () => {
+  test("a fresh Sidecut scaffold writes Home's baseline .solo/config.toml with the house rules pinned", () => {
     const r = copy();
-    expect(r.read('.solo/config.toml')).toMatch(/^# solo-template-version: 1\n/);
+    expect(r.read('.solo/config.toml')).toMatch(/^# solo-template-version: 2\n/);
+    expect(r.read('.solo/config.toml')).toContain('required_checks = ["check", "pr-title"]');
+    expect(r.read('.github/workflows/pr-title.yml')).toContain('actions/pr-title@');
     expect(r.read('.gitignore')).toContain('.solo/*.local.toml\n');
     // The generator writes Solo's markers empty; Solo's setup fills them.
     expect(r.read('AGENTS.md')).toContain(
@@ -3576,12 +3603,15 @@ describe('Solo settings in .solo/', () => {
     r.rm('.solo/config.local.toml');
     const { problems, advisories } = codesOf(r);
     expect(problems).toEqual([]);
-    expect(advisories).toContain('SOLO_PACKS .solo/config.toml');
+    expect(advisories.filter((a) => /^(SOLO_|STARTER_DOCS)/.test(a))).toEqual([]);
+    r.edit('.solo/config.toml', unpinned);
+    expect(codesOf(r).advisories).toContain('SOLO_PACKS .solo/config.toml');
   });
 
   test('the pin counts in the team file, with no pack or a list, and an older tag is reported', () => {
     const r = copy();
     r.rm('.solo/config.local.toml');
+    r.edit('.solo/config.toml', unpinned);
     const pin = (body: string) =>
       r.write('.solo/config.toml', `${r.read('.solo/config.toml')}\n[[packs]]\n${body}`);
     const base = r.read('.solo/config.toml');
@@ -3640,7 +3670,7 @@ describe('Solo settings in .solo/', () => {
   test('pins count as Solo loads them, by layer, with prereleases, commits and forks reported', () => {
     const r = copy();
     r.rm('.solo/config.local.toml');
-    const base = r.read('.solo/config.toml');
+    const base = unpinned(r.read('.solo/config.toml'));
     const packs = (layer: string, body: string) => {
       r.write('.solo/config.toml', base);
       r.rm('.solo/config.local.toml');

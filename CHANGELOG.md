@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.34.0] - 2026-12-04
+
+### Added
+
+- With the Sidecut profile, `scaffold_plugin` writes `.solo/config.toml` at Solo's template version 2 with Sidecut Home's Solo baseline: squash merges, review tiers, Conventional Commits, the plans folder, the Linear tracker (team key SC), the repo's own context pack, and the house-rules pack pinned at Home v0.18.1. Its `required_checks` adds `pr-title`, and the scaffold writes `.github/workflows/pr-title.yml` to run it.
+- Every scaffolded plugin starts with `docs/domain.md`, and with the Sidecut profile a starter context pack under `docs/context-packs/`. AGENTS.md links both.
+- `check_plugin` reports, as advisories, a `.solo/config.toml` whose template version is behind the template's (`SOLO_TEMPLATE`), and a missing context pack or plugin glossary (`STARTER_DOCS`). A missing `VOICE.md` is still reported by `REPO_SYNC`.
+- `agentskills-rebuild` copies in the glossary, voice guide, workflow settings and context pack, and is done only when `check_plugin` reports none of them missing or behind.
+
 ## [2.33.0] - 2026-12-04
 
 ### Added

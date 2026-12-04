@@ -55,6 +55,18 @@ export const HOUSE_RULES = {
   tag: 'v0.9.0',
 };
 /**
+ * The values Sidecut Home's Solo baseline (`plugins/sidecut-home/assets/baseline/solo.toml` in Home)
+ * gives the keys a new repo's `.solo/config.toml` can't take from the template text alone: the
+ * issue tracker and the Home release its house-rules pin starts at. Home's drift and its sync bot
+ * move existing repos; keep these equal to the baseline so a new repo starts on it.
+ */
+export const SOLO_BASELINE = {
+  issueTracker: 'Linear (team Sidecut Studio, key SC; one project per repo)',
+  houseRulesRef: 'v0.18.1',
+};
+/** Sidecut Ops' check that a pull request's title is a Conventional Commit, run only on pull requests. */
+export const PR_TITLE_CHECK = 'pr-title';
+/**
  * Docs only the studio's own tools read, which a repo with this profile keeps beside its kind's doc
  * set: Pair Board's per-repo rules and the context packs Solo writes under `docs/`.
  */
