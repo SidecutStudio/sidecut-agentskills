@@ -399,4 +399,5 @@ test('a save raises the version only once it answers every new question', () => 
   expect(versionAfterSave(saved, 1, { voice: '' }, arrivals)).toBe(2);
   // A profile answers every question.
   expect(versionAfterSave({ profile: 'sidecut' }, 1, {}, arrivals)).toBe(2);
+  expect(versionAfterSave(saved, 1, { profile: 'sidecut' }, arrivals)).toBe(2);
 });

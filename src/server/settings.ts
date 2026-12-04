@@ -262,7 +262,8 @@ export function versionAfterSave(
   arrivals = SETTING_ARRIVALS,
 ): number {
   const newest = Math.max(...Object.values(arrivals).map((a) => a?.version ?? 1));
-  if (!previous) return newest;
+  // A first save, or one that picks a profile, answers every question.
+  if (!previous || answers.profile) return newest;
   const open = newSettings(previous, version, '', arrivals);
   return open.every((q) => answers[q.key] !== undefined) ? newest : version;
 }
