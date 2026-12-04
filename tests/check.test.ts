@@ -2646,7 +2646,7 @@ describe('text across the repo', () => {
     const ids = (text: string) => modelIds(text).map((h) => h.id);
     expect(
       ids(
-        'a: claude-opus-4-1-20250805\nb: claude-3-5-sonnet-latest\nc: "gpt-5.1-codex"\nd: gemini-2.5-pro\ne: o3-mini\nf: model = "o3"\ng: us.anthropic.claude-haiku-4-5.',
+        'a: claude-opus-4-1-20250805\nb: claude-3-5-sonnet-latest\nc: "gpt-5.1-codex"\nd: gemini-2.5-pro\ne: o3-mini\nf: model = "o3"\ng: us.anthropic.claude-haiku-4-5.\nh: anthropic.claude-3-5-sonnet-20240620-v1:0\ni: models/claude-sonnet-4-5@20250929',
       ),
     ).toEqual([
       'claude-opus-4-1-20250805',
@@ -2656,12 +2656,16 @@ describe('text across the repo', () => {
       'o3-mini',
       'o3',
       'claude-haiku-4-5',
+      'claude-3-5-sonnet-20240620-v1:0',
+      'claude-sonnet-4-5@20250929',
     ]);
     expect(
       ids(
-        'claude-code, .claude-plugin/plugin.json, review_model = "sonnet", a gpt-like model, o3 without quotes, foo3-mini',
+        'claude-code, .claude-plugin/plugin.json, review_model = "sonnet", claude-sonnet, @anthropic-ai/claude-agent-sdk, /api/claude-3/x, .gpt-4-card, a gpt-like model, o3 without quotes, foo3-mini',
       ),
     ).toEqual([]);
+    // A quoted o-series name counts only on a line that names a model.
+    expect(ids('keys = { "o1": 1 }')).toEqual([]);
   });
 
   test('a model ID is an advisory with its line, outside tests, history, tier tables and prose docs', () => {
@@ -2676,6 +2680,7 @@ describe('text across the repo', () => {
       'docs/architecture.md': '# Architecture\n\nThe reviewer runs on gpt-5 today.\n',
       'plugins/demo/skills/demo-review/SKILL.md':
         '# Review\n\nStart a reviewer on gemini-2.5-pro.\n',
+      'skills/root-review/SKILL.md': '# Review\n\nRun on claude-opus-4-1.\n',
       'CHANGELOG.md': '# Changelog\n\n- Moved off claude-3-opus.\n',
     });
     const report = new Report();
@@ -2683,7 +2688,13 @@ describe('text across the repo', () => {
     const hits = report.advisories
       .filter((a) => a.code === 'MODEL_ID')
       .map((a) => `${a.file}:${a.line}`);
-    expect(hits).toEqual(['plugins/demo/skills/demo-review/SKILL.md:3', 'src/review.ts:2'].sort());
+    expect(hits).toEqual(
+      [
+        'plugins/demo/skills/demo-review/SKILL.md:3',
+        'skills/root-review/SKILL.md:3',
+        'src/review.ts:2',
+      ].sort(),
+    );
     expect(report.problems.map((p) => p.code)).not.toContain('MODEL_ID');
   });
 

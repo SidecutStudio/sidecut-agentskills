@@ -3837,41 +3837,44 @@ ${have}`
 // src/server/check/model-ids.ts
 import { readFileSync as readFileSync10 } from "node:fs";
 import { basename as basename4, join as join12 } from "node:path";
+var START = String.raw`(?:(?<=anthropic\.)|(?<=models\/)|(?<![\w/.-]))`;
+var END = String.raw`(?:@[\w.]+|:\d+)?`;
 var MODEL_ID = new RegExp(
   [
-    String.raw`(?<![\w-])claude-(?:opus|sonnet|haiku|fable|instant)\b(?:-[\w.]+)*`,
-    String.raw`(?<![\w-])claude-\d[\w.-]*`,
-    String.raw`(?<![\w-])gpt-(?:\d|oss)[\w.-]*`,
-    String.raw`(?<![\w-])gemini-(?:\d|pro\b|flash\b|ultra\b)[\w.-]*`,
-    String.raw`(?<![\w-])o\d-(?:mini|pro|preview|deep-research)\b[\w.-]*`,
-    String.raw`(?<=['"\x60])o\d(?=['"\x60])`
-  ].join("|"),
+    String.raw`claude-(?:opus|sonnet|haiku|fable|instant)-\d[\w.-]*`,
+    String.raw`claude-\d[\w.-]*`,
+    String.raw`(?:chat)?gpt-(?:\d|oss|image|realtime|audio)[\w.-]*`,
+    String.raw`gemini-(?:\d|exp|embedding)[\w.-]*`,
+    String.raw`o\d-(?:mini|pro|preview|deep-research)\b[\w.-]*`
+  ].map((id2) => `${START}${id2}${END}`).join("|"),
   "g"
 );
+var BARE_O_SERIES = /(?<=['"`])o\d(?=['"`])/g;
 var BINARY = /\.(?:png|jpe?g|gif|webp|ico|svg|woff2?|ttf|otf|zip|gz|wasm|pdf)$/i;
 var CODE_OR_CONFIG = /\.(?:[cm]?[jt]sx?|py|rb|go|rs|swift|kt|sh|bash|zsh|ps1|json|jsonc|toml|ya?ml|tmpl|env|ini)$/i;
-var PROMPT_TEXT = /(?:^|\/)(?:plugins|prompts?)\/|prompt/i;
+var PROMPT_TEXT = /(?:^|\/)(?:plugins|skills|agents|commands|references|prompts?)\/|(?:^|\/)(?:AGENTS|CLAUDE|GEMINI|SKILL)\.md$|prompt[^/]*$/i;
+var TEST_DIRS = /(?:^|\/)(?:tests?|__tests__|__mocks__|__snapshots__|snapshots|testdata|spec|e2e|evals?|fixtures?|dogfood|records)\//;
 function modelIdAllowed(file) {
   const name = basename4(file);
-  return (
-    // Tests and evals pin what they exercise; history and run records keep what was true.
-    /(?:^|\/)(?:tests?|__tests__|evals?|fixtures?|dogfood|records)\//.test(file) || /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(name) || /^CHANGELOG/i.test(name) || // The one table that maps tiers to models, or models to their prices.
-    /tier|models?(?:[._-]|$)|pric(?:e|es|ing)(?:[._-]|$)/i.test(name) || // Generated bundles, lockfiles and licences.
-    name === "server.mjs" || file.startsWith("bin/") || /\.min\.js$/.test(name) || /^(?:package-lock\.json|bun\.lockb?|pnpm-lock\.yaml|yarn\.lock|uv\.lock|Cargo\.lock)$/.test(
-      name
-    ) || /LICEN[SC]E/i.test(name)
-  );
+  return TEST_DIRS.test(file) || /\.(?:test|spec)\.[cm]?[jt]sx?$|_test\.(?:go|py)$|^test_.*\.py$|^conftest\.py$/.test(name) || /^CHANGELOG(?:\.md)?$/i.test(name) || // The one table that maps tiers to models, or models to their prices.
+  /(?:^|[._-])(?:tiers?|models?|prices?|pricing)\.[\w.]+$/i.test(name) || // Lockfiles and licences.
+  /^(?:package-lock\.json|bun\.lockb?|pnpm-lock\.yaml|yarn\.lock|uv\.lock|Cargo\.lock)$/.test(
+    name
+  ) || /LICEN[SC]E/i.test(name);
 }
 function isBundle(file, text) {
   if (!/\.[cm]?js$/.test(file)) return false;
-  if (/^import\s*\{\s*createRequire\b/.test(text.slice(0, 300))) return true;
-  return text.split("\n").some((line) => line.length > 2e3);
+  if (/\.min\.[cm]?js$/.test(file)) return true;
+  const head = text.split("\n", 4).join("\n");
+  return /^import\s*\{\s*createRequire\b/.test(head) || /^\/\/ (?:src|lib|scripts|node_modules)\/\S+\.[cm]?[jt]sx?$/m.test(head);
 }
 function modelIds(text) {
   const hits = [];
   text.split("\n").forEach((line, i) => {
     for (const m of line.matchAll(MODEL_ID))
       hits.push({ line: i + 1, id: m[0].replace(/\.+$/, "") });
+    if (/model/i.test(line))
+      for (const m of line.matchAll(BARE_O_SERIES)) hits.push({ line: i + 1, id: m[0] });
   });
   return hits;
 }
@@ -3892,7 +3895,7 @@ function checkModelIds(root2, report) {
         file,
         hit.line,
         `Writes out the model ID ${hit.id}. Hosts retire IDs, and a pinned one keeps this on an old model or breaks it once the ID is gone.`,
-        "Name a tier (fast, standard, deep) or the host alias, and resolve it from one tier table; a file whose name says tier, models or prices holds that table."
+        "Name a tier (fast, standard, deep) or the host alias, and resolve it from one tier table; a file named for tiers, models or prices holds that table."
       );
   }
 }

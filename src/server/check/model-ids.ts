@@ -8,42 +8,54 @@ import { isVendored, repoFiles } from './docs.ts';
 import type { Report } from './report.ts';
 
 /**
- * A provider's model ID: Claude's (`claude-<family>…`, `claude-<n>…`), OpenAI's (`gpt-<n>…`,
- * `gpt-oss…`, and o-series such as `o3-mini`, or a bare `o3` in quotes), and Gemini's
- * (`gemini-<n>…`). A family alias such as `sonnet`, and names like `claude-code`, aren't IDs.
+ * Where an ID starts: not inside a longer word, name or path, except after Bedrock's `anthropic.`
+ * prefix or Vertex's `models/` path.
+ */
+const START = String.raw`(?:(?<=anthropic\.)|(?<=models\/)|(?<![\w/.-]))`;
+/** Vertex's `@<date>` and Bedrock's `:<n>` version, kept with the ID. */
+const END = String.raw`(?:@[\w.]+|:\d+)?`;
+
+/**
+ * A provider's model ID: Claude's (`claude-<family>-<version>…`, `claude-<n>…`), OpenAI's
+ * (`gpt-<n>…`, `gpt-oss…`, `gpt-image…`, `chatgpt-<n>…`, and o-series such as `o3-mini`), and
+ * Gemini's (`gemini-<n>…`, `gemini-exp…`, `gemini-embedding…`). A family alias such as `sonnet` or
+ * `claude-sonnet`, and names like `claude-code`, aren't IDs.
  */
 export const MODEL_ID = new RegExp(
   [
-    String.raw`(?<![\w-])claude-(?:opus|sonnet|haiku|fable|instant)\b(?:-[\w.]+)*`,
-    String.raw`(?<![\w-])claude-\d[\w.-]*`,
-    String.raw`(?<![\w-])gpt-(?:\d|oss)[\w.-]*`,
-    String.raw`(?<![\w-])gemini-(?:\d|pro\b|flash\b|ultra\b)[\w.-]*`,
-    String.raw`(?<![\w-])o\d-(?:mini|pro|preview|deep-research)\b[\w.-]*`,
-    String.raw`(?<=['"\x60])o\d(?=['"\x60])`,
-  ].join('|'),
+    String.raw`claude-(?:opus|sonnet|haiku|fable|instant)-\d[\w.-]*`,
+    String.raw`claude-\d[\w.-]*`,
+    String.raw`(?:chat)?gpt-(?:\d|oss|image|realtime|audio)[\w.-]*`,
+    String.raw`gemini-(?:\d|exp|embedding)[\w.-]*`,
+    String.raw`o\d-(?:mini|pro|preview|deep-research)\b[\w.-]*`,
+  ]
+    .map((id) => `${START}${id}${END}`)
+    .join('|'),
   'g',
 );
+/** A bare o-series name in quotes, counted only on a line that names a model. */
+const BARE_O_SERIES = /(?<=['"`])o\d(?=['"`])/g;
 
 const BINARY = /\.(?:png|jpe?g|gif|webp|ico|svg|woff2?|ttf|otf|zip|gz|wasm|pdf)$/i;
 const CODE_OR_CONFIG =
   /\.(?:[cm]?[jt]sx?|py|rb|go|rs|swift|kt|sh|bash|zsh|ps1|json|jsonc|toml|ya?ml|tmpl|env|ini)$/i;
-/** Text an agent reads as instructions: the plugin's own files, and prompt files anywhere. */
-const PROMPT_TEXT = /(?:^|\/)(?:plugins|prompts?)\/|prompt/i;
+/** Text an agent reads as instructions: skills, agents, commands, references, prompts, agent rules. */
+const PROMPT_TEXT =
+  /(?:^|\/)(?:plugins|skills|agents|commands|references|prompts?)\/|(?:^|\/)(?:AGENTS|CLAUDE|GEMINI|SKILL)\.md$|prompt[^/]*$/i;
+/** Folders of tests, evals and run records, which pin what they exercise or keep what was true. */
+const TEST_DIRS =
+  /(?:^|\/)(?:tests?|__tests__|__mocks__|__snapshots__|snapshots|testdata|spec|e2e|evals?|fixtures?|dogfood|records)\//;
 
 /** Whether `file`, relative to the repo root, is where a model ID may be written. */
 export function modelIdAllowed(file: string): boolean {
   const name = basename(file);
   return (
-    // Tests and evals pin what they exercise; history and run records keep what was true.
-    /(?:^|\/)(?:tests?|__tests__|evals?|fixtures?|dogfood|records)\//.test(file) ||
-    /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(name) ||
-    /^CHANGELOG/i.test(name) ||
+    TEST_DIRS.test(file) ||
+    /\.(?:test|spec)\.[cm]?[jt]sx?$|_test\.(?:go|py)$|^test_.*\.py$|^conftest\.py$/.test(name) ||
+    /^CHANGELOG(?:\.md)?$/i.test(name) ||
     // The one table that maps tiers to models, or models to their prices.
-    /tier|models?(?:[._-]|$)|pric(?:e|es|ing)(?:[._-]|$)/i.test(name) ||
-    // Generated bundles, lockfiles and licences.
-    name === 'server.mjs' ||
-    file.startsWith('bin/') ||
-    /\.min\.js$/.test(name) ||
+    /(?:^|[._-])(?:tiers?|models?|prices?|pricing)\.[\w.]+$/i.test(name) ||
+    // Lockfiles and licences.
     /^(?:package-lock\.json|bun\.lockb?|pnpm-lock\.yaml|yarn\.lock|uv\.lock|Cargo\.lock)$/.test(
       name,
     ) ||
@@ -52,13 +64,18 @@ export function modelIdAllowed(file: string): boolean {
 }
 
 /**
- * Build output: an ESM bundle opens with the `createRequire` shim bundlers add, and minified code
- * has lines no one wrote. Its IDs come from a source file this check reads on its own.
+ * Build output, whose IDs come from a source file this check reads on its own: an ESM bundle that
+ * opens with the `createRequire` shim bundlers add or with esbuild's `// src/…` source marker, and
+ * minified files.
  */
 export function isBundle(file: string, text: string): boolean {
   if (!/\.[cm]?js$/.test(file)) return false;
-  if (/^import\s*\{\s*createRequire\b/.test(text.slice(0, 300))) return true;
-  return text.split('\n').some((line) => line.length > 2000);
+  if (/\.min\.[cm]?js$/.test(file)) return true;
+  const head = text.split('\n', 4).join('\n');
+  return (
+    /^import\s*\{\s*createRequire\b/.test(head) ||
+    /^\/\/ (?:src|lib|scripts|node_modules)\/\S+\.[cm]?[jt]sx?$/m.test(head)
+  );
 }
 
 /** Every model ID in `text`: its line and the ID. */
@@ -68,6 +85,8 @@ export function modelIds(text: string): { line: number; id: string }[] {
     // A sentence's full stop isn't part of the ID.
     for (const m of line.matchAll(MODEL_ID))
       hits.push({ line: i + 1, id: m[0].replace(/\.+$/, '') });
+    if (/model/i.test(line))
+      for (const m of line.matchAll(BARE_O_SERIES)) hits.push({ line: i + 1, id: m[0] });
   });
   return hits;
 }
@@ -90,7 +109,7 @@ export function checkModelIds(root: string, report: Report): void {
         file,
         hit.line,
         `Writes out the model ID ${hit.id}. Hosts retire IDs, and a pinned one keeps this on an old model or breaks it once the ID is gone.`,
-        'Name a tier (fast, standard, deep) or the host alias, and resolve it from one tier table; a file whose name says tier, models or prices holds that table.',
+        'Name a tier (fast, standard, deep) or the host alias, and resolve it from one tier table; a file named for tiers, models or prices holds that table.',
       );
   }
 }
