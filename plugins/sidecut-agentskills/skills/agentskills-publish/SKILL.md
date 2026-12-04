@@ -17,7 +17,7 @@ Produces a new version of the plugin that its marketplace serves to Claude Code 
 
 ## Before you start
 
-- Call `get_settings` and say in one line which settings you're applying. If it returns `needs: settings`, ask its questions together and once, never answering them yourself, and save the answers with `save_settings` before naming or writing anything. In an existing repo, its `.agentskills.json`, or its manifests without one, says whose it is. "The house style" means the user's: their own guide when the settings name one, starting from Agentskills' own in `get_house_style`.
+- Call `get_settings` and say in one line which settings you're applying. If it returns `needs: settings`, ask its questions together and once, never answering them yourself, and save the answers with `save_settings` before naming or writing anything. If it returns `new_settings`, ask about them all in one question with each default recommended when the task would use one, and save the answers, a kept default included, so they're never asked again. In an existing repo, its `.agentskills.json`, or its manifests without one, says whose it is. "The house style" means the user's: their own guide when the settings name one, starting from Agentskills' own in `get_house_style`.
 - `check_plugin` reports no problems on the plugin.
 - Reuse a settled version or apply the release rule: a fix is a patch, a new skill or tool is a minor version, and a renamed or removed skill or tool is a major version once the plugin is past 1.0. Ask only if the correct version is a material unresolved choice. Follow `references/user-input.md` from the loaded plugin root.
 - Read the repo's `AGENTS.md` for how it merges: its own flow and its required checks.

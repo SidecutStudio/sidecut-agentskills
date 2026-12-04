@@ -15,10 +15,13 @@ import {
 import {
   answersOf,
   mergeSettings,
+  newSettings,
   QUESTIONS,
   readUserSettings,
   userSettingsPath,
+  userSettingsVersion,
   validateSettings,
+  versionAfterSave,
   writeUserSettings,
 } from './settings.ts';
 
@@ -226,7 +229,7 @@ server.registerTool(
   {
     title: 'Get settings',
     description:
-      "Returns the user's saved settings (GitHub owner, author, plugin id prefix, marketplace, licence, CI mode, house style and voice) and where they live, or, when none are saved, the questions to ask first. Use it before proposing a plugin name or creating anything, and follow what it returns.",
+      "Returns the user's saved settings (GitHub owner, author, plugin id prefix, marketplace, licence, CI mode, house style and voice) and where they live with any new_settings, the questions added since the file was saved, or, when none are saved, the questions to ask first. Use it before proposing a plugin name or creating anything, and follow what it returns.",
     inputSchema: z.object({}),
     annotations: readOnly,
   },
@@ -240,10 +243,17 @@ server.registerTool(
     if (!saved || !(saved.profile || (saved.org && saved.authorName)))
       return text(questionsReply({ saved: false }));
     const settings = mergeSettings(saved);
+    const added = newSettings(saved, userSettingsVersion(), userSettingsPath());
     return text({
       saved: true,
       settingsFile: userSettingsPath(),
       settings,
+      ...(added.length
+        ? {
+            new_settings: added,
+            next: "These settings arrived after the user's file was saved. When the task would use one, ask about all of them in one question, recommending each default, then save the answers with save_settings, a kept default included; saving records the version, so they're never asked again. In a hands-off run, use the defaults and don't save.",
+          }
+        : {}),
       apply: `Use these for every name, manifest and file you write, and say so in one line when you apply them. Plugin ids are ${settings.prefix ? `"${settings.prefix}" then the name` : 'the name alone, with no prefix'}. House style: ${settings.houseStyle ? `the user's own at ${settings.houseStyle}, which wins over get_house_style where they differ` : "Agentskills' own, from get_house_style"}. Voice: ${settings.voice ? `the user's own at ${settings.voice}` : "the template's VOICE.md"}.`,
     });
   },
@@ -268,7 +278,9 @@ server.registerTool(
       // An empty profile leaves the saved one, keeping only the values the user gave themselves.
       if (settings.profile === '') delete previous.profile;
       const merged = validateSettings(mergeSettings(previous, settings));
-      const path = writeUserSettings(answersOf(merged));
+      // The call's own keys say which new questions it answers; answersOf drops kept defaults.
+      const version = versionAfterSave(readUserSettings(), userSettingsVersion(), settings);
+      const path = writeUserSettings(answersOf(merged), process.env, version);
       return text({
         saved: true,
         settingsFile: path,

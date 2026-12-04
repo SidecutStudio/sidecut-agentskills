@@ -326,6 +326,21 @@ var QUESTIONS = [
     default: DEFAULTS.voice
   }
 ];
+var SETTING_ARRIVALS = {
+  org: { version: 1, release: "2.0.0" },
+  authorName: { version: 1, release: "2.0.0" },
+  authorUrl: { version: 1, release: "2.0.0" },
+  homepage: { version: 1, release: "2.0.0" },
+  prefix: { version: 1, release: "2.0.0" },
+  marketplace: { version: 1, release: "2.0.0" },
+  license: { version: 1, release: "2.0.0" },
+  ci: { version: 1, release: "2.0.0" },
+  houseStyle: { version: 1, release: "2.0.0" },
+  voice: { version: 1, release: "2.0.0" }
+};
+var SETTINGS_VERSION = Math.max(
+  ...Object.values(SETTING_ARRIVALS).map((a) => a?.version ?? 1)
+);
 function escapeRegExp(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }

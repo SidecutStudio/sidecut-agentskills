@@ -13,7 +13,7 @@ Produces tools that agents pick correctly, that return data a check can verify, 
 
 ## Before you start
 
-- Call `get_settings` and say in one line which settings you're applying. If it returns `needs: settings`, ask its questions together and once, never answering them yourself, and save the answers with `save_settings` before naming or writing anything. In an existing repo, its `.agentskills.json`, or its manifests without one, says whose it is. "The house style" means the user's: their own guide when the settings name one, starting from Agentskills' own in `get_house_style`.
+- Call `get_settings` and say in one line which settings you're applying. If it returns `needs: settings`, ask its questions together and once, never answering them yourself, and save the answers with `save_settings` before naming or writing anything. If it returns `new_settings`, ask about them all in one question with each default recommended when the task would use one, and save the answers, a kept default included, so they're never asked again. In an existing repo, its `.agentskills.json`, or its manifests without one, says whose it is. "The house style" means the user's: their own guide when the settings name one, starting from Agentskills' own in `get_house_style`.
 - Run `check_plugin` on the repo and note any problems already there, so new ones are easy to tell apart.
 - Read the "MCP servers" section of `get_house_style`.
 - Inspect the existing tools, connection files and host manifests. For a new or changed tool, establish what it returns and what effects it may have before writing it. Ask about material requirements or missing authorization using `references/user-input.md` from the loaded plugin root.
