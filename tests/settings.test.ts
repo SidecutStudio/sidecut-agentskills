@@ -18,12 +18,16 @@ import { mergeBlocks } from '../src/server/check/sync.ts';
 import { type PluginInput, SettingsNeeded, scaffoldPlugin } from '../src/server/scaffold.ts';
 import {
   DEFAULTS,
+  newSettings,
   packageConfig,
   REPO_FILE,
   readUserSettings,
   repoSettings,
   resolveSettings,
+  SETTINGS_VERSION,
   userSettingsPath,
+  userSettingsVersion,
+  writeUserSettings,
 } from '../src/server/settings.ts';
 import { formatRepo } from './format.ts';
 
@@ -340,4 +344,38 @@ test("the user's own guides stay out of the repo's answers file", () => {
   );
   expect(JSON.parse(readFileSync(join(out, REPO_FILE), 'utf8'))).toEqual(ACME);
   expect(repoSettings(out).namespace).toBe('agentskills');
+});
+
+test("new settings are the questions newer than the file's version that it doesn't answer", () => {
+  const arrivals = {
+    org: { version: 1, release: '2.0.0' },
+    voice: { version: 2, release: '2.33.0' },
+    houseStyle: { version: 2, release: '2.33.0' },
+  };
+  const file = '/home/jane/.config/agentskills/settings.json';
+  const saved = { org: 'jane-doe', authorName: 'Jane Doe', houseStyle: 'docs/house.md' };
+  // voice arrived after version 1 and isn't answered; houseStyle is answered, org predates the file.
+  expect(newSettings(saved, 1, file, arrivals)).toEqual([
+    {
+      key: 'voice',
+      file,
+      since: '2.33.0',
+      default: DEFAULTS.voice,
+      ask: expect.stringMatching(/voice/),
+    },
+  ]);
+  // Saved on version 2: asked once, never again.
+  expect(newSettings(saved, 2, file, arrivals)).toEqual([]);
+  // A profile answers every key.
+  expect(newSettings({ profile: 'sidecut' }, 1, file, arrivals)).toEqual([]);
+});
+
+test('saving records the current settings version, and a file without one reads as version 1', () => {
+  const env = envWith({ org: 'jane-doe', authorName: 'Jane Doe' });
+  expect(userSettingsVersion(env)).toBe(1);
+  writeUserSettings({ org: 'jane-doe', authorName: 'Jane Doe' }, env);
+  expect(userSettingsVersion(env)).toBe(SETTINGS_VERSION);
+  expect(readUserSettings(env)).toEqual({ org: 'jane-doe', authorName: 'Jane Doe' });
+  expect(userSettingsVersion(envWith({ settingsVersion: 'two' }))).toBe(1);
+  expect(userSettingsVersion(envWith())).toBe(1);
 });

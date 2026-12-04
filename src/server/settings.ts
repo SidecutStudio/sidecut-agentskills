@@ -195,6 +195,24 @@ export function readUserSettings(env: NodeJS.ProcessEnv = process.env): Settings
   return readInput(userSettingsPath(env));
 }
 
+/** The field that records which settings version a user's file was saved on. */
+export const VERSION_FIELD = 'settingsVersion';
+
+/**
+ * The settings version the user's file was saved on: its `settingsVersion`, or 1 for a file saved
+ * before versions were recorded. A missing or unreadable file is reported by `readUserSettings`.
+ */
+export function userSettingsVersion(env: NodeJS.ProcessEnv = process.env): number {
+  try {
+    const value = (
+      JSON.parse(readFileSync(userSettingsPath(env), 'utf8')) as Record<string, unknown>
+    )[VERSION_FIELD];
+    return Number.isInteger(value) && (value as number) >= 1 ? (value as number) : 1;
+  } catch {
+    return 1;
+  }
+}
+
 export function readRepoSettings(root: string): SettingsInput | null {
   return readInput(join(root, REPO_FILE));
 }
@@ -216,14 +234,15 @@ export function readScanTextAllow(root: string): string[] {
   }
 }
 
-/** Saves `input` as the user's settings; returns where. */
+/** Saves `input` as the user's settings at the current settings version; returns where. */
 export function writeUserSettings(
   input: SettingsInput,
   env: NodeJS.ProcessEnv = process.env,
 ): string {
   const path = userSettingsPath(env);
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, `${JSON.stringify(cleanSettings(input), null, 2)}\n`);
+  const saved = { [VERSION_FIELD]: SETTINGS_VERSION, ...cleanSettings(input) };
+  writeFileSync(path, `${JSON.stringify(saved, null, 2)}\n`);
   return path;
 }
 
@@ -357,6 +376,62 @@ export const QUESTIONS: Question[] = [
     default: DEFAULTS.voice,
   },
 ];
+
+/**
+ * The settings version and the Agentskills release each question's key arrived in. A key added to
+ * QUESTIONS gets a higher version here, which raises SETTINGS_VERSION; `get_settings` then lists it
+ * under `new_settings` for a file saved on an older version until the next `save_settings`, which
+ * records the current version so nothing is asked twice. Keys that predate versions are recorded at
+ * 2.0.0, the release that introduced settings.
+ */
+export const SETTING_ARRIVALS: Partial<
+  Record<keyof Settings, { version: number; release: string }>
+> = {
+  org: { version: 1, release: '2.0.0' },
+  authorName: { version: 1, release: '2.0.0' },
+  authorUrl: { version: 1, release: '2.0.0' },
+  homepage: { version: 1, release: '2.0.0' },
+  prefix: { version: 1, release: '2.0.0' },
+  marketplace: { version: 1, release: '2.0.0' },
+  license: { version: 1, release: '2.0.0' },
+  ci: { version: 1, release: '2.0.0' },
+  houseStyle: { version: 1, release: '2.0.0' },
+  voice: { version: 1, release: '2.0.0' },
+};
+
+/** The current settings version: the newest key's. */
+export const SETTINGS_VERSION = Math.max(
+  ...Object.values(SETTING_ARRIVALS).map((a) => a?.version ?? 1),
+);
+
+/** A question whose key arrived after the user's file was saved, with its default to recommend. */
+export type NewSetting = {
+  key: keyof Settings;
+  file: string;
+  since: string;
+  default: string;
+  ask: string;
+};
+
+/**
+ * The questions that arrived after the version `saved` was written on and that it doesn't answer.
+ * A profile answers every key, so a file that names one has none.
+ */
+export function newSettings(
+  saved: SettingsInput,
+  version: number,
+  file: string,
+  arrivals: Partial<
+    Record<keyof Settings, { version: number; release: string }>
+  > = SETTING_ARRIVALS,
+): NewSetting[] {
+  if (saved.profile) return [];
+  return QUESTIONS.flatMap((q) => {
+    const arrived = arrivals[q.key];
+    if (!arrived || arrived.version <= version || saved[q.key] !== undefined) return [];
+    return [{ key: q.key, file, since: arrived.release, default: q.default, ask: q.ask }];
+  });
+}
 
 /**
  * Whether `input` says enough to write a repo: a profile, or at least the owner and the author. The

@@ -5,6 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, expect, test } from 'vitest';
+import { SETTINGS_VERSION } from '../src/server/settings.ts';
 
 const server = join(import.meta.dirname, '..', 'plugins/sidecut-agentskills/scripts/server.mjs');
 const scratch: string[] = [];
@@ -101,6 +102,7 @@ test('the answers are saved where it says, and later calls apply them', async ()
   const file = join(home, '.config', 'agentskills', 'settings.json');
   expect(JSON.parse(saved ?? '{}').settingsFile).toBe(file);
   expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({
+    settingsVersion: SETTINGS_VERSION,
     org: 'jane-doe',
     authorName: 'Jane Doe',
     voice: 'docs/voice.md',
@@ -111,6 +113,8 @@ test('the answers are saved where it says, and later calls apply them', async ()
   expect(now.settings.profile).toBe('');
   expect(now.apply).toMatch(/no prefix/);
   expect(now.apply).toMatch(/docs\/voice\.md/);
+  // Saved on the current version, so nothing new is asked.
+  expect(now.new_settings).toBeUndefined();
 });
 
 test('a licence the template lacks is refused, and an empty profile leaves a saved one', async () => {
@@ -130,6 +134,7 @@ test('a licence the template lacks is refused, and an empty profile leaves a sav
     ['save_settings', { settings: { profile: '', org: 'jane-doe', authorName: 'Jane Doe' } }],
   ]);
   expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({
+    settingsVersion: SETTINGS_VERSION,
     org: 'jane-doe',
     authorName: 'Jane Doe',
   });
