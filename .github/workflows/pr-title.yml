@@ -11,10 +11,19 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 # GitHub-hosted Linux, which is free for public repos. A public repo must never reach self-hosted
-# runners: a fork's pull request could run code there.
+# runners: a fork's pull request could run code there. A public repo can't use the private Sidecut
+# Ops pr-title action either, so this runs the same check inline, reading the title through env.
 jobs:
   pr-title:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: SidecutStudio/sidecut-ops/.github/actions/pr-title@2c7501bf5eaefd33906076b1b1ac7c7a7d953852 # v3.13.0
+      - env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          if printf '%s' "$TITLE" | grep -Eq '^(feat|fix|docs|chore|refactor|perf|test|build|ci|style|revert)(\([^)]+\))?!?: .+'; then
+            echo "Conventional Commit title."
+          else
+            echo "::error::The title isn't type(scope)!: summary, with type feat, fix, docs, chore, refactor, perf, test, build, ci, style or revert."
+            exit 1
+          fi
