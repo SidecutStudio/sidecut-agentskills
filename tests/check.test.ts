@@ -3614,6 +3614,11 @@ describe('Solo settings in .solo/', () => {
     expect(behind()).toEqual([]);
     r.edit('.solo/config.toml', (t) => t.replace('# solo-template-version: 2\n', ''));
     expect(behind()).toEqual(['SOLO_TEMPLATE .solo/config.toml']);
+    const report = new Report();
+    checkRepo(r.root, report);
+    expect(report.advisories.find((a) => a.code === 'SOLO_TEMPLATE')?.message).toContain(
+      'has no `# solo-template-version` line',
+    );
     // A version line below the first key isn't Solo's.
     r.edit('.solo/config.toml', (t) => `${t}\n# solo-template-version: 2\n`);
     expect(behind()).toEqual(['SOLO_TEMPLATE .solo/config.toml']);

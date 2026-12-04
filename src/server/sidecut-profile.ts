@@ -60,6 +60,7 @@ export const HOUSE_RULES = {
  * issue tracker and the Home release its house-rules pin starts at. Home's drift and its sync bot
  * move existing repos; keep these equal to the baseline so a new repo starts on it.
  */
+/** Home's Solo baseline values the scaffold writes; move houseRulesRef with each Home release. */
 export const SOLO_BASELINE = {
   issueTracker: 'Linear (team Sidecut Studio, key SC; one project per repo)',
   houseRulesRef: 'v0.18.3',
