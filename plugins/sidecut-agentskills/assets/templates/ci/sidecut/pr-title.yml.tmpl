@@ -1,0 +1,36 @@
+name: pr-title
+# Fails a pull request whose title isn't a Conventional Commit; squash merges make the title the
+# commit on main (SidecutStudio/sidecut-ops README, "Shared actions"). Its own workflow, so a title
+# edit starts a new run; it never runs on main, and the release doesn't wait for it there.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  # The runner picker, as in check.yml.
+  runner:
+    if: ${{ !contains(vars.SIDECUT_RUNNER_MODE, 'air') }}
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    outputs:
+      runs-on: ${{ steps.pick.outputs.runs-on }}
+    steps:
+      - id: pick
+        uses: SidecutStudio/sidecut-ops/.github/actions/pick-runner@c575cb5b82a695ca2b91e3dafdcd4a5d8602ac9a # v3.7.0
+        with:
+          mode: ${{ vars.SIDECUT_RUNNER_MODE }}
+          client-id: ${{ vars.SIDECUT_CI_CLIENT_ID }}
+          app-key: {{ciAppKey}}
+  pr-title:
+    needs: runner
+    # A skipped or failed picker must not skip this required check; without the picker's answer it
+    # runs on the light lane.
+    if: ${{ !cancelled() }}
+    runs-on: ${{ fromJSON(needs.runner.outputs.runs-on || {{ciLightRunner}}) }}
+    timeout-minutes: 5
+    steps:
+      - uses: SidecutStudio/sidecut-ops/.github/actions/pr-title@2c7501bf5eaefd33906076b1b1ac7c7a7d953852 # v3.13.0

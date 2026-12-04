@@ -1,32 +1,39 @@
-# solo-template-version: 1
+# solo-template-version: 2
 # Sidecut Solo settings for this repository, read by every Solo skill. Every key is optional:
 # a commented key keeps the default shown. One person's overrides go in .solo/config.local.toml
 # (gitignored), and personal defaults for every project in ~/.config/solo/preferences.toml.
+# The keys Sidecut Home's Solo baseline sets carry its values; Home's drift reports a difference.
 
 # --- Delivery ---
 
-base_branch = "main"
-merge = "when-green"
-merge_method = "squash"
-worktrees = "when-overlapping"
+base_branch = "main"               # the branch work merges into; unset reads the repo's default
+merge = "when-green"               # ask | when-green | never: whether Solo may merge a ready PR
+merge_method = "squash"            # squash | merge | rebase
+worktrees = "when-overlapping"     # always | when-overlapping | never: a separate checkout per task
 # protected_paths = []             # generated or vendored paths nobody edits by hand
 
 # --- Checks ---
 
-# CI jobs that gate a PR (.github/workflows/check.yml); the required-checks ruleset enforces them.
+# {{requiredChecksNote}}
 required_checks = [{{requiredChecks}}]
 
 # --- Review ---
 
 # review = "auto"                  # auto | deep | light: how hard a review looks
-# review_model = "sonnet"          # Claude Code model for standard reviews
-# codex_review_model = ""          # Codex model for standard reviews, one the host lists; unset keeps the parent's
-# review_effort = "medium"         # low | medium | high, both hosts
+review_tier = "standard"           # fast | standard | deep: the reviewer model for standard reviews; `solo models` names it on each host
+deep_review_tier = "deep"          # fast | standard | deep: the reviewer model for deep reviews
+# review_effort = "medium"         # low | medium | high: reasoning effort for standard reviews on every host
+# review_model = ""                # pin a Claude Code model in place of review_tier; "" lets the tier pick
+# codex_review_model = ""          # pin a Codex model in place of review_tier, used only while `codex debug models` lists it
+# agy_review_model = ""            # pin an Antigravity model in place of review_tier, used only while `agy models` lists it
 # deep_review_rounds = 3           # deep reviews of one change before solo review refuses another
 
 # --- Writing ---
 
 # voice_guide = ""                 # a guide's path from the repo root (absolute only in personal settings); "" uses Solo's own
+plans_dir = "docs/plans"           # where solo-plan saves plans
+# detail = "short"                 # short | full: reports open with the outcome; short folds the details, full shows them open
+commit_style = "conventional"      # type(scope): summary, for commits and pull request titles
 
 # --- Checks to run (name = command) ---
 
@@ -35,19 +42,13 @@ check = "npm run check"
 
 # --- Integrations, only for services the project uses; "off" in a local file disables one ---
 
-# [integrations]
-# issue_tracker = "Your issue tracker"
+[integrations]
+{{issueTrackerLine}}
 # task_board = "Your task board"
 # ci = "Your CI service or runner guide"
 
 # --- Packs: rules Solo reads and cites, declared here; local and personal files add more ---
-# With no [[packs]], docs/context-packs/ is read as before.
 
-# [[packs]]
-# source = "docs/context-packs"    # a folder in the repo, a git source (private ones over SSH), or a ~/ path in a local file
-# pack = "api"                     # one id or a list, when the folder holds several packs
-
-# [[packs]]
-# source = "ssh://git@example.com/your-org/house-rules.git"
-# ref = "v1.0.0"                   # required for a git source: a tag or a full commit sha
-# path = "packs"                   # the folder inside that repo that holds the packs
+# This repo's own rules, in docs/context-packs/.
+[[packs]]
+source = "docs/context-packs"{{houseRulesBlock}}

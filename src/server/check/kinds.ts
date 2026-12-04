@@ -223,6 +223,18 @@ export function checkDocSet(root: string, kind: Kind, report: Report): void {
         { what: `Started ${file} from the ${kind} skeleton.`, apply: (have) => have || skeleton },
       );
     }
+  if (
+    kind === 'plugin' &&
+    !existsSync(join(root, 'docs', 'domain.md')) &&
+    !existsSync(join(root, 'docs', 'domain'))
+  )
+    report.add(
+      'STARTER_DOCS',
+      'docs/domain.md',
+      undefined,
+      'There is no docs/domain.md, so the words the skills, tools and docs use for the same things are written down nowhere.',
+      'Start docs/domain.md with a glossary of the terms the plugin uses (term, meaning, where it lives); a new repo from the template shows the shape.',
+    );
   const studio = current().workflow === 'solo' ? SIDECUT_DOCS : [];
   const generated = generatedFiles(root);
   const keeps = (file: string) =>

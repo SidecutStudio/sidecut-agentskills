@@ -37,6 +37,9 @@ import {
 } from './settings.ts';
 import {
   CI_LAYOUT,
+  houseRulesBlock,
+  PR_TITLE_CHECK,
+  SOLO_BASELINE,
   SOLO_END,
   SOLO_LEGACY_LOCAL_FILE,
   SOLO_LOCAL_IGNORE,
@@ -372,9 +375,23 @@ export function settingsVars(id: string, s: Settings = current()): Record<string
     securityAlt: host ? `, or through [${host}](${s.homepage})` : '',
     ciLayout: s.ci === 'sidecut' ? CI_LAYOUT : 'CI on GitHub-hosted runners',
     // The sidecut CI template scans for secrets inside check; the hosted one keeps a secrets job.
-    requiredChecks: s.ci === 'sidecut' ? '"check"' : '"check", "secrets"',
+    requiredChecks: s.ci === 'sidecut' ? `"check", "${PR_TITLE_CHECK}"` : '"check", "secrets"',
     releaseChecks: s.ci === 'sidecut' ? "['check']" : "['check', 'secrets']",
     installBlock,
+    requiredChecksNote:
+      s.ci === 'sidecut'
+        ? `CI jobs that gate a PR (.github/workflows/check.yml), and ${PR_TITLE_CHECK}, which has its own workflow\n# (.github/workflows/${PR_TITLE_CHECK}.yml); the required-checks ruleset enforces them.`
+        : 'CI jobs that gate a PR (.github/workflows/check.yml); the required-checks ruleset enforces them.',
+    // Sidecut's tracker and house rules are live only under its profile; other repos get examples.
+    issueTrackerLine:
+      s.profile === 'sidecut'
+        ? `issue_tracker = "${SOLO_BASELINE.issueTracker}"`
+        : '# issue_tracker = "Your issue tracker"',
+    houseRulesBlock: s.profile === 'sidecut' ? houseRulesBlock() : '',
+    contextPackRow:
+      s.workflow === 'solo'
+        ? "\n| A rule this repo's agents follow | [docs/context-packs/](docs/context-packs/README.md) |"
+        : '',
     workflowMarkers: s.workflow === 'solo' ? `\n\n${SOLO_START}\n${SOLO_END}` : '',
     workflowIgnore:
       s.workflow === 'solo' ? `\n${SOLO_LOCAL_IGNORE}\n${SOLO_LEGACY_LOCAL_FILE}` : '',
