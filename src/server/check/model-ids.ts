@@ -51,6 +51,16 @@ export function modelIdAllowed(file: string): boolean {
   );
 }
 
+/**
+ * Build output: an ESM bundle opens with the `createRequire` shim bundlers add, and minified code
+ * has lines no one wrote. Its IDs come from a source file this check reads on its own.
+ */
+export function isBundle(file: string, text: string): boolean {
+  if (!/\.[cm]?js$/.test(file)) return false;
+  if (/^import\s*\{\s*createRequire\b/.test(text.slice(0, 300))) return true;
+  return text.split('\n').some((line) => line.length > 2000);
+}
+
 /** Every model ID in `text`: its line and the ID. */
 export function modelIds(text: string): { line: number; id: string }[] {
   const hits: { line: number; id: string }[] = [];
@@ -73,6 +83,7 @@ export function checkModelIds(root: string, report: Report): void {
     } catch {
       continue;
     }
+    if (isBundle(file, text)) continue;
     for (const hit of modelIds(text))
       report.add(
         'MODEL_ID',

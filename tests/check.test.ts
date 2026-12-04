@@ -2670,6 +2670,8 @@ describe('text across the repo', () => {
       'src/model-tiers.ts': "export const TIERS = { deep: 'claude-opus-4-1' };\n",
       'src/lib/prices.ts': "export const PRICES = { 'claude-opus-4-1': 15 };\n",
       'dogfood/2026-01-01-run/run.json': '{ "model": "claude-opus-4-1" }\n',
+      'plugins/demo/scripts/tool.mjs':
+        "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\nvar TIERS = { deep: 'claude-opus-4-1' };\n",
       'tests/review.test.ts': "expect(model).toBe('claude-opus-4-1');\n",
       'docs/architecture.md': '# Architecture\n\nThe reviewer runs on gpt-5 today.\n',
       'plugins/demo/skills/demo-review/SKILL.md':

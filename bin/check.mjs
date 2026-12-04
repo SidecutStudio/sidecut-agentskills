@@ -3483,6 +3483,11 @@ function modelIdAllowed(file) {
     ) || /LICEN[SC]E/i.test(name)
   );
 }
+function isBundle(file, text) {
+  if (!/\.[cm]?js$/.test(file)) return false;
+  if (/^import\s*\{\s*createRequire\b/.test(text.slice(0, 300))) return true;
+  return text.split("\n").some((line) => line.length > 2e3);
+}
 function modelIds(text) {
   const hits = [];
   text.split("\n").forEach((line, i) => {
@@ -3501,6 +3506,7 @@ function checkModelIds(root2, report2) {
     } catch {
       continue;
     }
+    if (isBundle(file, text)) continue;
     for (const hit of modelIds(text))
       report2.add(
         "MODEL_ID",
