@@ -3837,7 +3837,8 @@ ${have}`
 // src/server/check/model-ids.ts
 import { readFileSync as readFileSync10 } from "node:fs";
 import { basename as basename4, join as join12 } from "node:path";
-var START = String.raw`(?:(?<=anthropic\.)|(?<=models\/)|(?<![\w/.-]))`;
+var PROVIDER = "openai|anthropic|google|vertex_ai|bedrock|azure|openrouter|models";
+var START = String.raw`(?:(?<=anthropic\.)|(?<=(?:^|[^\w-])(?:${PROVIDER})\/)|(?<![\w/.-]))`;
 var END = String.raw`(?:@[\w.]+|:\d+)?`;
 var MODEL_ID = new RegExp(
   [
@@ -3865,8 +3866,9 @@ function modelIdAllowed(file) {
 function isBundle(file, text) {
   if (!/\.[cm]?js$/.test(file)) return false;
   if (/\.min\.[cm]?js$/.test(file)) return true;
-  const head = text.split("\n", 4).join("\n");
-  return /^import\s*\{\s*createRequire\b/.test(head) || /^\/\/ (?:src|lib|scripts|node_modules)\/\S+\.[cm]?[jt]sx?$/m.test(head);
+  if (/^import\s*\{\s*createRequire\b/.test(text.split("\n", 4).join("\n"))) return true;
+  const markers = text.match(/^\/\/ (?:src|lib|scripts|node_modules)\/\S+\.[cm]?[jt]sx?$/gm);
+  return (markers?.length ?? 0) >= 2;
 }
 function modelIds(text) {
   const hits = [];

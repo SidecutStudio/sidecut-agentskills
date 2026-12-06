@@ -2646,7 +2646,7 @@ describe('text across the repo', () => {
     const ids = (text: string) => modelIds(text).map((h) => h.id);
     expect(
       ids(
-        'a: claude-opus-4-1-20250805\nb: claude-3-5-sonnet-latest\nc: "gpt-5.1-codex"\nd: gemini-2.5-pro\ne: o3-mini\nf: model = "o3"\ng: us.anthropic.claude-haiku-4-5.\nh: anthropic.claude-3-5-sonnet-20240620-v1:0\ni: models/claude-sonnet-4-5@20250929',
+        'a: claude-opus-4-1-20250805\nb: claude-3-5-sonnet-latest\nc: "gpt-5.1-codex"\nd: gemini-2.5-pro\ne: o3-mini\nf: model = "o3"\ng: us.anthropic.claude-haiku-4-5.\nh: anthropic.claude-3-5-sonnet-20240620-v1:0\ni: models/claude-sonnet-4-5@20250929\nj: openai/gpt-4o and anthropic/claude-sonnet-4-5',
       ),
     ).toEqual([
       'claude-opus-4-1-20250805',
@@ -2658,6 +2658,8 @@ describe('text across the repo', () => {
       'claude-haiku-4-5',
       'claude-3-5-sonnet-20240620-v1:0',
       'claude-sonnet-4-5@20250929',
+      'gpt-4o',
+      'claude-sonnet-4-5',
     ]);
     expect(
       ids(
@@ -2674,6 +2676,9 @@ describe('text across the repo', () => {
       'src/model-tiers.ts': "export const TIERS = { deep: 'claude-opus-4-1' };\n",
       'src/lib/prices.ts': "export const PRICES = { 'claude-opus-4-1': 15 };\n",
       'dogfood/2026-01-01-run/run.json': '{ "model": "claude-opus-4-1" }\n',
+      // A hand-written script that opens with a path comment is still read.
+      'scripts/notes.mjs':
+        "// src/notes.ts is where this came from\nexport const model = 'gpt-4o';\n",
       'plugins/demo/scripts/tool.mjs':
         "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\nvar TIERS = { deep: 'claude-opus-4-1' };\n",
       'tests/review.test.ts': "expect(model).toBe('claude-opus-4-1');\n",
@@ -2692,6 +2697,7 @@ describe('text across the repo', () => {
       [
         'plugins/demo/skills/demo-review/SKILL.md:3',
         'skills/root-review/SKILL.md:3',
+        'scripts/notes.mjs:2',
         'src/review.ts:2',
       ].sort(),
     );

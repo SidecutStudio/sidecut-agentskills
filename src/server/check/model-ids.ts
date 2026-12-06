@@ -9,17 +9,18 @@ import type { Report } from './report.ts';
 
 /**
  * Where an ID starts: not inside a longer word, name or path, except after Bedrock's `anthropic.`
- * prefix or Vertex's `models/` path.
+ * prefix, a provider's prefix (`openai/`, `anthropic/` and the like) or Vertex's `models/` path.
  */
-const START = String.raw`(?:(?<=anthropic\.)|(?<=models\/)|(?<![\w/.-]))`;
+const PROVIDER = 'openai|anthropic|google|vertex_ai|bedrock|azure|openrouter|models';
+const START = String.raw`(?:(?<=anthropic\.)|(?<=(?:^|[^\w-])(?:${PROVIDER})\/)|(?<![\w/.-]))`;
 /** Vertex's `@<date>` and Bedrock's `:<n>` version, kept with the ID. */
 const END = String.raw`(?:@[\w.]+|:\d+)?`;
 
 /**
- * A provider's model ID: Claude's (`claude-<family>-<version>…`, `claude-<n>…`), OpenAI's
- * (`gpt-<n>…`, `gpt-oss…`, `gpt-image…`, `chatgpt-<n>…`, and o-series such as `o3-mini`), and
- * Gemini's (`gemini-<n>…`, `gemini-exp…`, `gemini-embedding…`). A family alias such as `sonnet` or
- * `claude-sonnet`, and names like `claude-code`, aren't IDs.
+ * A provider's model ID: Claude's numbered names, with or without a family; OpenAI's GPT names
+ * (numbered, open-weight, image, realtime and audio), ChatGPT's and the o-series with a size
+ * suffix; and Gemini's numbered, experimental and embedding names. A family alias such as
+ * `sonnet`, and tool names that only start the same way, aren't IDs.
  */
 export const MODEL_ID = new RegExp(
   [
@@ -65,17 +66,16 @@ export function modelIdAllowed(file: string): boolean {
 
 /**
  * Build output, whose IDs come from a source file this check reads on its own: an ESM bundle that
- * opens with the `createRequire` shim bundlers add or with esbuild's `// src/…` source marker, and
- * minified files.
+ * opens with the `createRequire` shim bundlers add or carries esbuild's `// src/…` source markers,
+ * and minified files.
  */
 export function isBundle(file: string, text: string): boolean {
   if (!/\.[cm]?js$/.test(file)) return false;
   if (/\.min\.[cm]?js$/.test(file)) return true;
-  const head = text.split('\n', 4).join('\n');
-  return (
-    /^import\s*\{\s*createRequire\b/.test(head) ||
-    /^\/\/ (?:src|lib|scripts|node_modules)\/\S+\.[cm]?[jt]sx?$/m.test(head)
-  );
+  if (/^import\s*\{\s*createRequire\b/.test(text.split('\n', 4).join('\n'))) return true;
+  // esbuild marks where each source file starts; a hand-written file that opens with a path comment has one.
+  const markers = text.match(/^\/\/ (?:src|lib|scripts|node_modules)\/\S+\.[cm]?[jt]sx?$/gm);
+  return (markers?.length ?? 0) >= 2;
 }
 
 /** Every model ID in `text`: its line and the ID. */
