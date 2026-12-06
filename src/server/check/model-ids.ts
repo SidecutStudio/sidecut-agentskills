@@ -34,15 +34,15 @@ export const MODEL_ID = new RegExp(
     .join('|'),
   'g',
 );
-/** A bare o-series name in quotes, counted only on a line that names a model. */
-const BARE_O_SERIES = /(?<=['"`])o\d(?=['"`])/g;
+/** A bare o-series name in quotes, with optional provider prefix, on a line that names a model. */
+const BARE_O_SERIES = new RegExp(String.raw`(?<=['"\`](?:(?:${PROVIDER})\/)?)o\d(?=['"\`])`, 'g');
 
 const BINARY = /\.(?:png|jpe?g|gif|webp|ico|svg|woff2?|ttf|otf|zip|gz|wasm|pdf)$/i;
 const CODE_OR_CONFIG =
   /\.(?:[cm]?[jt]sx?|py|rb|go|rs|swift|kt|sh|bash|zsh|ps1|json|jsonc|toml|ya?ml|tmpl|env|ini)$/i;
-/** Text an agent reads as instructions: skills, agents, commands, references, prompts, agent rules. */
+/** Text an agent reads as instructions: skills, agents, commands, references, rules, prompts, agent rules. */
 const PROMPT_TEXT =
-  /(?:^|\/)(?:plugins|skills|agents|commands|references|prompts?)\/|(?:^|\/)(?:AGENTS|CLAUDE|GEMINI|SKILL)\.md$|prompt[^/]*$/i;
+  /(?:^|\/)(?:plugins|skills|agents|commands|references|rules|prompts?)\/|(?:^|\/)(?:AGENTS(?:\.override)?|CLAUDE(?:\.local)?|GEMINI|SKILL)\.md$|prompt[^/]*$/i;
 /** Folders of tests, evals and run records, which pin what they exercise or keep what was true. */
 const TEST_DIRS =
   /(?:^|\/)(?:tests?|__tests__|__mocks__|__snapshots__|snapshots|testdata|spec|e2e|evals?|fixtures?|dogfood|records)\//;
@@ -72,10 +72,18 @@ export function modelIdAllowed(file: string): boolean {
 export function isBundle(file: string, text: string): boolean {
   if (!/\.[cm]?js$/.test(file)) return false;
   if (/\.min\.[cm]?js$/.test(file)) return true;
-  if (/^import\s*\{\s*createRequire\b/.test(text.split('\n', 4).join('\n'))) return true;
+  const head = text.split('\n', 5).join('\n');
+  if (/^import\s*\{\s*createRequire\b/m.test(head)) return true;
+  if (text.split('\n').some((l) => l.length > 2000 && (l.match(/;/g)?.length ?? 0) >= 5))
+    return true;
   // esbuild marks where each source file starts; a hand-written file that opens with a path comment has one.
   const markers = text.match(/^\/\/ (?:src|lib|scripts|node_modules)\/\S+\.[cm]?[jt]sx?$/gm);
-  return (markers?.length ?? 0) >= 2;
+  if ((markers?.length ?? 0) >= 2) return true;
+  return (
+    markers?.length === 1 &&
+    /^\/\/ (?:src|lib|scripts|node_modules)\/\S+\.[cm]?[jt]sx?$/m.test(head) &&
+    /^var\s+[A-Za-z_$]|\/\* @__PURE__ \*\//m.test(text)
+  );
 }
 
 /** Every model ID in `text`: its line and the ID. */

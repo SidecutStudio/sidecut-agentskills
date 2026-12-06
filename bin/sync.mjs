@@ -3850,10 +3850,10 @@ var MODEL_ID = new RegExp(
   ].map((id2) => `${START}${id2}${END}`).join("|"),
   "g"
 );
-var BARE_O_SERIES = /(?<=['"`])o\d(?=['"`])/g;
+var BARE_O_SERIES = new RegExp(String.raw`(?<=['"\`](?:(?:${PROVIDER})\/)?)o\d(?=['"\`])`, "g");
 var BINARY = /\.(?:png|jpe?g|gif|webp|ico|svg|woff2?|ttf|otf|zip|gz|wasm|pdf)$/i;
 var CODE_OR_CONFIG = /\.(?:[cm]?[jt]sx?|py|rb|go|rs|swift|kt|sh|bash|zsh|ps1|json|jsonc|toml|ya?ml|tmpl|env|ini)$/i;
-var PROMPT_TEXT = /(?:^|\/)(?:plugins|skills|agents|commands|references|prompts?)\/|(?:^|\/)(?:AGENTS|CLAUDE|GEMINI|SKILL)\.md$|prompt[^/]*$/i;
+var PROMPT_TEXT = /(?:^|\/)(?:plugins|skills|agents|commands|references|rules|prompts?)\/|(?:^|\/)(?:AGENTS(?:\.override)?|CLAUDE(?:\.local)?|GEMINI|SKILL)\.md$|prompt[^/]*$/i;
 var TEST_DIRS = /(?:^|\/)(?:tests?|__tests__|__mocks__|__snapshots__|snapshots|testdata|spec|e2e|evals?|fixtures?|dogfood|records)\//;
 function modelIdAllowed(file) {
   const name = basename4(file);
@@ -3866,9 +3866,13 @@ function modelIdAllowed(file) {
 function isBundle(file, text) {
   if (!/\.[cm]?js$/.test(file)) return false;
   if (/\.min\.[cm]?js$/.test(file)) return true;
-  if (/^import\s*\{\s*createRequire\b/.test(text.split("\n", 4).join("\n"))) return true;
+  const head = text.split("\n", 5).join("\n");
+  if (/^import\s*\{\s*createRequire\b/m.test(head)) return true;
+  if (text.split("\n").some((l) => l.length > 2e3 && (l.match(/;/g)?.length ?? 0) >= 5))
+    return true;
   const markers = text.match(/^\/\/ (?:src|lib|scripts|node_modules)\/\S+\.[cm]?[jt]sx?$/gm);
-  return (markers?.length ?? 0) >= 2;
+  if ((markers?.length ?? 0) >= 2) return true;
+  return markers?.length === 1 && /^\/\/ (?:src|lib|scripts|node_modules)\/\S+\.[cm]?[jt]sx?$/m.test(head) && /^var\s+[A-Za-z_$]|\/\* @__PURE__ \*\//m.test(text);
 }
 function modelIds(text) {
   const hits = [];

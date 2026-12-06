@@ -2646,7 +2646,7 @@ describe('text across the repo', () => {
     const ids = (text: string) => modelIds(text).map((h) => h.id);
     expect(
       ids(
-        'a: claude-opus-4-1-20250805\nb: claude-3-5-sonnet-latest\nc: "gpt-5.1-codex"\nd: gemini-2.5-pro\ne: o3-mini\nf: model = "o3"\ng: us.anthropic.claude-haiku-4-5.\nh: anthropic.claude-3-5-sonnet-20240620-v1:0\ni: models/claude-sonnet-4-5@20250929\nj: openai/gpt-4o and anthropic/claude-sonnet-4-5',
+        'a: claude-opus-4-1-20250805\nb: claude-3-5-sonnet-latest\nc: "gpt-5.1-codex"\nd: gemini-2.5-pro\ne: o3-mini\nf: model = "o3"\ng: model = "openai/o3"\nh: us.anthropic.claude-haiku-4-5.\ni: anthropic.claude-3-5-sonnet-20240620-v1:0\nj: models/claude-sonnet-4-5@20250929\nk: openai/gpt-4o and anthropic/claude-sonnet-4-5',
       ),
     ).toEqual([
       'claude-opus-4-1-20250805',
@@ -2654,6 +2654,7 @@ describe('text across the repo', () => {
       'gpt-5.1-codex',
       'gemini-2.5-pro',
       'o3-mini',
+      'o3',
       'o3',
       'claude-haiku-4-5',
       'claude-3-5-sonnet-20240620-v1:0',
@@ -2681,11 +2682,14 @@ describe('text across the repo', () => {
         "// src/notes.ts is where this came from\nexport const model = 'gpt-4o';\n",
       'plugins/demo/scripts/tool.mjs':
         "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\nvar TIERS = { deep: 'claude-opus-4-1' };\n",
+      'bin/single.mjs':
+        '#!/usr/bin/env node\n\n// src/cli.ts\nvar MODEL = "gpt-4o";\nconsole.log(MODEL);\n',
       'tests/review.test.ts': "expect(model).toBe('claude-opus-4-1');\n",
       'docs/architecture.md': '# Architecture\n\nThe reviewer runs on gpt-5 today.\n',
       'plugins/demo/skills/demo-review/SKILL.md':
         '# Review\n\nStart a reviewer on gemini-2.5-pro.\n',
       'skills/root-review/SKILL.md': '# Review\n\nRun on claude-opus-4-1.\n',
+      '.claude/rules/review.md': '# Review rule\n\nUse claude-sonnet-4-5.\n',
       'CHANGELOG.md': '# Changelog\n\n- Moved off claude-3-opus.\n',
     });
     const report = new Report();
@@ -2695,6 +2699,7 @@ describe('text across the repo', () => {
       .map((a) => `${a.file}:${a.line}`);
     expect(hits).toEqual(
       [
+        '.claude/rules/review.md:3',
         'plugins/demo/skills/demo-review/SKILL.md:3',
         'skills/root-review/SKILL.md:3',
         'scripts/notes.mjs:2',
