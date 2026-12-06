@@ -1,7 +1,7 @@
 {
-  ".github/workflows/check.yml": "96ec43df1cb7a898f8f8a719525a0423b54ed884707088f3d57b5093a92fc635",
+  ".github/workflows/check.yml": "611ab88ea452c437e730c6e9c9a431b0e394634040ad25a7c0c8eb47fbd8fa39",
   ".github/workflows/pr-title.yml": "0238b6690ca6bd403b2770f36288a0eb9def57f5485370a7e18c69d27653023f",
-  ".github/workflows/release.yml": "e2b7f2621de8ed6565a5ebb0c0442337c80cbd737dca43e3868f65b7dea4993d",
+  ".github/workflows/release.yml": "10b99300f9f8cdc81f78d32b6fe1fa6b343e68e5e5e398a6e8090cfe5e6bcc52",
   ".gitignore": "c7b3bdd4e6c1ced0d9bf250304d20f52f5375233ce82f1afc79a054dd6a7792b",
   ".solo/config.toml": "eeafcb22a39be2510cc679065b1ca65d057ef0d67e2b0fbcabbc76cef7d71a94",
   "AGENTS.md": "1ca3d81c10ec8902b562c5461368e890384e607f64ef17798b125de443720385",

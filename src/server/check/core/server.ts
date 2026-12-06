@@ -4,9 +4,9 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, join, relative } from 'node:path';
 import type { buildSync } from 'esbuild';
-import { listFiles, templatesRoot } from '../scaffold.ts';
-import { current, namespaceOf } from '../settings.ts';
-import { serverPaths } from './layout.ts';
+import { listFiles, templatesRoot } from '../../scaffold.ts';
+import { current, namespaceOf } from '../../settings.ts';
+import { serverPaths } from '../plugin/layout.ts';
 import { type Report, sentences } from './report.ts';
 
 /**

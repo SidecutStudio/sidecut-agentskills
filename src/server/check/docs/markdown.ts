@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
-import { SOLO_END, SOLO_START } from '../sidecut-profile.ts';
-import type { Report } from './report.ts';
+import { SOLO_END, SOLO_START } from '../../sidecut-profile.ts';
+import type { Report } from '../core/report.ts';
 
 export type Heading = { level: number; text: string; line: number };
 

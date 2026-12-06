@@ -3,8 +3,8 @@ import { isAbsolute, join, resolve } from 'node:path';
 import { McpServer } from '@modelcontextprotocol/server';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import * as z from 'zod/v4';
-import { checkRepo } from './check/repo.ts';
-import { Report } from './check/report.ts';
+import { Report } from './check/core/report.ts';
+import { checkRepo } from './check/repo/repo.ts';
 import {
   addSkill,
   profilesRoot,

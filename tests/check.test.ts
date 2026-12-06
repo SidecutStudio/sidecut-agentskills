@@ -13,9 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { antigravityFiles } from '../src/server/antigravity.ts';
-import { checkExternalLinks, packsLines, repoFiles } from '../src/server/check/docs.ts';
-import { treeHash } from '../src/server/check/evals-stamp.ts';
-import { ignoredBy } from '../src/server/check/fleet.ts';
+import { ignoredBy } from '../src/server/check/core/fleet.ts';
 import {
   DOC_SETS,
   docTemplate,
@@ -23,18 +21,20 @@ import {
   type Kind,
   kindTemplate,
   repoKind,
-} from '../src/server/check/kinds.ts';
-import { modelIds } from '../src/server/check/model-ids.ts';
+} from '../src/server/check/core/kinds.ts';
+import { Report } from '../src/server/check/core/report.ts';
+import { buildError } from '../src/server/check/core/server.ts';
+import { checkExternalLinks, packsLines, repoFiles } from '../src/server/check/docs/docs.ts';
+import { modelIds } from '../src/server/check/docs/model-ids.ts';
+import { treeHash } from '../src/server/check/plugin/evals-stamp.ts';
 import {
   bunlessToolSteps,
   checkRepo,
   identify,
   jobsOf,
   requiredChecks,
-} from '../src/server/check/repo.ts';
-import { Report } from '../src/server/check/report.ts';
-import { buildError } from '../src/server/check/server.ts';
-import { olderTag, releasePin } from '../src/server/check/solo.ts';
+} from '../src/server/check/repo/repo.ts';
+import { olderTag, releasePin } from '../src/server/check/repo/solo.ts';
 import {
   addSkill,
   checkPluginInput,

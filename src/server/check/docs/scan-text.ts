@@ -4,9 +4,9 @@
 // it never fails a check.
 import { readFileSync } from 'node:fs';
 import { relative } from 'node:path';
-import { listFiles } from '../scaffold.ts';
-import { readScanTextAllow } from '../settings.ts';
-import { type Report, relativePosix } from './report.ts';
+import { listFiles } from '../../scaffold.ts';
+import { readScanTextAllow } from '../../settings.ts';
+import { type Report, relativePosix } from '../core/report.ts';
 
 type Pattern = { what: string; re: RegExp; pinned?: (match: RegExpExecArray) => boolean };
 

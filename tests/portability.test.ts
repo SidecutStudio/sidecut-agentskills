@@ -35,7 +35,7 @@ const BINARY = /\.(png|woff2)$/;
 /** The `sidecut` profile: the one place Sidecut Studio's own setup may be named. */
 const PROFILE = [
   'src/server/sidecut-profile.ts',
-  'src/server/check/solo.ts',
+  'src/server/check/repo/solo.ts',
   `${plugin}/assets/profiles/sidecut.md`,
   `${plugin}/assets/templates/ci/sidecut/`,
   `${plugin}/assets/templates/solo/`,

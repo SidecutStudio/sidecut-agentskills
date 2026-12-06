@@ -10,8 +10,8 @@ import {
 import { basename, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { antigravityFilesFrom } from './antigravity.ts';
-import { STAMP_FILE } from './check/evals-stamp.ts';
-import { relativePosix, sentences, toPosix } from './check/report.ts';
+import { relativePosix, sentences, toPosix } from './check/core/report.ts';
+import { STAMP_FILE } from './check/plugin/evals-stamp.ts';
 import { CI_SNIPPETS } from './ci-snippets.ts';
 import { pluginStarterEvals, skillStarterEvals } from './eval-examples.ts';
 import {

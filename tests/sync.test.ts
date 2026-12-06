@@ -14,9 +14,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, test } from 'vitest';
-import { applyLayout, namesOldLayout, planLayout } from '../src/server/check/layout.ts';
-import { checkRepo } from '../src/server/check/repo.ts';
-import { Report } from '../src/server/check/report.ts';
+import { Report } from '../src/server/check/core/report.ts';
 import {
   applySync,
   installCommand,
@@ -25,7 +23,9 @@ import {
   newer,
   planSync,
   usesBun,
-} from '../src/server/check/sync.ts';
+} from '../src/server/check/core/sync.ts';
+import { applyLayout, namesOldLayout, planLayout } from '../src/server/check/plugin/layout.ts';
+import { checkRepo } from '../src/server/check/repo/repo.ts';
 import { pluginStarterEvals } from '../src/server/eval-examples.ts';
 import { ownVersion, scaffoldPlugin } from '../src/server/scaffold.ts';
 
