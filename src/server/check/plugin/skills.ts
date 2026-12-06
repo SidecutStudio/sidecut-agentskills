@@ -6,10 +6,10 @@ import {
   listFiles,
   skillPrefixOf,
   skillTitleOf,
-} from '../scaffold.ts';
-import { checkMarkdown, type MarkdownDoc, parseMarkdown, prose } from './markdown.ts';
-import { type Report, relativePosix, sentences } from './report.ts';
-import type { ServerTools } from './server.ts';
+} from '../../scaffold.ts';
+import { type Report, relativePosix, sentences } from '../core/report.ts';
+import type { ServerTools } from '../core/server.ts';
+import { checkMarkdown, type MarkdownDoc, parseMarkdown, prose } from '../docs/markdown.ts';
 
 export type SkillInfo = {
   name: string;

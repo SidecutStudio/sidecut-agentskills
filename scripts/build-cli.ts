@@ -17,7 +17,7 @@ const outputs = [
     path: 'bin/' + name + '.mjs',
   })),
   {
-    entry: 'src/server/check/evals-stamp.ts',
+    entry: 'src/server/check/plugin/evals-stamp.ts',
     path: 'bin/evals-hash.mjs',
   },
 ];

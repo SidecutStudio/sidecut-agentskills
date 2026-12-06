@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { STAMP_FILE, stampProblems } from '../src/server/check/evals-stamp.ts';
+import { STAMP_FILE, stampProblems } from '../src/server/check/plugin/evals-stamp.ts';
 
 const usage = `Usage: sidecut-evals-stamp [<repo>]
 

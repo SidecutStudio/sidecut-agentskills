@@ -4,8 +4,8 @@
 // maps tiers to models. This is advice, so it never fails a check.
 import { readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import type { Report } from '../core/report.ts';
 import { isVendored, repoFiles } from './docs.ts';
-import type { Report } from './report.ts';
 
 /**
  * Where an ID starts: not inside a longer word, name or path, except after Bedrock's `anthropic.`

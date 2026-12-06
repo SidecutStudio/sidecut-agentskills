@@ -2,7 +2,7 @@
 title: Keep wording rules advisory
 applies_when:
   - Adding or modifying rules in src/server/check/
-  - Changing check severity in src/server/check/report.ts
+  - Changing check severity in src/server/check/core/report.ts
 tags: [checker, severity, ux]
 ---
 

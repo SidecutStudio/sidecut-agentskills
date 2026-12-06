@@ -14,8 +14,8 @@ import {
   ANTIGRAVITY_MCP,
   antigravityFiles,
   SKILL_LOG_HOOK,
-} from '../antigravity.ts';
-import { pluginStarterEvals } from '../eval-examples.ts';
+} from '../../antigravity.ts';
+import { pluginStarterEvals } from '../../eval-examples.ts';
 import {
   displayNameOf,
   OLD_USER_INPUT_PATH,
@@ -24,10 +24,10 @@ import {
   settingsVars,
   skillPrefixOf,
   userInput,
-} from '../scaffold.ts';
-import { repoSettings } from '../settings.ts';
-import { STAMP_FILE } from './evals-stamp.ts';
-import { LEGACY_DATA, SHARED_HOMES } from './layout.ts';
+} from '../../scaffold.ts';
+import { repoSettings } from '../../settings.ts';
+import { STAMP_FILE } from '../plugin/evals-stamp.ts';
+import { LEGACY_DATA, SHARED_HOMES } from '../plugin/layout.ts';
 
 /** Files sidecut-agentskills owns whole in every plugin repo. */
 export const OWNED_FILES = [

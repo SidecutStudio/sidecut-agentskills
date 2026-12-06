@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.35.1] - 2026-12-06
+
+### Changed
+
+- Organized `src/server/check/` into domain folders (`core/`, `repo/`, `plugin/`, `docs/`), updated the CI workflow templates to `actions/setup-node` `v7.2.0`, and fixed stale doc and settings references.
+
 ## [2.35.0] - 2026-12-04
 
 ### Added

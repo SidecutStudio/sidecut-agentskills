@@ -2,8 +2,8 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'smol-toml';
-import { templatesRoot } from '../scaffold.ts';
-import { current } from '../settings.ts';
+import { templatesRoot } from '../../scaffold.ts';
+import { current } from '../../settings.ts';
 import {
   HOUSE_RULES,
   PUBLIC_SIDECUT_REPOS,
@@ -12,9 +12,9 @@ import {
   SOLO_LEGACY_LOCAL_FILE,
   SOLO_LOCAL_FILE,
   soloSettings,
-} from '../sidecut-profile.ts';
-import { repoName } from './fleet.ts';
-import type { Report } from './report.ts';
+} from '../../sidecut-profile.ts';
+import { repoName } from '../core/fleet.ts';
+import type { Report } from '../core/report.ts';
 
 type Pack = Record<string, unknown>;
 type Layer = { file: string; team: boolean; packs: Pack[] };
@@ -261,7 +261,7 @@ const shaNote = (p: PublishPin) =>
   `${p.file} pins publish-plugin.yml at commit ${p.ref.slice(0, 7)} with no \`# vX.Y.Z\` comment, so it can't be compared with ${SOLO_RELEASE_TAG}; add the version comment, and make sure its release script reads ${SOLO_FILE} before the settings move.`;
 
 /**
- * The sidecut profile's settings checks: settings still in `solo-workflow.toml`, or one left
+ * The sidecut profile's settings checks: settings still in the legacy settings file, or one left
  * behind beside `.solo/config.toml` (`SOLO_LEGACY`); settings in `.solo/` while the shared
  * publish workflow is pinned before it reads them (`SOLO_RELEASE_PIN`, blocking); settings that
  * don't pin Home's house-rules pack at the profile's tag or newer (`SOLO_PACKS`); and a public

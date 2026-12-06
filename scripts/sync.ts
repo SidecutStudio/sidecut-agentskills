@@ -3,9 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { applyLayout, planLayout } from '../src/server/check/layout.ts';
-import { checkRepo, identify } from '../src/server/check/repo.ts';
-import { keepCovers, Report } from '../src/server/check/report.ts';
+import { keepCovers, Report } from '../src/server/check/core/report.ts';
 import {
   applySync,
   BLOCK_FILES,
@@ -18,7 +16,9 @@ import {
   pluginSharedFiles,
   pluginSyncFiles,
   SETUP_FILE,
-} from '../src/server/check/sync.ts';
+} from '../src/server/check/core/sync.ts';
+import { applyLayout, planLayout } from '../src/server/check/plugin/layout.ts';
+import { checkRepo, identify } from '../src/server/check/repo/repo.ts';
 import { ownVersion } from '../src/server/scaffold.ts';
 
 const usage = `Usage: sidecut-sync [<repo>] [--check] [--force] [--fix]

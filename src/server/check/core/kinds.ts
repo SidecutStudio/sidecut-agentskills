@@ -3,8 +3,8 @@
 // keeps in the same order, and every other file in the set from templates/kinds/files/.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { renderFile } from '../scaffold.ts';
-import { current, packageConfig } from '../settings.ts';
+import { renderFile } from '../../scaffold.ts';
+import { current, packageConfig } from '../../settings.ts';
 import {
   SIDECUT_DOCS,
   SOLO_BLOCK,
@@ -13,13 +13,13 @@ import {
   SOLO_START,
   soloBlockOf,
   soloSettings,
-} from '../sidecut-profile.ts';
-import { generatedFiles, repoFiles } from './docs.ts';
+} from '../../sidecut-profile.ts';
+import { generatedFiles, repoFiles } from '../docs/docs.ts';
+import { parseMarkdown, sections } from '../docs/markdown.ts';
+import { checkSoloSettings } from '../repo/solo.ts';
 import type { Fleet } from './fleet.ts';
 import { repoName } from './fleet.ts';
-import { parseMarkdown, sections } from './markdown.ts';
 import type { Report } from './report.ts';
-import { checkSoloSettings } from './solo.ts';
 
 export const KINDS = ['plugin', 'app', 'marketplace', 'ops', 'site', 'data'] as const;
 export type Kind = (typeof KINDS)[number];

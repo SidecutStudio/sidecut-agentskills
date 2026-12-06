@@ -11,8 +11,8 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { dirname, join, posix, relative } from 'node:path';
-import { escapeRegExp } from '../settings.ts';
-import { SOLO_FILE, SOLO_LEGACY_FILE } from '../sidecut-profile.ts';
+import { escapeRegExp } from '../../settings.ts';
+import { SOLO_FILE, SOLO_LEGACY_FILE } from '../../sidecut-profile.ts';
 
 /**
  * The plugin layout (2.27.0): what a shipped plugin folder holds, and where each kind of file goes.

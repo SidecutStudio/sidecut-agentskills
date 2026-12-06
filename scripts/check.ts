@@ -2,9 +2,9 @@
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { checkExternalLinks } from '../src/server/check/docs.ts';
-import { checkRepo } from '../src/server/check/repo.ts';
-import { type Problem, Report } from '../src/server/check/report.ts';
+import { type Problem, Report } from '../src/server/check/core/report.ts';
+import { checkExternalLinks } from '../src/server/check/docs/docs.ts';
+import { checkRepo } from '../src/server/check/repo/repo.ts';
 
 const usage = `Usage: sidecut-check [<repo>] [--json] [--fast] [--links] [--annotate] [--base <ref>]
 

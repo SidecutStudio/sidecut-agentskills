@@ -3,7 +3,7 @@
 // block; the heuristic ones are advisories (see ADVISORY_CODES).
 import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { current, escapeRegExp, packageConfig } from '../settings.ts';
+import { current, escapeRegExp, packageConfig } from '../../settings.ts';
 import {
   HOUSE_RULES,
   PUBLIC_SIDECUT_REPOS,
@@ -14,7 +14,7 @@ import {
   SIDECUT_RUNNER_HOST_PATTERNS,
   SOLO_FILE,
   soloSettings,
-} from '../sidecut-profile.ts';
+} from '../../sidecut-profile.ts';
 import {
   type Fleet,
   git,
@@ -25,10 +25,10 @@ import {
   repoName,
   repoOwner,
   trackedFiles,
-} from './fleet.ts';
-import type { Kind } from './kinds.ts';
+} from '../core/fleet.ts';
+import type { Kind } from '../core/kinds.ts';
+import type { Report } from '../core/report.ts';
 import { checkLinks, parseMarkdown, prose } from './markdown.ts';
-import type { Report } from './report.ts';
 
 /** A Solo settings file, where a `[[packs]]` entry may name Sidecut Home's repo as its source. */
 const SOLO_SETTINGS_FILE = /^\.solo\/config(?:\.local)?\.toml$/;

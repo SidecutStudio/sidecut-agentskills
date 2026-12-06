@@ -12,9 +12,9 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, expect, test } from 'vitest';
-import { checkRepo } from '../src/server/check/repo.ts';
-import { Report } from '../src/server/check/report.ts';
-import { mergeBlocks } from '../src/server/check/sync.ts';
+import { Report } from '../src/server/check/core/report.ts';
+import { mergeBlocks } from '../src/server/check/core/sync.ts';
+import { checkRepo } from '../src/server/check/repo/repo.ts';
 import { type PluginInput, SettingsNeeded, scaffoldPlugin } from '../src/server/scaffold.ts';
 import {
   DEFAULTS,

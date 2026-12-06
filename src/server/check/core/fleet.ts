@@ -4,8 +4,8 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
-import { current } from '../settings.ts';
-import { SIDECUT_FLEET } from '../sidecut-profile.ts';
+import { current } from '../../settings.ts';
+import { SIDECUT_FLEET } from '../../sidecut-profile.ts';
 
 /** Reads non-empty, non-comment patterns from `.gitignore` at `root`. */
 export function readGitignore(root: string): string[] {

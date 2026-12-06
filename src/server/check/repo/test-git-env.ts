@@ -4,8 +4,8 @@
 // neither the code, what it imports, nor the test preload drops those variables first.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
-import { repoFiles } from './docs.ts';
-import type { Report } from './report.ts';
+import type { Report } from '../core/report.ts';
+import { repoFiles } from '../docs/docs.ts';
 
 const SKIP = new Set([
   'node_modules',

@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'smol-toml';
-import { ownVersion } from '../scaffold.ts';
+import { ownVersion } from '../../scaffold.ts';
 import {
   current,
   escapeRegExp,
@@ -10,7 +10,7 @@ import {
   REPO_FILE,
   repoSettings,
   useSettings,
-} from '../settings.ts';
+} from '../../settings.ts';
 import {
   PRIVATE_ACTIONS,
   SOLO_END,
@@ -20,17 +20,17 @@ import {
   SOLO_SETUP,
   SOLO_START,
   soloSettings,
-} from '../sidecut-profile.ts';
-import { checkDocs } from './docs.ts';
-import { git, ignoredBy, isHostedOnly, jobsOf, readFleet, readGitignore } from './fleet.ts';
-import { checkDocSet, checkShape, repoKind, rootPluginManifest } from './kinds.ts';
-import { checkMarkdown, parseMarkdown, sections, tableAfter } from './markdown.ts';
-import { checkModelIds } from './model-ids.ts';
-import { checkPlugin } from './plugin.ts';
-import type { Report } from './report.ts';
-import { checkSkillDocs } from './skills.ts';
+} from '../../sidecut-profile.ts';
+import { git, ignoredBy, isHostedOnly, jobsOf, readFleet, readGitignore } from '../core/fleet.ts';
+import { checkDocSet, checkShape, repoKind, rootPluginManifest } from '../core/kinds.ts';
+import type { Report } from '../core/report.ts';
+import { planSync } from '../core/sync.ts';
+import { checkDocs } from '../docs/docs.ts';
+import { checkMarkdown, parseMarkdown, sections, tableAfter } from '../docs/markdown.ts';
+import { checkModelIds } from '../docs/model-ids.ts';
+import { checkPlugin } from '../plugin/plugin.ts';
+import { checkSkillDocs } from '../plugin/skills.ts';
 import { checkSoloSettings } from './solo.ts';
-import { planSync } from './sync.ts';
 import { checkTestGitEnv } from './test-git-env.ts';
 
 export { jobsOf };

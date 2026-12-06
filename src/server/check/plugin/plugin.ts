@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { antigravityFiles } from '../antigravity.ts';
+import { antigravityFiles } from '../../antigravity.ts';
 import {
   brandColorOf,
   displayNameOf,
@@ -9,8 +9,19 @@ import {
   renderFile,
   settingsVars,
   skillPrefixOf,
-} from '../scaffold.ts';
-import { current } from '../settings.ts';
+} from '../../scaffold.ts';
+import { current } from '../../settings.ts';
+import { type Report, sameJson, sentences } from '../core/report.ts';
+import { checkServer, type ServerTools } from '../core/server.ts';
+import {
+  checkMarkdown,
+  type MarkdownDoc,
+  paragraphAfter,
+  parseMarkdown,
+  sections,
+  tableAfter,
+} from '../docs/markdown.ts';
+import { checkScanText } from '../docs/scan-text.ts';
 import { stampProblems } from './evals-stamp.ts';
 import {
   FIXTURE_NAME,
@@ -20,17 +31,6 @@ import {
   SPEC_NAME,
   serverPaths,
 } from './layout.ts';
-import {
-  checkMarkdown,
-  type MarkdownDoc,
-  paragraphAfter,
-  parseMarkdown,
-  sections,
-  tableAfter,
-} from './markdown.ts';
-import { type Report, sameJson, sentences } from './report.ts';
-import { checkScanText } from './scan-text.ts';
-import { checkServer, type ServerTools } from './server.ts';
 import { checkSkills } from './skills.ts';
 
 const PLUGIN_ENTRIES = new Set([...LAYOUT_ENTRIES, ...LEGACY_ENTRIES]);
