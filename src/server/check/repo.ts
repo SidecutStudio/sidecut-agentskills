@@ -25,6 +25,7 @@ import { checkDocs } from './docs.ts';
 import { git, ignoredBy, isHostedOnly, jobsOf, readFleet, readGitignore } from './fleet.ts';
 import { checkDocSet, checkShape, repoKind, rootPluginManifest } from './kinds.ts';
 import { checkMarkdown, parseMarkdown, sections, tableAfter } from './markdown.ts';
+import { checkModelIds } from './model-ids.ts';
 import { checkPlugin } from './plugin.ts';
 import type { Report } from './report.ts';
 import { checkSkillDocs } from './skills.ts';
@@ -913,6 +914,7 @@ export function checkRepo(root: string, report: Report, options: CheckOptions = 
     else checkDocSet(root, kind, report);
     checkSkillDocs(root, report);
     checkDocs(root, kind, fleet, report);
+    checkModelIds(root, report);
     report.applyKeep(keep);
     return;
   }
@@ -923,6 +925,7 @@ export function checkRepo(root: string, report: Report, options: CheckOptions = 
     checkDocSet(root, kind, report);
     checkSkillDocs(root, report);
     checkDocs(root, kind, fleet, report);
+    checkModelIds(root, report);
     report.applyKeep(keep);
     return;
   }
@@ -945,6 +948,7 @@ export function checkRepo(root: string, report: Report, options: CheckOptions = 
     checkDocSet(root, kind, report);
     checkSkillDocs(root, report);
     checkDocs(root, kind, fleet, report);
+    checkModelIds(root, report);
     report.applyKeep(keep);
     return;
   }
@@ -990,5 +994,6 @@ export function checkRepo(root: string, report: Report, options: CheckOptions = 
   checkDocSet(root, kind, report);
   checkSkillDocs(root, report);
   checkDocs(root, kind, fleet, report);
+  checkModelIds(root, report);
   report.applyKeep(keep);
 }

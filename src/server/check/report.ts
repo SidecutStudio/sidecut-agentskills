@@ -26,6 +26,7 @@ export type AutoFix = { what: string; apply: (text: string) => string };
  * changed lines only. A rule moves to blocking in a later checker version once the fleet shows none.
  */
 export const ADVISORY_CODES = [
+  'MODEL_ID',
   'SKILL_LENGTH',
   'REF_LENGTH',
   'SKILL_DESCRIPTION_LENGTH',
