@@ -3,7 +3,8 @@
 // them and calls the skills it forbids, so every grader is shown to pass and to fail. The agent ones
 // run each case on Claude Code, Codex or agy, with the plugin and, for Claude Code, without it.
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type EvalCase, type Grader, skillFor } from './cases.ts';
 
@@ -16,21 +17,31 @@ export interface Written {
   file: string;
   label: string;
   cells: number;
+  /** Each case's `runs`, passed to Agent Issue as --repeat. */
+  repeat: number;
 }
 
 // The checks every definition's graders call: the same tool_used, regex and file_exists rules
 // Claude Code's own plugin eval applies, read from the cell Agent Issue recorded.
 const CHECKS = String.raw`// Written by sidecut-eval. Each grader's check, from the cell Agent Issue recorded.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 
 const verdict = (pass, reason) => ({ pass, score: pass ? 1 : 0, reason });
 
-export const toolUsed = ({ tool, match, min, max }) => (_output, context) => {
+// Claude Code records each skill as a Skill tool call. Codex and agy have no Skill tool: Agent Issue
+// records the skills they read in skillsUsed, by folder name, so those count as the plugin's skill.
+export const toolUsed = ({ tool, match, min, max, plugin }) => (_output, context) => {
   const re = new RegExp(match);
-  const n = (context.toolCalls ?? []).filter(
-    (c) => c.name === tool && !c.isError && re.test(JSON.stringify(c.input ?? {})),
-  ).length;
+  const calls = (context.toolCalls ?? []).filter((c) => c.name === tool && !c.isError);
+  const inputs = calls.length
+    ? calls.map((c) => c.input ?? {})
+    : tool === 'Skill'
+      ? (context.skillsUsed ?? [])
+          .filter((s) => !s.isError)
+          .map((s) => ({ skill: s.name.includes(':') || !plugin ? s.name : plugin + ':' + s.name }))
+      : [];
+  const n = inputs.filter((input) => re.test(JSON.stringify(input))).length;
   const want = max === undefined ? 'at least ' + min : min === max ? 'exactly ' + min : min + ' to ' + max;
   return verdict(n >= min && (max === undefined || n <= max), tool + ' input matched ' + JSON.stringify(match) + ' ' + n + ' time(s), wanted ' + want);
 };
@@ -40,7 +51,7 @@ export const regex = ({ pattern, flags, contains, file }) => (output, context) =
   if (file) {
     if (!context.workspace) return verdict(false, 'No folder was recorded, so ' + file + " can't be read");
     const path = join(context.workspace, file);
-    if (!existsSync(path)) return verdict(!contains, file + " doesn't exist");
+    if (!existsSync(path)) return verdict(false, file + " doesn't exist");
     text = readFileSync(path, 'utf8');
   }
   const hit = new RegExp(pattern, flags).test(text);
@@ -52,7 +63,10 @@ const globRe = (glob) => {
   let s = '';
   for (let i = 0; i < glob.length; i++) {
     const ch = glob[i];
-    if (ch === '*' && glob[i + 1] === '*') {
+    if (ch === '*' && glob[i + 1] === '*' && glob[i + 2] === '/') {
+      s += '(?:.*/)?';
+      i += 2;
+    } else if (ch === '*' && glob[i + 1] === '*') {
       s += '.*';
       i++;
     } else if (ch === '*') s += '[^/]*';
@@ -65,8 +79,9 @@ const globRe = (glob) => {
 export const fileExists = ({ path, exists }) => (_output, context) => {
   if (!context.workspace) return verdict(false, 'No folder was recorded, so ' + path + " can't be looked for");
   const re = globRe(path);
-  const found = readdirSync(context.workspace, { recursive: true })
-    .map((f) => String(f).split('\\').join('/'))
+  const found = readdirSync(context.workspace, { recursive: true, withFileTypes: true })
+    .filter((d) => d.isFile())
+    .map((d) => relative(context.workspace, join(d.parentPath, d.name)).split('\\').join('/'))
     .filter((f) => !f.startsWith('.git/') && !f.startsWith('.agents/'))
     .some((f) => re.test(f));
   return verdict(found === exists, (found ? 'Found ' : 'No file matches ') + path);
@@ -95,21 +110,21 @@ out({ type: 'result', subtype: 'success', is_error: false, num_turns: skills.len
 
 const safe = (s: string) => s.replace(/[^\w.-]+/g, '-');
 
-function checkCall(g: Grader): string {
+function checkCall(g: Grader, plugin: string): string {
   if (g.kind === 'tool_used')
-    return `toolUsed(${JSON.stringify({ tool: g.tool, match: g.match, min: g.min, max: g.max })})`;
+    return `toolUsed(${JSON.stringify({ tool: g.tool, match: g.match, min: g.min, max: g.max, plugin })})`;
   if (g.kind === 'regex')
     return `regex(${JSON.stringify({ pattern: g.pattern, flags: g.flags, contains: g.contains, file: g.file })})`;
   return `fileExists(${JSON.stringify({ path: g.path, exists: g.exists })})`;
 }
 
 /** Write each grader's check module and return its assertion. */
-function assertion(out: string, c: EvalCase, g: Grader) {
+function assertion(out: string, plugin: string, c: EvalCase, g: Grader) {
   const file = `checks/${safe(c.name)}--${safe(g.name)}.mjs`;
   const fn = g.kind === 'tool_used' ? 'toolUsed' : g.kind === 'regex' ? 'regex' : 'fileExists';
   writeFileSync(
     join(out, file),
-    `import { ${fn} } from '../checks.mjs';\n\nexport default ${checkCall(g)};\n`,
+    `import { ${fn} } from '../checks.mjs';\n\nexport default ${checkCall(g, plugin)};\n`,
   );
   return { type: 'script', metric: g.name, value: `./${file}` };
 }
@@ -139,7 +154,10 @@ export function writeFree(
   const standins: Record<string, { good: string[]; bad: string[] }> = {};
   let agentOnly = 0;
   const tests = cases.map((c) => {
-    const good = new Set<string>();
+    // Good: each wanted skill as many times as its grader's min. Bad: what the case forbids, and,
+    // in place of each wanted skill, another skill of the same plugin, so a match too broad to
+    // tell them apart passes on the bad stand-in and is reported.
+    const good = new Map<string, number>();
     const bad = new Set<string>();
     const assert = [];
     for (const g of c.graders) {
@@ -149,10 +167,17 @@ export function writeFree(
       }
       // cases.ts checked a stand-in skill exists for every tool_used grader.
       const skill = skillName(g);
-      (g.min >= 1 ? good : bad).add(skill);
-      assert.push(assertion(out, c, g));
+      if (g.min >= 1) {
+        good.set(skill, Math.max(good.get(skill) ?? 0, g.min));
+        const owner = skill.includes(':') ? skill.slice(0, skill.indexOf(':')) : plugin;
+        bad.add(`${owner}:stand-in-other-skill`);
+      } else bad.add(skill);
+      assert.push(assertion(out, plugin, c, g));
     }
-    standins[c.name] = { good: [...good], bad: [...bad] };
+    standins[c.name] = {
+      good: [...good].flatMap(([skill, n]) => Array<string>(n).fill(skill)),
+      bad: [...bad],
+    };
     return test(c, assert);
   });
   writeFileSync(join(out, 'standins.json'), `${JSON.stringify(standins, null, 2)}\n`);
@@ -173,7 +198,7 @@ export function writeFree(
   };
   const file = join(out, 'free.yaml');
   writeFileSync(file, `${JSON.stringify(def, null, 2)}\n`);
-  return { file, label: 'free', cells: tests.length * 2, agentOnly };
+  return { file, label: 'free', cells: tests.length * 2, repeat: 1, agentOnly };
 }
 
 function skillName(g: Extract<Grader, { kind: 'tool_used' }>): string {
@@ -197,14 +222,29 @@ function groups(cases: EvalCase[]): EvalCase[][] {
   return [...by.values()];
 }
 
-/** Build a case's starting folder by running its scaffold script in a fresh folder. */
-function scaffold(out: string, c: EvalCase): string {
-  const dir = join(out, 'folders', safe(c.name));
-  mkdirSync(dir, { recursive: true });
-  const r = spawnSync('bash', [join(c.dir, c.scaffold as string)], { cwd: dir, encoding: 'utf8' });
-  if (r.status !== 0)
-    throw new Error(`${c.name}'s ${c.scaffold} failed: ${(r.stderr || r.stdout || '').trim()}`);
-  return dir;
+/**
+ * Build each scaffolded case's starting folder by running its script in a fresh folder outside the
+ * repo, with no git variables and no keys, tokens or secrets in its environment. Throws with the
+ * script's output when one fails.
+ */
+export function buildScaffolds(cases: EvalCase[]): Map<string, string> {
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([k]) => !k.startsWith('GIT_') && !/KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL/i.test(k),
+    ),
+  );
+  const base = mkdtempSync(join(tmpdir(), 'eval-folders-'));
+  const folders = new Map<string, string>();
+  for (const c of cases) {
+    if (!c.scaffold) continue;
+    const dir = join(base, safe(c.name));
+    mkdirSync(dir, { recursive: true });
+    const r = spawnSync('bash', [join(c.dir, c.scaffold)], { cwd: dir, env, encoding: 'utf8' });
+    if (r.status !== 0)
+      throw new Error(`${c.name}'s ${c.scaffold} failed: ${(r.stderr || r.stdout || '').trim()}`);
+    folders.set(c.name, dir);
+  }
+  return folders;
 }
 
 function agentVariant(
@@ -261,12 +301,14 @@ export function writeAgents(
   cases: EvalCase[],
   agents: Agent[],
   tier: PaidTier,
+  /** Each scaffolded case's starting folder (buildScaffolds); left out on a dry run. */
+  folders: Map<string, string> = new Map(),
 ): Written[] {
   prepare(out);
   const written: Written[] = [];
   groups(cases).forEach((group, i) => {
     const first = group[0] as EvalCase;
-    const folder = first.scaffold ? scaffold(out, first) : undefined;
+    const folder = folders.get(first.name);
     const arms: {
       name: string;
       plugin: string | null;
@@ -290,7 +332,7 @@ export function writeAgents(
         .map((c) =>
           test(
             c,
-            c.graders.filter(arm.keep).map((g) => assertion(out, c, g)),
+            c.graders.filter(arm.keep).map((g) => assertion(out, plugin, c, g)),
           ),
         )
         .filter((t) => t.assert.length);
@@ -304,7 +346,12 @@ export function writeAgents(
       const label = `${arm.name}-${i + 1}`;
       const file = join(out, `${label}.yaml`);
       writeFileSync(file, `${JSON.stringify(def, null, 2)}\n`);
-      written.push({ file, label, cells: tests.length * arm.agents.length * first.runs });
+      written.push({
+        file,
+        label,
+        cells: tests.length * arm.agents.length * first.runs,
+        repeat: first.runs,
+      });
     }
   });
   return written;

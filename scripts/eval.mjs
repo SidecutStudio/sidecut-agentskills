@@ -8,6 +8,10 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const pinned = join(root, 'node_modules', 'sidecut-agentskills', 'bin', 'eval.mjs');
 const cli = existsSync(pinned) ? pinned : join(root, 'bin', 'eval.mjs');
+if (!existsSync(cli)) {
+  console.error('The eval runner is missing. Run npm install, then npm run eval again.');
+  process.exit(1);
+}
 const result = spawnSync(process.execPath, [cli, root, ...process.argv.slice(2)], {
   cwd: root,
   stdio: 'inherit',

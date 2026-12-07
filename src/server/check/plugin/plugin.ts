@@ -11,7 +11,7 @@ import {
   settingsVars,
   skillPrefixOf,
 } from '../../scaffold.ts';
-import { current } from '../../settings.ts';
+import { current, repoSettings } from '../../settings.ts';
 import { type Report, sameJson, sentences } from '../core/report.ts';
 import { checkServer, type ServerTools } from '../core/server.ts';
 import {
@@ -846,14 +846,17 @@ function checkEvals(skills: string[], root: string, report: Report): void {
   }
   // The same reader sidecut-eval runs, so a case it can't turn into a test fails here, in CI too,
   // with no eval runner installed.
-  for (const p of readCases(root).problems)
-    report.add(
-      'EVAL_CASE',
-      p.where,
-      undefined,
-      p.message,
-      'Fix the case at its source (evals-source.json says where), or here if the repo owns it.',
-    );
+  // Only the Sidecut profile runs evals through sidecut-eval's converter; elsewhere Claude Code's own
+  // plugin eval runs them, which takes graders the converter doesn't.
+  if (repoSettings(root).profile === 'sidecut')
+    for (const p of readCases(root).problems)
+      report.add(
+        'EVAL_CASE',
+        p.where,
+        undefined,
+        p.message,
+        'Fix the case at its source (evals-source.json says where), or here if the repo owns it.',
+      );
   if (cases.length > 0 && !hasNegative) {
     report.add(
       'EVAL_MISSING',

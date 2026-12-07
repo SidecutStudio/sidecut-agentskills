@@ -6,12 +6,12 @@ import {
   cpSync,
   existsSync as existsSync3,
   mkdirSync as mkdirSync3,
-  mkdtempSync,
+  mkdtempSync as mkdtempSync2,
   readdirSync as readdirSync3,
   readFileSync as readFileSync3,
   rmSync
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir as tmpdir2 } from "node:os";
 import { join as join4, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
@@ -62,10 +62,33 @@ function frontmatter(text) {
   const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text);
   if (!m) return null;
   const data = {};
+  let list = null;
   for (const line of (m[1] ?? "").split(/\r?\n/)) {
     if (/^\s*(#|$)/.test(line)) continue;
+    const item = /^\s+-\s*(.*)$/.exec(line);
+    if (item && list) {
+      try {
+        list.push(scalar(item[1] ?? ""));
+      } catch (e) {
+        return { data, body: "", error: `a list item can't be read: ${e.message}` };
+      }
+      continue;
+    }
     const i = line.indexOf(":");
-    if (i > 0 && !/^\s/.test(line)) data[line.slice(0, i).trim()] = scalar(line.slice(i + 1));
+    if (i <= 0 || /^\s/.test(line)) continue;
+    const key = line.slice(0, i).trim();
+    const raw = line.slice(i + 1);
+    list = null;
+    if (!raw.trim()) {
+      list = [];
+      data[key] = list;
+      continue;
+    }
+    try {
+      data[key] = scalar(raw);
+    } catch (e) {
+      return { data, body: "", error: `${key} can't be read: ${e.message}` };
+    }
   }
   return { data, body: (m[2] ?? "").trim() };
 }
@@ -83,7 +106,7 @@ function validRegex(p, flags = "") {
   }
 }
 function skillFor(match) {
-  const literal = match.replace(/^"skill"\\s\*:\\s\*"/, "").replace(/"$/, "").replace(/\\(.)/g, "$1");
+  const literal = match.replace(/^"skill"(\\s\*)?:(\\s\*)?"/, "").replace(/"$/, "").replace(/\\(.)/g, "$1");
   if (/[\\^$*+?()[\]{}|]/.test(literal)) return null;
   const name2 = literal.endsWith(":") ? `${literal}stand-in` : literal;
   try {
@@ -177,7 +200,15 @@ function readCases(root2) {
     const promptFile = join(dir, "prompt.md");
     if (!existsSync(promptFile)) continue;
     const prompt = frontmatter(readFileSync(promptFile, "utf8"));
-    if (!prompt) continue;
+    if (!prompt) {
+      if (readFileSync(promptFile, "utf8").startsWith("---"))
+        problems.push({ where, message: "prompt.md's frontmatter has no closing ---." });
+      continue;
+    }
+    if (prompt.error) {
+      problems.push({ where: `${where}/prompt.md`, message: `Frontmatter: ${prompt.error}.` });
+      continue;
+    }
     const before = problems.length;
     const d = prompt.data;
     const tags = Array.isArray(d.tags) ? d.tags.map(String) : [];
@@ -190,14 +221,14 @@ function readCases(root2) {
       problems.push({ where, message: "max_turns must be a number from 1." });
     if (!prompt.body)
       problems.push({ where, message: "prompt.md has no request after its frontmatter." });
-    let scaffold2;
+    let scaffold;
     const overlay = join(dir, "case.yaml");
     if (existsSync(overlay)) {
-      scaffold2 = scaffoldOf(readFileSync(overlay, "utf8"));
-      if (scaffold2 && !existsSync(join(dir, scaffold2)))
+      scaffold = scaffoldOf(readFileSync(overlay, "utf8"));
+      if (scaffold && !existsSync(join(dir, scaffold)))
         problems.push({
           where: `${where}/case.yaml`,
-          message: `scaffold_script ${scaffold2} doesn't exist.`
+          message: `scaffold_script ${scaffold} doesn't exist.`
         });
     }
     const graders = [];
@@ -206,8 +237,11 @@ function readCases(root2) {
     for (const f of files) {
       const gwhere = `${where}/graders/${f}`;
       const g = frontmatter(readFileSync(join(gdir, f), "utf8"));
-      if (!g) {
-        problems.push({ where: gwhere, message: "Grader has no frontmatter." });
+      if (!g || g.error) {
+        problems.push({
+          where: gwhere,
+          message: g?.error ? `Frontmatter: ${g.error}.` : "Grader has no frontmatter."
+        });
         continue;
       }
       const grader = readGrader(g.data, f.replace(/\.md$/, ""), gwhere, problems);
@@ -227,7 +261,7 @@ function readCases(root2) {
       runs,
       ...typeof maxTurns === "number" ? { maxTurns } : {},
       allowedTools: allowed,
-      ...scaffold2 ? { scaffold: scaffold2 } : {},
+      ...scaffold ? { scaffold } : {},
       graders
     });
   }
@@ -236,20 +270,29 @@ function readCases(root2) {
 
 // src/server/eval/definition.ts
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join as join2 } from "node:path";
 var AGENTS = ["claude", "codex", "agy"];
 var CHECKS = String.raw`// Written by sidecut-eval. Each grader's check, from the cell Agent Issue recorded.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 
 const verdict = (pass, reason) => ({ pass, score: pass ? 1 : 0, reason });
 
-export const toolUsed = ({ tool, match, min, max }) => (_output, context) => {
+// Claude Code records each skill as a Skill tool call. Codex and agy have no Skill tool: Agent Issue
+// records the skills they read in skillsUsed, by folder name, so those count as the plugin's skill.
+export const toolUsed = ({ tool, match, min, max, plugin }) => (_output, context) => {
   const re = new RegExp(match);
-  const n = (context.toolCalls ?? []).filter(
-    (c) => c.name === tool && !c.isError && re.test(JSON.stringify(c.input ?? {})),
-  ).length;
+  const calls = (context.toolCalls ?? []).filter((c) => c.name === tool && !c.isError);
+  const inputs = calls.length
+    ? calls.map((c) => c.input ?? {})
+    : tool === 'Skill'
+      ? (context.skillsUsed ?? [])
+          .filter((s) => !s.isError)
+          .map((s) => ({ skill: s.name.includes(':') || !plugin ? s.name : plugin + ':' + s.name }))
+      : [];
+  const n = inputs.filter((input) => re.test(JSON.stringify(input))).length;
   const want = max === undefined ? 'at least ' + min : min === max ? 'exactly ' + min : min + ' to ' + max;
   return verdict(n >= min && (max === undefined || n <= max), tool + ' input matched ' + JSON.stringify(match) + ' ' + n + ' time(s), wanted ' + want);
 };
@@ -259,7 +302,7 @@ export const regex = ({ pattern, flags, contains, file }) => (output, context) =
   if (file) {
     if (!context.workspace) return verdict(false, 'No folder was recorded, so ' + file + " can't be read");
     const path = join(context.workspace, file);
-    if (!existsSync(path)) return verdict(!contains, file + " doesn't exist");
+    if (!existsSync(path)) return verdict(false, file + " doesn't exist");
     text = readFileSync(path, 'utf8');
   }
   const hit = new RegExp(pattern, flags).test(text);
@@ -271,7 +314,10 @@ const globRe = (glob) => {
   let s = '';
   for (let i = 0; i < glob.length; i++) {
     const ch = glob[i];
-    if (ch === '*' && glob[i + 1] === '*') {
+    if (ch === '*' && glob[i + 1] === '*' && glob[i + 2] === '/') {
+      s += '(?:.*/)?';
+      i += 2;
+    } else if (ch === '*' && glob[i + 1] === '*') {
       s += '.*';
       i++;
     } else if (ch === '*') s += '[^/]*';
@@ -284,8 +330,9 @@ const globRe = (glob) => {
 export const fileExists = ({ path, exists }) => (_output, context) => {
   if (!context.workspace) return verdict(false, 'No folder was recorded, so ' + path + " can't be looked for");
   const re = globRe(path);
-  const found = readdirSync(context.workspace, { recursive: true })
-    .map((f) => String(f).split('\\').join('/'))
+  const found = readdirSync(context.workspace, { recursive: true, withFileTypes: true })
+    .filter((d) => d.isFile())
+    .map((d) => relative(context.workspace, join(d.parentPath, d.name)).split('\\').join('/'))
     .filter((f) => !f.startsWith('.git/') && !f.startsWith('.agents/'))
     .some((f) => re.test(f));
   return verdict(found === exists, (found ? 'Found ' : 'No file matches ') + path);
@@ -310,21 +357,21 @@ out({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text',
 out({ type: 'result', subtype: 'success', is_error: false, num_turns: skills.length + 1, duration_ms: 1, usage: { input_tokens: 0, output_tokens: 0 }, result: text });
 `;
 var safe = (s) => s.replace(/[^\w.-]+/g, "-");
-function checkCall(g) {
+function checkCall(g, plugin) {
   if (g.kind === "tool_used")
-    return `toolUsed(${JSON.stringify({ tool: g.tool, match: g.match, min: g.min, max: g.max })})`;
+    return `toolUsed(${JSON.stringify({ tool: g.tool, match: g.match, min: g.min, max: g.max, plugin })})`;
   if (g.kind === "regex")
     return `regex(${JSON.stringify({ pattern: g.pattern, flags: g.flags, contains: g.contains, file: g.file })})`;
   return `fileExists(${JSON.stringify({ path: g.path, exists: g.exists })})`;
 }
-function assertion(out, c, g) {
+function assertion(out, plugin, c, g) {
   const file = `checks/${safe(c.name)}--${safe(g.name)}.mjs`;
   const fn = g.kind === "tool_used" ? "toolUsed" : g.kind === "regex" ? "regex" : "fileExists";
   writeFileSync(
     join2(out, file),
     `import { ${fn} } from '../checks.mjs';
 
-export default ${checkCall(g)};
+export default ${checkCall(g, plugin)};
 `
   );
   return { type: "script", metric: g.name, value: `./${file}` };
@@ -344,7 +391,7 @@ function writeFree(out, plugin, cases) {
   const standins = {};
   let agentOnly = 0;
   const tests = cases.map((c) => {
-    const good = /* @__PURE__ */ new Set();
+    const good = /* @__PURE__ */ new Map();
     const bad = /* @__PURE__ */ new Set();
     const assert = [];
     for (const g of c.graders) {
@@ -353,10 +400,17 @@ function writeFree(out, plugin, cases) {
         continue;
       }
       const skill = skillName(g);
-      (g.min >= 1 ? good : bad).add(skill);
-      assert.push(assertion(out, c, g));
+      if (g.min >= 1) {
+        good.set(skill, Math.max(good.get(skill) ?? 0, g.min));
+        const owner = skill.includes(":") ? skill.slice(0, skill.indexOf(":")) : plugin;
+        bad.add(`${owner}:stand-in-other-skill`);
+      } else bad.add(skill);
+      assert.push(assertion(out, plugin, c, g));
     }
-    standins[c.name] = { good: [...good], bad: [...bad] };
+    standins[c.name] = {
+      good: [...good].flatMap(([skill, n]) => Array(n).fill(skill)),
+      bad: [...bad]
+    };
     return test(c, assert);
   });
   writeFileSync(join2(out, "standins.json"), `${JSON.stringify(standins, null, 2)}
@@ -379,7 +433,7 @@ function writeFree(out, plugin, cases) {
   const file = join2(out, "free.yaml");
   writeFileSync(file, `${JSON.stringify(def, null, 2)}
 `);
-  return { file, label: "free", cells: tests.length * 2, agentOnly };
+  return { file, label: "free", cells: tests.length * 2, repeat: 1, agentOnly };
 }
 function skillName(g) {
   const name2 = skillFor(g.match);
@@ -399,13 +453,24 @@ function groups(cases) {
   }
   return [...by.values()];
 }
-function scaffold(out, c) {
-  const dir = join2(out, "folders", safe(c.name));
-  mkdirSync(dir, { recursive: true });
-  const r = spawnSync("bash", [join2(c.dir, c.scaffold)], { cwd: dir, encoding: "utf8" });
-  if (r.status !== 0)
-    throw new Error(`${c.name}'s ${c.scaffold} failed: ${(r.stderr || r.stdout || "").trim()}`);
-  return dir;
+function buildScaffolds(cases) {
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([k]) => !k.startsWith("GIT_") && !/KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL/i.test(k)
+    )
+  );
+  const base = mkdtempSync(join2(tmpdir(), "eval-folders-"));
+  const folders = /* @__PURE__ */ new Map();
+  for (const c of cases) {
+    if (!c.scaffold) continue;
+    const dir = join2(base, safe(c.name));
+    mkdirSync(dir, { recursive: true });
+    const r = spawnSync("bash", [join2(c.dir, c.scaffold)], { cwd: dir, env, encoding: "utf8" });
+    if (r.status !== 0)
+      throw new Error(`${c.name}'s ${c.scaffold} failed: ${(r.stderr || r.stdout || "").trim()}`);
+    folders.set(c.name, dir);
+  }
+  return folders;
 }
 function agentVariant(agent, tier, plugin, c, folder) {
   const common = {
@@ -442,12 +507,12 @@ function agentVariant(agent, tier, plugin, c, folder) {
     sandbox: true
   };
 }
-function writeAgents(out, plugin, pluginDir2, cases, agents, tier) {
+function writeAgents(out, plugin, pluginDir2, cases, agents, tier, folders = /* @__PURE__ */ new Map()) {
   prepare(out);
   const written = [];
   groups(cases).forEach((group, i) => {
     const first = group[0];
-    const folder = first.scaffold ? scaffold(out, first) : void 0;
+    const folder = folders.get(first.name);
     const arms = [
       { name: "with", plugin: pluginDir2, agents, keep: () => true },
       ...agents.includes("claude") ? [
@@ -463,7 +528,7 @@ function writeAgents(out, plugin, pluginDir2, cases, agents, tier) {
       const tests = group.map(
         (c) => test(
           c,
-          c.graders.filter(arm.keep).map((g) => assertion(out, c, g))
+          c.graders.filter(arm.keep).map((g) => assertion(out, plugin, c, g))
         )
       ).filter((t) => t.assert.length);
       if (!tests.length) continue;
@@ -477,7 +542,12 @@ function writeAgents(out, plugin, pluginDir2, cases, agents, tier) {
       const file = join2(out, `${label}.yaml`);
       writeFileSync(file, `${JSON.stringify(def, null, 2)}
 `);
-      written.push({ file, label, cells: tests.length * arm.agents.length * first.runs });
+      written.push({
+        file,
+        label,
+        cells: tests.length * arm.agents.length * first.runs,
+        repeat: first.runs
+      });
     }
   });
   return written;
@@ -720,61 +790,56 @@ function namespaceInRepo(root2) {
 }
 
 // scripts/sidecut-eval.ts
-var usage = `Usage: sidecut-eval [<repo>] [--auth login|api-key] [--agents claude,codex,agy] [--smoke]
-                    [--runner agent-issue|claude] [--dry-run]
+var usage = `Usage: sidecut-eval [<repo>] [--auth login|api-key] [--agents claude,codex,agy] [--case <glob>]
+                    [--smoke] [--dry-run] [--runner agent-issue|claude]
 
 Runs the repo's evals/ cases. With the Sidecut profile they run in Agent Issue; otherwise, and with
---runner claude, in Claude Code's own plugin eval (which uses model credits).
+--runner claude, in Claude Code's own plugin eval, which uses model credits and takes its own options
+(such as --case and --ablation) after the repo.
 
-  (no flags)   free: a good and a bad stand-in prove every case's graders. No model, no network.
+  (no flags)   free: a good and a bad stand-in prove every case's tool_used graders. No model.
   --auth       also run agent cells: login (each agent's signed-in plan, which counts toward its
                limits) or api-key (billed per token). Without --agents it means Claude Code.
   --agents     which agents, separated by commas: claude (with and without the plugin), codex, agy.
                Needs --auth.
-  --smoke      run only the first case on each agent definition, as a check before a full run
+  --case       only the cases whose folder name matches the glob, such as "home-*"
+  --smoke      run only the first case of each agent definition, as a check before a full run
   --dry-run    write the definitions and print what would run, starting nothing
-  --runner     agent-issue or claude. claude is Claude Code's plugin eval, kept for one release in
-               the Sidecut profile; extra arguments after -- go to it
+  --runner     agent-issue or claude. claude is kept for one release in the Sidecut profile
 
 The free run always comes first, and agent cells start only when it shows every grader can pass and
-fail. A login cell that hits its plan's limit stops there; it never moves onto a key.`;
-var argv = process.argv.slice(2);
-var split = argv.indexOf("--");
-var { positionals, values } = parseArgs({
-  args: split >= 0 ? argv.slice(0, split) : argv,
-  allowPositionals: true,
-  options: {
-    auth: { type: "string" },
-    agents: { type: "string" },
-    smoke: { type: "boolean" },
-    "dry-run": { type: "boolean" },
-    runner: { type: "string" },
-    help: { type: "boolean" }
-  }
-});
-var passThrough = split >= 0 ? argv.slice(split + 1) : [];
-if (values.help) {
-  console.log(usage);
-  process.exit(0);
-}
+fail. A login cell that hits its plan's limit stops the batch there; it never moves onto a key.`;
 var fail = (message) => {
   console.error(`sidecut-eval: ${message}`);
   process.exit(1);
 };
-var root = resolve(positionals[0] ?? ".");
+var argv = process.argv.slice(2);
+if (argv.includes("--help") || argv.includes("-h")) {
+  console.log(usage);
+  process.exit(0);
+}
+var rootArg = argv[0] && !argv[0].startsWith("-") ? argv[0] : void 0;
+var rest = rootArg ? argv.slice(1) : argv;
+var root = resolve(rootArg ?? ".");
+var at = rest.indexOf("--runner");
+var runnerArg = at >= 0 ? rest[at + 1] : rest.find((a) => a.startsWith("--runner="))?.slice(9);
+var others = rest.filter(
+  (a, i) => !(i === at || at >= 0 && i === at + 1 || a.startsWith("--runner="))
+);
 var plugins = existsSync3(join4(root, "plugins")) ? readdirSync3(join4(root, "plugins")).filter(
   (f) => existsSync3(join4(root, "plugins", f, ".claude-plugin", "plugin.json"))
 ) : [];
 if (plugins.length !== 1) fail(`Expected one plugin in plugins/, found ${plugins.length}.`);
 var name = plugins[0];
 var pluginDir = join4(root, "plugins", name);
-var stamp = (/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-");
-var output = join4(root, "eval-results", stamp);
+var output = join4(root, "eval-results", (/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-"));
 var profile = repoSettings(root).profile;
-var runner = values.runner ?? (profile === "sidecut" ? "agent-issue" : "claude");
+var runner = runnerArg ?? (profile === "sidecut" ? "agent-issue" : "claude");
 if (runner !== "agent-issue" && runner !== "claude") fail("--runner takes agent-issue or claude.");
-if (runner === "claude") {
-  if (values.auth || values.agents || values.smoke)
+function runClaude(args) {
+  const dry = args.includes("--dry-run");
+  const passThrough = args.filter((a) => a !== "--dry-run");
+  if (passThrough.some((a) => /^--(auth|agents|smoke)(=|$)/.test(a)))
     fail("--auth, --agents and --smoke are for --runner agent-issue.");
   if (passThrough.some((a) => ["--publish", "--publish-report"].includes(a.split("=")[0] ?? "")))
     fail("Development evals are not published.");
@@ -782,8 +847,12 @@ if (runner === "claude") {
     console.error(
       "sidecut-eval: --runner claude is kept for this release only; the next one runs Agent Issue alone."
     );
+  if (dry) {
+    console.log(`Would run: claude plugin eval <staged ${name}> ${passThrough.join(" ")}`.trim());
+    return;
+  }
   mkdirSync3(output, { recursive: true });
-  const temporary = mkdtempSync(join4(tmpdir(), "eval-"));
+  const temporary = mkdtempSync2(join4(tmpdir2(), "eval-"));
   try {
     const staged = join4(temporary, name);
     cpSync(pluginDir, staged, { recursive: true });
@@ -806,61 +875,104 @@ if (runner === "claude") {
       ],
       { cwd: root, stdio: "inherit" }
     );
-    if (r.error) throw r.error;
+    if (r.error) fail(`claude didn't start (${r.error.message}).`);
     process.exitCode = r.status ?? 1;
   } finally {
     rmSync(temporary, { recursive: true, force: true });
   }
-} else {
-  if (passThrough.length) fail("Arguments after -- are for --runner claude.");
+}
+var globRe = (glob) => new RegExp(
+  `^${glob.split("*").map((p) => p.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`
+);
+var results = (file) => existsSync3(file) ? JSON.parse(readFileSync3(file, "utf8")).results : [];
+function freeProblems(got) {
+  const wrong = [];
+  const why = (r) => r.status === "ERROR" ? `errored (${r.error ?? "no reason"})` : "";
+  for (const r of got) {
+    if (r.variant === "good-stand-in" && r.status !== "PASS")
+      wrong.push(`${r.test}: the good stand-in ${why(r) || "failed"}`);
+    if (r.variant === "bad-stand-in") {
+      if (r.status !== "FAIL") wrong.push(`${r.test}: the bad stand-in ${why(r) || "passed"}`);
+      for (const a of r.assertions)
+        if (a.pass || a.error)
+          wrong.push(
+            `${r.test}: ${a.metric ?? "a grader"} ${a.error ? "couldn't run" : "passed"} on the bad stand-in, so it can't tell right from wrong`
+          );
+    }
+  }
+  if (!got.length) wrong.push("the free run saved no results");
+  return wrong;
+}
+function runAgentIssue(args) {
+  let values = {};
+  try {
+    ({ values } = parseArgs({
+      args,
+      options: {
+        auth: { type: "string" },
+        agents: { type: "string" },
+        case: { type: "string" },
+        smoke: { type: "boolean" },
+        "dry-run": { type: "boolean" }
+      }
+    }));
+  } catch (e) {
+    fail(`${e.message}. Options such as --ablation are for --runner claude.`);
+  }
   const tier = values.auth;
   if (tier !== void 0 && tier !== "login" && tier !== "api-key")
     fail("--auth takes login (your plan) or api-key (billed per token).");
   if (values.agents && !tier)
     fail("Agent cells spend: add --auth login (your plan) or --auth api-key (billed per token).");
-  const agents = (values.agents ?? (tier ? "claude" : "")).split(",").map((a) => a.trim()).filter(Boolean);
+  const agents = String(values.agents ?? (tier ? "claude" : "")).split(",").map((a) => a.trim()).filter(Boolean);
   for (const a of agents)
     if (!AGENTS.includes(a)) fail(`--agents takes claude, codex and agy, got ${a}.`);
-  const { cases, problems } = readCases(root);
-  if (problems.length) {
-    for (const p of problems) console.error(`${p.where}: ${p.message}`);
+  const read = readCases(root);
+  if (read.problems.length) {
+    for (const p of read.problems) console.error(`${p.where}: ${p.message}`);
     fail(
-      `${problems.length} eval case problem${problems.length === 1 ? "" : "s"} (EVAL_CASE). Fix them, then run again.`
+      `${read.problems.length} eval case problem${read.problems.length === 1 ? "" : "s"} (EVAL_CASE). Fix them, then run again.`
     );
   }
-  if (!cases.length) fail("No eval cases in evals/.");
+  const only = values.case ? globRe(String(values.case)) : null;
+  const cases = only ? read.cases.filter((c) => only.test(c.name)) : read.cases;
+  if (!cases.length)
+    fail(only ? `No case matches --case ${values.case}.` : "No eval cases in evals/.");
   mkdirSync3(output, { recursive: true });
   const commit = spawnSync3("git", ["-C", root, "rev-parse", "--short", "HEAD"], {
     encoding: "utf8"
   });
-  const at = commit.status === 0 ? ` at ${commit.stdout.trim()}` : "";
-  const free = writeFree(join4(output, "free"), name, cases);
-  const paid = tier ? writeAgents(
+  const commitNote = commit.status === 0 ? ` at ${commit.stdout.trim()}` : "";
+  const paidPlan = (folders2) => tier ? writeAgents(
     join4(output, "agents"),
     name,
     pluginDir,
     cases,
     agents,
-    tier
+    tier,
+    folders2
   ) : [];
+  const free = writeFree(join4(output, "free"), name, cases);
   console.log(
     `${cases.length} cases. Free: ${free.cells} stand-in cells${free.agentOnly ? ` (${free.agentOnly} graders read a reply or a folder, so only agents run them)` : ""}.`
   );
-  for (const w of paid)
-    console.log(
-      `${tier}: ${values.smoke ? "first case of " : ""}${w.label}, ${w.cells} agent cells (${w.file}).`
-    );
-  if (values["dry-run"]) process.exit(0);
+  if (values["dry-run"]) {
+    for (const w of paidPlan())
+      console.log(
+        `${tier}: ${values.smoke ? "first case of " : ""}${w.label}, ${w.cells} agent cells (${w.file}).`
+      );
+    return;
+  }
   const bin = process.env.AGENT_ISSUE_BIN || "agent-issue";
-  const agentIssue = (args) => {
-    const r = spawnSync3(bin, args, { cwd: root, stdio: ["ignore", "inherit", "inherit"] });
+  const agentIssue = (runArgs) => {
+    const r = spawnSync3(bin, runArgs, { cwd: root, stdio: ["ignore", "inherit", "inherit"] });
     if (r.error)
       fail(
         `${bin} didn't start (${r.error.code ?? r.error.message}). Install Agent Issue so agent-issue is on your PATH, or set AGENT_ISSUE_BIN. Nothing ran, and nothing falls back to a paid run.`
       );
     return r.status ?? 1;
   };
-  const results = join4(output, "free-results.json");
+  const freeOut = join4(output, "free-results.json");
   const freeCode = agentIssue([
     "run",
     "--config",
@@ -868,36 +980,36 @@ if (runner === "claude") {
     "--no-progress",
     "--no-table",
     "--output",
-    results,
+    freeOut,
     "--description",
-    `${name} evals: free stand-ins${at}`
+    `${name} evals: free stand-ins${commitNote}`
   ]);
   if (freeCode !== 0 && freeCode !== 100) fail(`agent-issue exited ${freeCode} on the free run.`);
-  const got = JSON.parse(readFileSync3(results, "utf8")).results;
-  const wrong = [];
-  for (const r of got) {
-    if (r.variant === "good-stand-in" && r.status !== "PASS")
-      wrong.push(`${r.test}: the good stand-in ${r.status === "ERROR" ? "errored" : "failed"}`);
-    if (r.variant === "bad-stand-in") {
-      for (const a of r.assertions)
-        if (a.pass)
-          wrong.push(
-            `${r.test}: ${a.metric ?? "a grader"} passed on the bad stand-in, so it can't tell`
-          );
-    }
-  }
+  const got = results(freeOut);
+  const wrong = freeProblems(got);
   if (wrong.length) {
     for (const w of wrong) console.error(w);
     fail(
-      `The free run found ${wrong.length} grader${wrong.length === 1 ? "" : "s"} that can't tell right from wrong${paid.length ? ", so no agent cell started" : ""}.`
+      `The free run found ${wrong.length} problem${wrong.length === 1 ? "" : "s"}${tier ? ", so no agent cell started" : ""}.`
     );
   }
   console.log(
     `Free: every grader passed on the good stand-in and failed on the bad one (${got.length} cells).`
   );
+  if (!tier) return;
+  let folders = /* @__PURE__ */ new Map();
+  try {
+    folders = buildScaffolds(cases);
+  } catch (e) {
+    fail(e.message);
+  }
+  const paid = paidPlan(folders);
   let code = 0;
   for (const [i, w] of paid.entries()) {
     const saved = join4(output, `${w.label}-results.json`);
+    console.log(
+      `${tier}: ${values.smoke ? "first case of " : ""}${w.label}, ${w.cells} agent cells.`
+    );
     const c = agentIssue([
       "run",
       "--config",
@@ -907,22 +1019,25 @@ if (runner === "claude") {
       "--no-progress",
       "--output",
       saved,
+      ...w.repeat > 1 ? ["--repeat", String(w.repeat)] : [],
       ...values.smoke ? ["--filter-first-n", "1"] : [],
       "--description",
-      `${name} evals: ${tier} ${w.label}${at}`
+      `${name} evals: ${tier} ${w.label}${commitNote}`
     ]);
     if (c !== 0 && c !== 100)
       fail(`agent-issue exited ${c} on ${w.label}; the runs after it didn't start.`);
     if (c === 100) code = 100;
-    const limited = existsSync3(saved) ? JSON.parse(readFileSync3(saved, "utf8")).results.some(
+    const limited = results(saved).some(
       (r) => r.status === "ERROR" && /rate.?limit|quota|usage limit|too many requests/i.test(r.error ?? "")
-    ) : false;
+    );
     if (limited) {
-      const rest = paid.slice(i + 1).map((x) => x.label);
+      const left = paid.slice(i + 1).map((x) => x.label);
       fail(
-        `${w.label} hit a usage limit, so the batch stopped there.${rest.length ? ` Not started: ${rest.join(", ")}.` : ""} Rerun its errors with agent-issue rerun once the limit resets.`
+        `${w.label} hit a usage limit, so the batch stopped there.${left.length ? ` Not started: ${left.join(", ")}.` : ""} Rerun its errors with agent-issue rerun once the limit resets.`
       );
     }
   }
   process.exitCode = code;
 }
+if (runner === "claude") runClaude(others);
+else runAgentIssue(others);

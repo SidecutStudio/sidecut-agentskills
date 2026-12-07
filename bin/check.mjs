@@ -4109,10 +4109,33 @@ function frontmatter(text) {
   const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text);
   if (!m) return null;
   const data = {};
+  let list = null;
   for (const line of (m[1] ?? "").split(/\r?\n/)) {
     if (/^\s*(#|$)/.test(line)) continue;
+    const item = /^\s+-\s*(.*)$/.exec(line);
+    if (item && list) {
+      try {
+        list.push(scalar(item[1] ?? ""));
+      } catch (e) {
+        return { data, body: "", error: `a list item can't be read: ${e.message}` };
+      }
+      continue;
+    }
     const i = line.indexOf(":");
-    if (i > 0 && !/^\s/.test(line)) data[line.slice(0, i).trim()] = scalar(line.slice(i + 1));
+    if (i <= 0 || /^\s/.test(line)) continue;
+    const key = line.slice(0, i).trim();
+    const raw = line.slice(i + 1);
+    list = null;
+    if (!raw.trim()) {
+      list = [];
+      data[key] = list;
+      continue;
+    }
+    try {
+      data[key] = scalar(raw);
+    } catch (e) {
+      return { data, body: "", error: `${key} can't be read: ${e.message}` };
+    }
   }
   return { data, body: (m[2] ?? "").trim() };
 }
@@ -4130,7 +4153,7 @@ function validRegex(p, flags = "") {
   }
 }
 function skillFor(match) {
-  const literal = match.replace(/^"skill"\\s\*:\\s\*"/, "").replace(/"$/, "").replace(/\\(.)/g, "$1");
+  const literal = match.replace(/^"skill"(\\s\*)?:(\\s\*)?"/, "").replace(/"$/, "").replace(/\\(.)/g, "$1");
   if (/[\\^$*+?()[\]{}|]/.test(literal)) return null;
   const name = literal.endsWith(":") ? `${literal}stand-in` : literal;
   try {
@@ -4224,7 +4247,15 @@ function readCases(root2) {
     const promptFile = join14(dir, "prompt.md");
     if (!existsSync13(promptFile)) continue;
     const prompt = frontmatter(readFileSync12(promptFile, "utf8"));
-    if (!prompt) continue;
+    if (!prompt) {
+      if (readFileSync12(promptFile, "utf8").startsWith("---"))
+        problems.push({ where: where2, message: "prompt.md's frontmatter has no closing ---." });
+      continue;
+    }
+    if (prompt.error) {
+      problems.push({ where: `${where2}/prompt.md`, message: `Frontmatter: ${prompt.error}.` });
+      continue;
+    }
     const before = problems.length;
     const d = prompt.data;
     const tags = Array.isArray(d.tags) ? d.tags.map(String) : [];
@@ -4253,8 +4284,11 @@ function readCases(root2) {
     for (const f of files) {
       const gwhere = `${where2}/graders/${f}`;
       const g = frontmatter(readFileSync12(join14(gdir, f), "utf8"));
-      if (!g) {
-        problems.push({ where: gwhere, message: "Grader has no frontmatter." });
+      if (!g || g.error) {
+        problems.push({
+          where: gwhere,
+          message: g?.error ? `Frontmatter: ${g.error}.` : "Grader has no frontmatter."
+        });
         continue;
       }
       const grader = readGrader(g.data, f.replace(/\.md$/, ""), gwhere, problems);
@@ -6142,14 +6176,15 @@ function checkEvals(skills, root2, report2) {
       );
     }
   }
-  for (const p of readCases(root2).problems)
-    report2.add(
-      "EVAL_CASE",
-      p.where,
-      void 0,
-      p.message,
-      "Fix the case at its source (evals-source.json says where), or here if the repo owns it."
-    );
+  if (repoSettings(root2).profile === "sidecut")
+    for (const p of readCases(root2).problems)
+      report2.add(
+        "EVAL_CASE",
+        p.where,
+        void 0,
+        p.message,
+        "Fix the case at its source (evals-source.json says where), or here if the repo owns it."
+      );
   if (cases.length > 0 && !hasNegative) {
     report2.add(
       "EVAL_MISSING",

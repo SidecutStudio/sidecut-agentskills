@@ -1,11 +1,19 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterAll, expect, test } from 'vitest';
 import { frontmatter, readCases, skillFor } from '../src/server/eval/cases.ts';
-import { writeAgents, writeFree } from '../src/server/eval/definition.ts';
+import { buildScaffolds, writeAgents, writeFree } from '../src/server/eval/definition.ts';
 
 const temps: string[] = [];
 afterAll(() => {
@@ -135,8 +143,8 @@ test('the free definition proves each tool grader with a good and a bad stand-in
     'bad-stand-in:none',
   ]);
   expect(JSON.parse(readFileSync(join(out, 'standins.json'), 'utf8'))).toEqual({
-    'demo-status-trigger': { good: ['demo:demo-status'], bad: [] },
-    'demo-write-readme': { good: ['demo:demo-write'], bad: [] },
+    'demo-status-trigger': { good: ['demo:demo-status'], bad: ['demo:stand-in-other-skill'] },
+    'demo-write-readme': { good: ['demo:demo-write'], bad: ['demo:stand-in-other-skill'] },
     'negative-other': { good: [], bad: ['demo:demo-status'] },
   });
   // The stand-in prints Claude Code's stream with the skill call the map names.
@@ -181,13 +189,15 @@ test('the checks apply tool_used, regex and file_exists the way the plugin eval 
 test('agent definitions: every agent with the plugin, Claude Code without it on both-arm graders only', () => {
   const root = repo();
   const out = join(temp(), 'agents');
+  const cases = readCases(root).cases;
   const written = writeAgents(
     out,
     'demo',
     join(root, 'plugins', 'demo'),
-    readCases(root).cases,
+    cases,
     ['claude', 'agy'],
     'login',
+    buildScaffolds(cases),
   );
   const defs = written.map((w) => ({
     label: w.label,
@@ -243,4 +253,175 @@ test('sidecut-eval refuses a case Agent Issue cannot run, and keeps the plugin e
   const plain = repo('');
   const p = cli(plain, ['--auth', 'login']);
   expect(p.stderr).toMatch(/--auth, --agents and --smoke are for --runner agent-issue/);
+});
+
+/** A stand-in agent-issue: records its arguments and writes the --output results a run would. */
+function fakeAgentIssue(dir: string) {
+  const bin = join(dir, 'agent-issue');
+  writeFileSync(
+    bin,
+    `#!/usr/bin/env node
+const { appendFileSync, readFileSync, writeFileSync } = require('node:fs');
+const a = process.argv.slice(2);
+appendFileSync(process.env.FAKE_LOG, JSON.stringify(a) + '\\n');
+const def = JSON.parse(readFileSync(a[a.indexOf('--config') + 1], 'utf8'));
+const results = [];
+for (const t of def.tests)
+  for (const v of def.variants) {
+    const good = v.label.startsWith('good');
+    const limited = !v.label.endsWith('stand-in') && process.env.FAKE_LIMIT;
+    const bad = v.label.startsWith('bad');
+    results.push({
+      variant: v.label,
+      test: t.description,
+      status: limited ? 'ERROR' : bad ? (process.env.FAKE_BAD_ERROR ? 'ERROR' : 'FAIL') : 'PASS',
+      ...(limited ? { error: 'Rate limit reached' } : {}),
+      assertions: t.assert.map((x, i) => ({ metric: x.metric, pass: good || (!bad && !limited) || (!!process.env.FAKE_BAD_PASS && i === 0) })),
+    });
+  }
+writeFileSync(a[a.indexOf('--output') + 1], JSON.stringify({ results }));
+process.exit(results.every((r) => r.status === 'PASS') ? 0 : 100);
+`,
+  );
+  chmodSync(bin, 0o755);
+  return bin;
+}
+
+test('sidecut-eval reads the free run: a clean split exits 0, a grader the bad stand-in passes stops the paid run', () => {
+  const root = repo();
+  const dir = temp();
+  const log = join(dir, 'log');
+  const env = { AGENT_ISSUE_BIN: fakeAgentIssue(dir), FAKE_LOG: log };
+  const ok = cli(root, [], env);
+  expect(ok.status, ok.stderr).toBe(0);
+  expect(ok.stdout).toMatch(/Free: every grader passed on the good stand-in/);
+  const leaky = cli(root, ['--auth', 'login'], { ...env, FAKE_BAD_PASS: '1' });
+  expect(leaky.status).toBe(1);
+  expect(leaky.stderr).toMatch(/passed on the bad stand-in, so it can't tell/);
+  expect(leaky.stderr).toMatch(/so no agent cell started/);
+  const errored = cli(root, [], { ...env, FAKE_BAD_ERROR: '1' });
+  expect(errored.stderr).toMatch(/the bad stand-in errored/);
+  // Only free runs reached agent-issue, and none of them named a tier.
+  const calls = readFileSync(log, 'utf8')
+    .trim()
+    .split('\n')
+    .map((l) => JSON.parse(l) as string[]);
+  expect(calls.every((c) => !c.includes('--auth'))).toBe(true);
+});
+
+test('sidecut-eval runs agent definitions with the tier and repeats, and stops the batch at a usage limit', () => {
+  const root = repo();
+  put(
+    root,
+    'evals/demo-status-trigger/prompt.md',
+    '---\ntags: [trigger]\nruns: 3\nmax_turns: 6\nallowed_tools: [Read, Skill]\n---\nIs the demo plugin connected?\n',
+  );
+  const dir = temp();
+  const log = join(dir, 'log');
+  const env = { AGENT_ISSUE_BIN: fakeAgentIssue(dir), FAKE_LOG: log };
+  const r = cli(root, ['--auth', 'login', '--case', 'demo-*'], env);
+  expect(r.status, r.stderr).toBe(0);
+  const calls = readFileSync(log, 'utf8')
+    .trim()
+    .split('\n')
+    .map((l) => JSON.parse(l) as string[]);
+  const paid = calls.filter((c) => c.includes('--auth'));
+  expect(paid.length).toBeGreaterThan(0);
+  expect(paid.every((c) => c[c.indexOf('--auth') + 1] === 'login')).toBe(true);
+  expect(paid.some((c) => c[c.indexOf('--repeat') + 1] === '3')).toBe(true);
+  writeFileSync(log, '');
+  const limited = cli(root, ['--auth', 'login'], { ...env, FAKE_LIMIT: '1' });
+  expect(limited.status).toBe(1);
+  expect(limited.stderr).toMatch(/hit a usage limit, so the batch stopped there\. Not started:/);
+  const after = readFileSync(log, 'utf8')
+    .trim()
+    .split('\n')
+    .filter((l) => l.includes('--auth'));
+  expect(after.length).toBe(1);
+});
+
+test('the claude runner passes its own options through, and a dry run starts nothing', () => {
+  const plain = repo('');
+  const dry = cli(plain, ['--case', 'x-*', '--ablation', 'none', '--dry-run']);
+  expect(dry.status, dry.stderr).toBe(0);
+  expect(dry.stdout).toMatch(
+    /Would run: claude plugin eval <staged demo> --case x-\* --ablation none/,
+  );
+  const sidecut = cli(repo(), ['--ablation', 'none']);
+  expect(sidecut.status).toBe(1);
+  expect(sidecut.stderr).toMatch(/Options such as --ablation are for --runner claude/);
+});
+
+test('Codex and agy skill reads count as the plugin skill, by folder name', async () => {
+  const root = repo();
+  const out = join(temp(), 'agents');
+  writeAgents(
+    out,
+    'demo',
+    join(root, 'plugins', 'demo'),
+    readCases(root).cases,
+    ['codex'],
+    'login',
+  );
+  const fired = (
+    await import(pathToFileURL(join(out, 'checks', 'demo-status-trigger--skill-fired.mjs')).href)
+  ).default;
+  expect(
+    fired('', {
+      toolCalls: [],
+      skillsUsed: [{ name: 'demo-status', source: 'heuristic', isError: false }],
+    }).pass,
+  ).toBe(true);
+  expect(
+    fired('', {
+      toolCalls: [],
+      skillsUsed: [{ name: 'demo-other', source: 'heuristic', isError: false }],
+    }).pass,
+  ).toBe(false);
+});
+
+test('scaffolds run only for a paid run, outside the repo, without git variables or keys', () => {
+  const root = repo();
+  put(root, 'evals/demo-write-readme/fixture.sh', 'printf "# Old\\n" > README.md\nenv > env.txt\n');
+  const dir = temp();
+  const log = join(dir, 'log');
+  const env = {
+    AGENT_ISSUE_BIN: fakeAgentIssue(dir),
+    FAKE_LOG: log,
+    GIT_DIR: '/x',
+    DEMO_API_KEY: 'k',
+  };
+  expect(cli(root, ['--auth', 'login', '--dry-run'], env).status).toBe(0);
+  expect(existsSync(log)).toBe(false);
+  const r = cli(root, ['--auth', 'login'], env);
+  expect(r.status, r.stderr).toBe(0);
+  const configs = readFileSync(log, 'utf8')
+    .trim()
+    .split('\n')
+    .map((l) => JSON.parse(l) as string[])
+    .filter((c) => c.includes('--auth'))
+    .map((c) => JSON.parse(readFileSync(String(c[c.indexOf('--config') + 1]), 'utf8')));
+  const folder = String(
+    configs.find((d) => d.variants[0].workingFolder)?.variants[0].workingFolder,
+  );
+  expect(folder.startsWith(root)).toBe(false);
+  const seen = readFileSync(join(folder, 'env.txt'), 'utf8');
+  expect(seen).not.toMatch(/^GIT_DIR=/m);
+  expect(seen).not.toMatch(/DEMO_API_KEY/);
+});
+
+test('frontmatter reads block lists and reports what it cannot read', () => {
+  expect(frontmatter('---\nallowed_tools:\n  - Read\n  - Skill\nruns: 1\n---\nx')?.data).toEqual({
+    allowed_tools: ['Read', 'Skill'],
+    runs: 1,
+  });
+  expect(frontmatter('---\ninput_match: "\\x41"\n---\n')?.error).toMatch(
+    /input_match can't be read/,
+  );
+  expect(skillFor('"skill":"demo:x"')).toBe('demo:x');
+  const root = repo();
+  put(root, 'evals/demo-status-trigger/prompt.md', '---\ntags: [trigger]\nRequest with no end');
+  expect(readCases(root).problems.map((p) => p.message)).toContain(
+    "prompt.md's frontmatter has no closing ---.",
+  );
 });

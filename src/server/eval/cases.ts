@@ -103,15 +103,44 @@ function splitFlow(s: string): string[] {
   return out;
 }
 
-/** A Markdown file's `---` frontmatter as flat keys, and the text after it. */
-export function frontmatter(text: string): { data: Record<string, unknown>; body: string } | null {
+/**
+ * A Markdown file's `---` frontmatter as flat keys, and the text after it. Values are flow scalars,
+ * lists or maps, or a block list (`key:` then `- item` lines). A value it can't read is an error
+ * naming the key; text with no closed frontmatter is null.
+ */
+export function frontmatter(
+  text: string,
+): { data: Record<string, unknown>; body: string; error?: string } | null {
   const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text);
   if (!m) return null;
   const data: Record<string, unknown> = {};
+  let list: unknown[] | null = null;
   for (const line of (m[1] ?? '').split(/\r?\n/)) {
     if (/^\s*(#|$)/.test(line)) continue;
+    const item = /^\s+-\s*(.*)$/.exec(line);
+    if (item && list) {
+      try {
+        list.push(scalar(item[1] ?? ''));
+      } catch (e) {
+        return { data, body: '', error: `a list item can't be read: ${(e as Error).message}` };
+      }
+      continue;
+    }
     const i = line.indexOf(':');
-    if (i > 0 && !/^\s/.test(line)) data[line.slice(0, i).trim()] = scalar(line.slice(i + 1));
+    if (i <= 0 || /^\s/.test(line)) continue;
+    const key = line.slice(0, i).trim();
+    const raw = line.slice(i + 1);
+    list = null;
+    if (!raw.trim()) {
+      list = [];
+      data[key] = list;
+      continue;
+    }
+    try {
+      data[key] = scalar(raw);
+    } catch (e) {
+      return { data, body: '', error: `${key} can't be read: ${(e as Error).message}` };
+    }
   }
   return { data, body: (m[2] ?? '').trim() };
 }
@@ -139,7 +168,7 @@ function validRegex(p: string, flags = ''): string | null {
  */
 export function skillFor(match: string): string | null {
   const literal = match
-    .replace(/^"skill"\\s\*:\\s\*"/, '')
+    .replace(/^"skill"(\\s\*)?:(\\s\*)?"/, '')
     .replace(/"$/, '')
     .replace(/\\(.)/g, '$1');
   if (/[\\^$*+?()[\]{}|]/.test(literal)) return null;
@@ -250,7 +279,16 @@ export function readCases(root: string): { cases: EvalCase[]; problems: CaseProb
     // EVAL_PROMPT and EVAL_GRADERS report a missing prompt or graders folder.
     if (!existsSync(promptFile)) continue;
     const prompt = frontmatter(readFileSync(promptFile, 'utf8'));
-    if (!prompt) continue;
+    // EVAL_PROMPT reports a prompt.md that doesn't start with frontmatter; this one has an open block.
+    if (!prompt) {
+      if (readFileSync(promptFile, 'utf8').startsWith('---'))
+        problems.push({ where, message: "prompt.md's frontmatter has no closing ---." });
+      continue;
+    }
+    if (prompt.error) {
+      problems.push({ where: `${where}/prompt.md`, message: `Frontmatter: ${prompt.error}.` });
+      continue;
+    }
     const before = problems.length;
     const d = prompt.data;
     const tags = Array.isArray(d.tags) ? d.tags.map(String) : [];
@@ -283,8 +321,11 @@ export function readCases(root: string): { cases: EvalCase[]; problems: CaseProb
     for (const f of files) {
       const gwhere = `${where}/graders/${f}`;
       const g = frontmatter(readFileSync(join(gdir, f), 'utf8'));
-      if (!g) {
-        problems.push({ where: gwhere, message: 'Grader has no frontmatter.' });
+      if (!g || g.error) {
+        problems.push({
+          where: gwhere,
+          message: g?.error ? `Frontmatter: ${g.error}.` : 'Grader has no frontmatter.',
+        });
         continue;
       }
       const grader = readGrader(g.data, f.replace(/\.md$/, ''), gwhere, problems);
