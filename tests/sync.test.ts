@@ -666,7 +666,7 @@ test('a plugin beside other work gets its hook, Antigravity files and eval scrip
   const beside = { ...vars, repo: 'demo-ops', scope: 'beside' as const };
   expect(planSync(root, beside)).toEqual([]);
   for (const file of ANTIGRAVITY) expect(existsSync(join(root, file))).toBe(true);
-  expect(read(root, 'scripts/eval.mjs')).toContain('--trust-plugin');
+  expect(read(root, 'scripts/eval.mjs')).toContain('sidecut-agentskills');
   // Nothing the repo chose not to have comes back, and its own files and tools are left alone.
   expect(existsSync(join(root, 'CLAUDE.md'))).toBe(false);
   expect(read(root, 'VOICE.md')).toBe('# Voice\n\nHow demo-ops sounds.\n');
@@ -683,11 +683,13 @@ test('a plugin beside other work gets its hook, Antigravity files and eval scrip
   ]);
 });
 
-test('the eval script finds the plugin when the package is named after something else', () => {
-  const root = besideRepo();
-  const script = read(root, 'scripts/eval.mjs');
-  expect(script).not.toContain("JSON.parse(readFileSync(join(root, 'package.json')");
-  expect(script).toContain("existsSync(join(root, 'plugins', f, '.claude-plugin', 'plugin.json'))");
+test('the eval runner finds the plugin when the package is named after something else', () => {
+  const runner = readFileSync(
+    join(import.meta.dirname, '..', 'scripts', 'sidecut-eval.ts'),
+    'utf8',
+  );
+  expect(runner).not.toContain("JSON.parse(readFileSync(join(root, 'package.json')");
+  expect(runner).toContain("existsSync(join(root, 'plugins', f, '.claude-plugin', 'plugin.json'))");
 });
 
 test("sync adds the git-env block to an existing test preload, and doesn't create one", () => {

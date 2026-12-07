@@ -16,6 +16,7 @@ const outputs = [
     entry: 'scripts/' + name + '.ts',
     path: 'bin/' + name + '.mjs',
   })),
+  { entry: 'scripts/sidecut-eval.ts', path: 'bin/eval.mjs' },
   {
     entry: 'src/server/check/plugin/evals-stamp.ts',
     path: 'bin/evals-hash.mjs',

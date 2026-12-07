@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.37.0] - 2026-12-07
+
+### Added
+
+- `sidecut-eval` (`npm run eval`) runs a plugin's `evals/`. With the Sidecut profile it runs them in Agent Issue, free by default: a good and a bad stand-in Claude Code that use no model prove every `tool_used` grader passes and fails, in under a second. `--auth login` (each agent's signed-in plan) or `--auth api-key` (billed) adds agent cells, Claude Code with and without the plugin unless `--agents` names `codex` or `agy`, only after the free run is clean; `--smoke` runs one case per definition first, and a usage limit stops the batch rather than moving onto a key. `regex` and `file_exists` graders run on agent cells, and a case's `case.yaml` scaffold builds its starting folder. Agent Issue missing is an error, never a fallback.
+- `EVAL_CASE`: `check_plugin` and `sidecut-check` fail a case `sidecut-eval` can't run (a grader type other than `tool_used`, `regex` or `file_exists`, `tool_used` on a tool other than `Skill`, an `input_match` no skill name matches, a bad `arm`, `min` above `max`, a bad pattern), with no runner installed, so CI catches it.
+- The house style's Evals table gains a Runner row, and its Graders and Second host rows are checked.
+
+### Changed
+
+- The template's `scripts/eval.mjs` calls `sidecut-eval` from the pinned checker. Outside the Sidecut profile it still runs Claude Code's own plugin eval, and `--runner claude` keeps that path in the Sidecut profile for this release only.
+
 ## [2.36.0] - 2026-12-07
 
 ### Added

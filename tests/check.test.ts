@@ -487,6 +487,11 @@ const cases: [string, (repo: Repo) => void][] = [
   ],
   ['EVAL_PROMPT', (r) => r.rm(`evals/demo-status-trigger/prompt.md`)],
   ['EVAL_GRADERS', (r) => r.rm(`evals/demo-status-trigger/graders`)],
+  [
+    'EVAL_CASE',
+    (r) =>
+      r.write(`evals/demo-status-trigger/graders/judge.md`, '---\ntype: llm\nrubric: x\n---\n'),
+  ],
   ['PLUGIN_ENTRY_UNEXPECTED', (r) => r.write(`${P}/evals/unwanted/prompt.md`, '---\n')],
   ['EVAL_MISSING', (r) => r.rm('evals')],
   [
