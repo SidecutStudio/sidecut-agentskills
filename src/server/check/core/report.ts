@@ -84,6 +84,7 @@ export class Report {
   applyKeep(keep: Record<string, string>): void {
     for (const [key, reason] of Object.entries(keep)) {
       const hit = this.problems.filter((p) => keepCovers(key, p.code, p.file));
+      const advHit = this.advisories.filter((a) => keepCovers(key, a.code, a.file));
       if (!String(reason).trim())
         this.add(
           'KEEP_REASON',
@@ -92,7 +93,7 @@ export class Report {
           `"${key}" has no reason.`,
           'Say why it differs.',
         );
-      else if (hit.length === 0)
+      else if (hit.length === 0 && advHit.length === 0)
         this.add(
           'KEEP_UNUSED',
           'package.json',
@@ -100,8 +101,12 @@ export class Report {
           `The keep list in package.json names "${key}", which no longer differs.`,
           'Remove it.',
         );
-      for (const p of hit) this.kept.push({ ...p, reason: String(reason) });
+      for (const p of [...hit, ...advHit]) this.kept.push({ ...p, reason: String(reason) });
       this.problems = this.problems.filter((p) => !hit.includes(p));
+      for (let i = this.advisories.length - 1; i >= 0; i--) {
+        const a = this.advisories[i];
+        if (a && advHit.includes(a)) this.advisories.splice(i, 1);
+      }
       for (let i = this.fixes.length - 1; i >= 0; i--) {
         const f = this.fixes[i];
         if (f && keepCovers(key, f.code, f.file)) this.fixes.splice(i, 1);

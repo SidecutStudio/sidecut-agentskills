@@ -3735,7 +3735,17 @@ describe('Solo settings in .solo/', () => {
     expect(fix?.apply(r.read('biome.json'))).toContain(
       'https://biomejs.dev/schemas/2.6.10/schema.json',
     );
+    r.json('package.json', (v) =>
+      Object.assign(v, { sidecut: { keep: { 'biome.json': 'Pinned schema.' } } }),
+    );
+    const keptReport = new Report();
+    checkRepo(r.root, keptReport);
+    expect(keptReport.problems.map((p) => p.code)).not.toContain('KEEP_UNUSED');
+    expect(keptReport.advisories.map((a) => a.code)).not.toContain('BIOME_SCHEMA');
+    expect(keptReport.kept.map((k) => k.code)).toContain('BIOME_SCHEMA');
+    expect(keptReport.fixes.map((f) => f.code)).not.toContain('BIOME_SCHEMA');
     r.json('package.json', (v) => {
+      delete v.sidecut;
       (v.devDependencies as Record<string, string>)['@biomejs/biome'] = '^2.6.10';
     });
     expect(codesOf(r).advisories.some((a) => a.startsWith('BIOME_SCHEMA'))).toBe(false);
