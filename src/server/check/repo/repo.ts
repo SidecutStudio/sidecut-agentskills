@@ -24,7 +24,7 @@ import {
 import { git, ignoredBy, isHostedOnly, jobsOf, readFleet, readGitignore } from '../core/fleet.ts';
 import { checkDocSet, checkShape, repoKind, rootPluginManifest } from '../core/kinds.ts';
 import type { Report } from '../core/report.ts';
-import { planSync } from '../core/sync.ts';
+import { biomeSchemaMismatch, planSync, replaceBiomeSchema } from '../core/sync.ts';
 import { checkDocs } from '../docs/docs.ts';
 import { checkMarkdown, parseMarkdown, sections, tableAfter } from '../docs/markdown.ts';
 import { checkModelIds } from '../docs/model-ids.ts';
@@ -883,6 +883,23 @@ function reportRootPlugin(root: string, manifest: string, report: Report): void 
   );
 }
 
+/** Advises when `biome.json`'s `$schema` lags or differs from the `@biomejs/biome` pin. */
+function checkBiomeSchema(root: string, report: Report): void {
+  const mismatch = biomeSchemaMismatch(root);
+  if (!mismatch) return;
+  report.add(
+    'BIOME_SCHEMA',
+    'biome.json',
+    mismatch.line,
+    `biome.json points to schema ${mismatch.schema}, while package.json pins @biomejs/biome ${mismatch.want}.`,
+    'Run `npm exec --no -- sidecut-sync` or `npx @biomejs/biome migrate --write`.',
+    {
+      what: `Align biome.json $schema with @biomejs/biome ${mismatch.want}.`,
+      apply: (text) => replaceBiomeSchema(text, mismatch.want),
+    },
+  );
+}
+
 export type CheckOptions = {
   /** Only the fast exact rules over the repo's text and shape, for the pre-push guard. */
   fast?: boolean;
@@ -915,6 +932,7 @@ export function checkRepo(root: string, report: Report, options: CheckOptions = 
     checkSkillDocs(root, report);
     checkDocs(root, kind, fleet, report);
     checkModelIds(root, report);
+    checkBiomeSchema(root, report);
     report.applyKeep(keep);
     return;
   }
@@ -926,6 +944,7 @@ export function checkRepo(root: string, report: Report, options: CheckOptions = 
     checkSkillDocs(root, report);
     checkDocs(root, kind, fleet, report);
     checkModelIds(root, report);
+    checkBiomeSchema(root, report);
     report.applyKeep(keep);
     return;
   }
@@ -949,6 +968,7 @@ export function checkRepo(root: string, report: Report, options: CheckOptions = 
     checkSkillDocs(root, report);
     checkDocs(root, kind, fleet, report);
     checkModelIds(root, report);
+    checkBiomeSchema(root, report);
     report.applyKeep(keep);
     return;
   }
@@ -995,5 +1015,6 @@ export function checkRepo(root: string, report: Report, options: CheckOptions = 
   checkSkillDocs(root, report);
   checkDocs(root, kind, fleet, report);
   checkModelIds(root, report);
+  checkBiomeSchema(root, report);
   report.applyKeep(keep);
 }

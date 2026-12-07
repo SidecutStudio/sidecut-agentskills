@@ -72,7 +72,7 @@ tsconfig.json
 | Plugins per repo | One | review |
 | `.gitignore` | Starts with the template's `house-style` block; the repo's own lines go after it | yes |
 | `package.json` | `name` is the plugin id, `version` matches the manifests, `packageManager` is a pinned `npm@x.y.z`, every dependency is an exact version or a tagged GitHub source | yes |
-| Code formatting | Biome with the template's `biome.json`: 2-space indent, single quotes, 100-character lines; it also formats every JSON file | yes |
+| Code formatting | Biome with the template's `biome.json`: 2-space indent, single quotes, 100-character lines, and `$schema` kept in step with the pinned `@biomejs/biome` version (`BIOME_SCHEMA`); it also formats every JSON file | yes |
 | Unexpected top-level files | Fail the check | yes |
 
 ## Repo kinds
@@ -121,6 +121,7 @@ Exact rules block a merge. Heuristic rules can't tell intent, so they are adviso
 | Taken ports | Code or config outside history and tests never listens on or defaults to a port the ownership map reserves for another repo (`PORT_TAKEN`), other than framework and database defaults such as 3000, 5173 and 5432; reserve one for the repo first | yes |
 | Retired names | None of the profile's retired names written as names in text people read; a URL, path or package name that still carries one is an identifier and stays. `sidecut-sync --fix` replaces a retired studio name | yes |
 | Model IDs | No model ID (`claude-…`, `gpt-…`, `gemini-…`, the o-series) written into skills, prompts, code or config. Name a tier (fast, standard, deep) or the host's alias, and keep any IDs in one table, a file named for tiers, models or prices. Tests, evals, run records and history may pin them, and generated bundles are left to their source (`MODEL_ID`) | advisory |
+| Biome `$schema` | When a repo pins an exact `@biomejs/biome` version in `package.json`, `biome.json`'s `$schema` URL matches it (`BIOME_SCHEMA`) so Biome prints no schema mismatch notices; `sidecut-sync` updates both together | advisory |
 | Dated notes | No "as of", "read on" or "last checked" note with a date; say what is true and link the source | advisory |
 | Pointer-only files | No Markdown file that only sends the reader to another | advisory |
 | AGENTS.md budget | 200 lines and 32 KiB at most: it loads on every task, and Codex stops reading at 32 KiB | advisory |

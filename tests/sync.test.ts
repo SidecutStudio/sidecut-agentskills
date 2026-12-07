@@ -221,6 +221,22 @@ test('shared tool versions only go up, and the checker pin follows this version'
   expect(dev['sidecut-agentskills']).toBe(
     `github:SidecutStudio/sidecut-agentskills#v${ownVersion}`,
   );
+  const schema = JSON.parse(read(root, 'biome.json')).$schema;
+  expect(schema).toBe(`https://biomejs.dev/schemas/${dev['@biomejs/biome']}/schema.json`);
+});
+
+test('biome.json $schema aligns with an upgraded @biomejs/biome pin in package.json', () => {
+  const root = copy();
+  pkg(root, (v) => {
+    v.devDependencies['@biomejs/biome'] = '2.9.9';
+  });
+  const changes = planSync(root, vars);
+  expect(changes.map((c) => `${c.file}:${c.code ?? ''}`)).toContain('biome.json:BIOME_SCHEMA');
+  applySync(root, changes);
+  expect(JSON.parse(read(root, 'biome.json')).$schema).toBe(
+    'https://biomejs.dev/schemas/2.9.9/schema.json',
+  );
+  expect(planSync(root, vars)).toEqual([]);
 });
 
 test('a local checker source is left alone', () => {

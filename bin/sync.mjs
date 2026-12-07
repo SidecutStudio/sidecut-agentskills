@@ -42,6 +42,7 @@ var ADVISORY_CODES = [
   "SOLO_PACKS",
   "SOLO_PACKS_PUBLIC",
   "SOLO_TEMPLATE",
+  "BIOME_SCHEMA",
   "STARTER_DOCS",
   "SKILL_OVERLAP",
   "REPLY_MACHINERY"
@@ -1569,6 +1570,40 @@ var SHARED_TOOLS = [
   "vitest"
 ];
 var CHECKER = "github:SidecutStudio/sidecut-agentskills#v";
+var BIOME_SCHEMA_RE = /^https:\/\/biomejs\.dev\/schemas\/(\d+\.\d+\.\d+)\/schema\.json$/;
+var BIOME_SCHEMA_URL_RE = /https:\/\/biomejs\.dev\/schemas\/\d+\.\d+\.\d+\/schema\.json/;
+var EXACT_VERSION_RE = /^\d+\.\d+\.\d+$/;
+function replaceBiomeSchema(text, version) {
+  return text.replace(BIOME_SCHEMA_URL_RE, `https://biomejs.dev/schemas/${version}/schema.json`);
+}
+function biomeSchemaMismatch(root2, pkgOverride) {
+  const biomePath = join7(root2, "biome.json");
+  const pkgPath = join7(root2, "package.json");
+  if (!existsSync7(biomePath) || !pkgOverride && !existsSync7(pkgPath)) return null;
+  let have;
+  let biome;
+  let pkg;
+  try {
+    have = readFileSync6(biomePath, "utf8");
+    biome = JSON.parse(have);
+    pkg = pkgOverride ?? JSON.parse(readFileSync6(pkgPath, "utf8"));
+  } catch {
+    return null;
+  }
+  const deps = {
+    ...pkg.dependencies,
+    ...pkg.devDependencies
+  };
+  const pinned = typeof deps["@biomejs/biome"] === "string" ? deps["@biomejs/biome"] : "";
+  if (!EXACT_VERSION_RE.test(pinned)) return null;
+  const schemaUrl = typeof biome.$schema === "string" ? biome.$schema : "";
+  const schemaVer = BIOME_SCHEMA_RE.exec(schemaUrl)?.[1];
+  if (!schemaVer || schemaVer === pinned) return null;
+  const next = replaceBiomeSchema(have, pinned);
+  if (next === have) return null;
+  const lineIdx = have.split("\n").findIndex((l) => l.includes('"$schema"'));
+  return { schema: schemaVer, want: pinned, line: lineIdx >= 0 ? lineIdx + 1 : 1, next };
+}
 var MARK = /^(?:<!--|#|\/\/) (?:agentskills|sidecut):(start|end) ([\w-]+)(?: -->)?$/;
 function blocksOf(lines) {
   const blocks = [];
@@ -1897,9 +1932,29 @@ function planSync(root2, vars, kept = () => false) {
         next: merged.text
       });
   }
+  let pkgOverride;
   if (!kept("package.json")) {
     const pkg = planPackage(root2, vars, beside);
-    if (pkg) changes2.push(pkg);
+    if (pkg) {
+      changes2.push(pkg);
+      if (pkg.next) {
+        try {
+          pkgOverride = JSON.parse(pkg.next);
+        } catch {
+          pkgOverride = void 0;
+        }
+      }
+    }
+  }
+  if (!kept("biome.json", "BIOME_SCHEMA")) {
+    const biome = biomeSchemaMismatch(root2, pkgOverride);
+    if (biome)
+      changes2.push({
+        file: "biome.json",
+        what: `biome.json schema ${biome.schema} differs from @biomejs/biome ${biome.want}.`,
+        next: biome.next,
+        code: "BIOME_SCHEMA"
+      });
   }
   return changes2;
 }
@@ -7311,6 +7366,21 @@ function reportRootPlugin(root2, manifest, report) {
     `Move the plugin into plugins/${id2}/ (${parts.map((part) => `\`${part}\``).join(", ")})${also.length ? `, ${also.join(" and ")}` : ""}, then run \`npm exec --no -- sidecut-sync --fix\` for the files sync writes and check again. agentskills-rebuild makes the whole move and proves nothing was lost.`
   );
 }
+function checkBiomeSchema(root2, report) {
+  const mismatch = biomeSchemaMismatch(root2);
+  if (!mismatch) return;
+  report.add(
+    "BIOME_SCHEMA",
+    "biome.json",
+    mismatch.line,
+    `biome.json points to schema ${mismatch.schema}, while package.json pins @biomejs/biome ${mismatch.want}.`,
+    "Run `npm exec --no -- sidecut-sync` or `npx @biomejs/biome migrate --write`.",
+    {
+      what: `Align biome.json $schema with @biomejs/biome ${mismatch.want}.`,
+      apply: (text) => replaceBiomeSchema(text, mismatch.want)
+    }
+  );
+}
 function checkRepo(root2, report, options = {}) {
   useSettings(repoSettings(root2));
   const pluginsDir = join18(root2, "plugins");
@@ -7335,6 +7405,7 @@ function checkRepo(root2, report, options = {}) {
     checkSkillDocs(root2, report);
     checkDocs(root2, kind, fleet, report);
     checkModelIds(root2, report);
+    checkBiomeSchema(root2, report);
     report.applyKeep(keep);
     return;
   }
@@ -7346,6 +7417,7 @@ function checkRepo(root2, report, options = {}) {
     checkSkillDocs(root2, report);
     checkDocs(root2, kind, fleet, report);
     checkModelIds(root2, report);
+    checkBiomeSchema(root2, report);
     report.applyKeep(keep);
     return;
   }
@@ -7368,6 +7440,7 @@ function checkRepo(root2, report, options = {}) {
     checkSkillDocs(root2, report);
     checkDocs(root2, kind, fleet, report);
     checkModelIds(root2, report);
+    checkBiomeSchema(root2, report);
     report.applyKeep(keep);
     return;
   }
@@ -7414,6 +7487,7 @@ function checkRepo(root2, report, options = {}) {
   checkSkillDocs(root2, report);
   checkDocs(root2, kind, fleet, report);
   checkModelIds(root2, report);
+  checkBiomeSchema(root2, report);
   report.applyKeep(keep);
 }
 
@@ -7554,6 +7628,7 @@ if (layout.moves.length === 0 && layout.removes.length === 0 || values.check)
     ...changes.filter(({ file }) => file.startsWith("evals/")).map(({ file }) => file),
     "package.json",
     lockfileOf(root),
+    ...changes.some((c) => c.file === "biome.json") ? ["biome.json"] : [],
     ...values.fix ? planFixes().map((f) => f.file) : []
   ]);
 if (changes.length === 0) {
