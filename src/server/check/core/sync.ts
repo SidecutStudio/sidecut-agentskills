@@ -107,6 +107,50 @@ const SHARED_TOOLS = [
   'vitest',
 ];
 const CHECKER = 'github:SidecutStudio/sidecut-agentskills#v';
+const BIOME_SCHEMA_RE = /^https:\/\/biomejs\.dev\/schemas\/(\d+\.\d+\.\d+)\/schema\.json$/;
+const BIOME_SCHEMA_URL_RE = /https:\/\/biomejs\.dev\/schemas\/\d+\.\d+\.\d+\/schema\.json/;
+const EXACT_VERSION_RE = /^\d+\.\d+\.\d+$/;
+
+/** Replaces Biome's schema URL version inside `text` while keeping file formatting intact. */
+export function replaceBiomeSchema(text: string, version: string): string {
+  return text.replace(BIOME_SCHEMA_URL_RE, `https://biomejs.dev/schemas/${version}/schema.json`);
+}
+
+/**
+ * Returns `biome.json`'s schema version mismatch when `package.json` (or `pkgOverride`) pins an
+ * exact `@biomejs/biome` version whose `$schema` differs.
+ */
+export function biomeSchemaMismatch(
+  root: string,
+  pkgOverride?: Record<string, unknown>,
+): { schema: string; want: string; line: number; next: string } | null {
+  const biomePath = join(root, 'biome.json');
+  const pkgPath = join(root, 'package.json');
+  if (!existsSync(biomePath) || (!pkgOverride && !existsSync(pkgPath))) return null;
+  let have: string;
+  let biome: Record<string, unknown>;
+  let pkg: Record<string, unknown>;
+  try {
+    have = readFileSync(biomePath, 'utf8');
+    biome = JSON.parse(have) as Record<string, unknown>;
+    pkg = pkgOverride ?? (JSON.parse(readFileSync(pkgPath, 'utf8')) as Record<string, unknown>);
+  } catch {
+    return null;
+  }
+  const deps = {
+    ...(pkg.dependencies as Record<string, unknown> | undefined),
+    ...(pkg.devDependencies as Record<string, unknown> | undefined),
+  };
+  const pinned = typeof deps['@biomejs/biome'] === 'string' ? deps['@biomejs/biome'] : '';
+  if (!EXACT_VERSION_RE.test(pinned)) return null;
+  const schemaUrl = typeof biome.$schema === 'string' ? biome.$schema : '';
+  const schemaVer = BIOME_SCHEMA_RE.exec(schemaUrl)?.[1];
+  if (!schemaVer || schemaVer === pinned) return null;
+  const next = replaceBiomeSchema(have, pinned);
+  if (next === have) return null;
+  const lineIdx = have.split('\n').findIndex((l) => l.includes('"$schema"'));
+  return { schema: schemaVer, want: pinned, line: lineIdx >= 0 ? lineIdx + 1 : 1, next };
+}
 
 /**
  * One change sync would make. `next` is the file's new content, or null when sync can't make the
@@ -534,9 +578,29 @@ export function planSync(
         next: merged.text,
       });
   }
+  let pkgOverride: Record<string, unknown> | undefined;
   if (!kept('package.json')) {
     const pkg = planPackage(root, vars, beside);
-    if (pkg) changes.push(pkg);
+    if (pkg) {
+      changes.push(pkg);
+      if (pkg.next) {
+        try {
+          pkgOverride = JSON.parse(pkg.next) as Record<string, unknown>;
+        } catch {
+          pkgOverride = undefined;
+        }
+      }
+    }
+  }
+  if (!kept('biome.json', 'BIOME_SCHEMA')) {
+    const biome = biomeSchemaMismatch(root, pkgOverride);
+    if (biome)
+      changes.push({
+        file: 'biome.json',
+        what: `biome.json schema ${biome.schema} differs from @biomejs/biome ${biome.want}.`,
+        next: biome.next,
+        code: 'BIOME_SCHEMA',
+      });
   }
   return changes;
 }

@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.36.0] - 2026-12-07
+
+### Added
+
+- `sidecut-check` reports a `biome.json` whose `$schema` version differs from the exact `@biomejs/biome` version pinned in `package.json` as a `BIOME_SCHEMA` advisory with an auto-fix, and `sidecut-sync` updates `biome.json`'s `$schema` automatically whenever `package.json` raises `@biomejs/biome` or already pins a newer version.
+
 ## [2.35.1] - 2026-12-06
 
 ### Changed

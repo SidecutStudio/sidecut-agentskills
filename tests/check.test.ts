@@ -534,6 +534,16 @@ const cases: [string, (repo: Repo) => void][] = [
       ),
   ],
   [
+    'BIOME_SCHEMA',
+    (r) =>
+      r.edit('biome.json', (t) =>
+        t.replace(
+          /https:\/\/biomejs\.dev\/schemas\/\d+\.\d+\.\d+\/schema\.json/,
+          'https://biomejs.dev/schemas/2.0.0/schema.json',
+        ),
+      ),
+  ],
+  [
     'STARTER_DOCS',
     (r) => {
       r.rm('docs/domain.md');
@@ -1668,6 +1678,7 @@ describe('each rule catches its problem', () => {
           'SOLO_PACKS',
           'SOLO_PACKS_PUBLIC',
           'SOLO_TEMPLATE',
+          'BIOME_SCHEMA',
           'STARTER_DOCS',
           'MODEL_ID',
         ].includes(code)
@@ -3708,6 +3719,36 @@ describe('Solo settings in .solo/', () => {
     expect(codesOf(other).advisories.filter((a) => a.startsWith('STARTER_DOCS'))).toEqual([
       'STARTER_DOCS docs/domain.md',
     ]);
+  });
+
+  test('biome.json $schema behind package.json is reported with an auto-fix and skips ranges', () => {
+    const r = copy();
+    r.json('package.json', (v) => {
+      (v.devDependencies as Record<string, string>)['@biomejs/biome'] = '2.6.10';
+    });
+    const report = new Report();
+    checkRepo(r.root, report);
+    const advisory = report.advisories.find((a) => a.code === 'BIOME_SCHEMA');
+    expect(advisory?.file).toBe('biome.json');
+    expect(advisory?.message).toContain('2.6.10');
+    const fix = report.fixes.find((f) => f.code === 'BIOME_SCHEMA');
+    expect(fix?.apply(r.read('biome.json'))).toContain(
+      'https://biomejs.dev/schemas/2.6.10/schema.json',
+    );
+    r.json('package.json', (v) =>
+      Object.assign(v, { sidecut: { keep: { 'biome.json': 'Pinned schema.' } } }),
+    );
+    const keptReport = new Report();
+    checkRepo(r.root, keptReport);
+    expect(keptReport.problems.map((p) => p.code)).not.toContain('KEEP_UNUSED');
+    expect(keptReport.advisories.map((a) => a.code)).not.toContain('BIOME_SCHEMA');
+    expect(keptReport.kept.map((k) => k.code)).toContain('BIOME_SCHEMA');
+    expect(keptReport.fixes.map((f) => f.code)).not.toContain('BIOME_SCHEMA');
+    r.json('package.json', (v) => {
+      delete v.sidecut;
+      (v.devDependencies as Record<string, string>)['@biomejs/biome'] = '^2.6.10';
+    });
+    expect(codesOf(r).advisories.some((a) => a.startsWith('BIOME_SCHEMA'))).toBe(false);
   });
 
   test('the pin counts in the team file, with no pack or a list, and an older tag is reported', () => {

@@ -186,6 +186,7 @@ if ((layout.moves.length === 0 && layout.removes.length === 0) || values.check)
     ...changes.filter(({ file }) => file.startsWith('evals/')).map(({ file }) => file),
     'package.json',
     lockfileOf(root),
+    ...(changes.some((c) => c.file === 'biome.json') ? ['biome.json'] : []),
     ...(values.fix ? planFixes().map((f) => f.file) : []),
   ]);
 
