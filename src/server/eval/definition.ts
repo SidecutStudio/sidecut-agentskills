@@ -37,8 +37,7 @@ export const toolUsed = ({ tool, match, min, max, plugin }) => (_output, context
   const inputs = calls.length
     ? calls.map((c) => c.input ?? {})
     : tool === 'Skill'
-      ? (context.skillsUsed ?? [])
-          .filter((s) => !s.isError)
+      ? [...new Map((context.skillsUsed ?? []).filter((s) => !s.isError).map((s) => [s.name, s])).values()]
           .map((s) => ({ skill: s.name.includes(':') || !plugin ? s.name : plugin + ':' + s.name }))
       : [];
   const n = inputs.filter((input) => re.test(JSON.stringify(input))).length;
@@ -149,16 +148,20 @@ export function writeFree(
   out: string,
   plugin: string,
   cases: EvalCase[],
+  /** The plugin's own skills, as `plugin:skill`: the bad stand-in calls these in place of the right one. */
+  skills: string[] = [],
 ): Written & { agentOnly: number } {
   prepare(out);
   const standins: Record<string, { good: string[]; bad: string[] }> = {};
   let agentOnly = 0;
   const tests = cases.map((c) => {
-    // Good: each wanted skill as many times as its grader's min. Bad: what the case forbids, and,
-    // in place of each wanted skill, another skill of the same plugin, so a match too broad to
-    // tell them apart passes on the bad stand-in and is reported.
+    // Good: each wanted skill as many times as its grader's min. Bad: each forbidden skill one more
+    // time than its grader allows, and, in place of each wanted skill, the plugin's other skills, so
+    // a match too broad to tell them apart passes on the bad stand-in and is reported. A grader that
+    // wants any skill of the plugin (`plugin:`) gets no siblings: any of them is right.
     const good = new Map<string, number>();
-    const bad = new Set<string>();
+    const bad = new Map<string, number>();
+    const more = (skill: string, n: number) => bad.set(skill, Math.max(bad.get(skill) ?? 0, n));
     const assert = [];
     for (const g of c.graders) {
       if (g.kind !== 'tool_used') {
@@ -169,14 +172,21 @@ export function writeFree(
       const skill = skillName(g);
       if (g.min >= 1) {
         good.set(skill, Math.max(good.get(skill) ?? 0, g.min));
-        const owner = skill.includes(':') ? skill.slice(0, skill.indexOf(':')) : plugin;
-        bad.add(`${owner}:stand-in-other-skill`);
-      } else bad.add(skill);
+        if (!skill.endsWith(':stand-in')) {
+          const siblings = skills.filter((s) => s !== skill);
+          const owner = skill.includes(':') ? skill.slice(0, skill.indexOf(':')) : plugin;
+          for (const s of siblings.length ? siblings : [`${owner}:stand-in-other-skill`])
+            more(s, 1);
+        }
+      } else more(skill, (g.max ?? 0) + 1);
       assert.push(assertion(out, plugin, c, g));
     }
     standins[c.name] = {
       good: [...good].flatMap(([skill, n]) => Array<string>(n).fill(skill)),
-      bad: [...bad],
+      // A sibling the case wants is never a wrong answer.
+      bad: [...bad]
+        .filter(([skill]) => !good.has(skill))
+        .flatMap(([skill, n]) => Array<string>(n).fill(skill)),
     };
     return test(c, assert);
   });

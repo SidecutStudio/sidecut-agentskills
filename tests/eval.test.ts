@@ -382,30 +382,30 @@ test('Codex and agy skill reads count as the plugin skill, by folder name', asyn
 
 test('scaffolds run only for a paid run, outside the repo, without git variables or keys', () => {
   const root = repo();
-  put(root, 'evals/demo-write-readme/fixture.sh', 'printf "# Old\\n" > README.md\nenv > env.txt\n');
+  put(
+    root,
+    'evals/demo-write-readme/fixture.sh',
+    'printf "# Old\\n" > README.md\nenv > "$SEEN_AT/env.txt"\npwd > "$SEEN_AT/where.txt"\n',
+  );
   const dir = temp();
+  const seenAt = temp();
   const log = join(dir, 'log');
   const env = {
     AGENT_ISSUE_BIN: fakeAgentIssue(dir),
     FAKE_LOG: log,
     GIT_DIR: '/x',
     DEMO_API_KEY: 'k',
+    SEEN_AT: seenAt,
   };
   expect(cli(root, ['--auth', 'login', '--dry-run'], env).status).toBe(0);
-  expect(existsSync(log)).toBe(false);
+  expect(existsSync(join(seenAt, 'where.txt'))).toBe(false);
   const r = cli(root, ['--auth', 'login'], env);
   expect(r.status, r.stderr).toBe(0);
-  const configs = readFileSync(log, 'utf8')
-    .trim()
-    .split('\n')
-    .map((l) => JSON.parse(l) as string[])
-    .filter((c) => c.includes('--auth'))
-    .map((c) => JSON.parse(readFileSync(String(c[c.indexOf('--config') + 1]), 'utf8')));
-  const folder = String(
-    configs.find((d) => d.variants[0].workingFolder)?.variants[0].workingFolder,
-  );
-  expect(folder.startsWith(root)).toBe(false);
-  const seen = readFileSync(join(folder, 'env.txt'), 'utf8');
+  const where = readFileSync(join(seenAt, 'where.txt'), 'utf8').trim();
+  expect(where.startsWith(root)).toBe(false);
+  // Agent Issue copied the folder into its cells, so it's gone once the run ends.
+  expect(existsSync(where)).toBe(false);
+  const seen = readFileSync(join(seenAt, 'env.txt'), 'utf8');
   expect(seen).not.toMatch(/^GIT_DIR=/m);
   expect(seen).not.toMatch(/DEMO_API_KEY/);
 });
@@ -424,4 +424,35 @@ test('frontmatter reads block lists and reports what it cannot read', () => {
   expect(readCases(root).problems.map((p) => p.message)).toContain(
     "prompt.md's frontmatter has no closing ---.",
   );
+});
+
+test('the bad stand-in calls the plugin’s other skills, and a forbidden skill once more than allowed', () => {
+  const root = repo();
+  put(
+    root,
+    'evals/demo-status-trigger/graders/at-most-once.md',
+    '---\ntype: tool_used\ntool: Skill\ninput_match: "demo:demo-write"\nmin: 0\nmax: 1\narm: both\n---\n',
+  );
+  const out = join(temp(), 'free');
+  writeFree(out, 'demo', readCases(root).cases, [
+    'demo:demo-status',
+    'demo:demo-write',
+    'demo:demo-other',
+  ]);
+  const map = JSON.parse(readFileSync(join(out, 'standins.json'), 'utf8'));
+  expect(map['demo-status-trigger']).toEqual({
+    good: ['demo:demo-status'],
+    bad: ['demo:demo-write', 'demo:demo-write', 'demo:demo-other'],
+  });
+  // An unclosed match that also takes a sibling's name passes on the bad stand-in, so it's caught.
+  put(
+    root,
+    'evals/demo-status-trigger/graders/skill-fired.md',
+    '---\ntype: tool_used\ntool: Skill\ninput_match: "demo:demo"\nmin: 1\narm: with-only\n---\n',
+  );
+  const broad = join(temp(), 'free');
+  writeFree(broad, 'demo', readCases(root).cases, ['demo:demo', 'demo:demo-status']);
+  expect(
+    JSON.parse(readFileSync(join(broad, 'standins.json'), 'utf8'))['demo-status-trigger'].bad,
+  ).toContain('demo:demo-status');
 });

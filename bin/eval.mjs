@@ -65,7 +65,7 @@ function frontmatter(text) {
   let list = null;
   for (const line of (m[1] ?? "").split(/\r?\n/)) {
     if (/^\s*(#|$)/.test(line)) continue;
-    const item = /^\s+-\s*(.*)$/.exec(line);
+    const item = /^\s*-\s+(.*)$/.exec(line) ?? /^\s*-$/.exec(line);
     if (item && list) {
       try {
         list.push(scalar(item[1] ?? ""));
@@ -288,8 +288,7 @@ export const toolUsed = ({ tool, match, min, max, plugin }) => (_output, context
   const inputs = calls.length
     ? calls.map((c) => c.input ?? {})
     : tool === 'Skill'
-      ? (context.skillsUsed ?? [])
-          .filter((s) => !s.isError)
+      ? [...new Map((context.skillsUsed ?? []).filter((s) => !s.isError).map((s) => [s.name, s])).values()]
           .map((s) => ({ skill: s.name.includes(':') || !plugin ? s.name : plugin + ':' + s.name }))
       : [];
   const n = inputs.filter((input) => re.test(JSON.stringify(input))).length;
@@ -386,13 +385,14 @@ function prepare(out) {
   mkdirSync(join2(out, "checks"), { recursive: true });
   writeFileSync(join2(out, "checks.mjs"), CHECKS);
 }
-function writeFree(out, plugin, cases) {
+function writeFree(out, plugin, cases, skills2 = []) {
   prepare(out);
   const standins = {};
   let agentOnly = 0;
   const tests = cases.map((c) => {
     const good = /* @__PURE__ */ new Map();
-    const bad = /* @__PURE__ */ new Set();
+    const bad = /* @__PURE__ */ new Map();
+    const more = (skill, n) => bad.set(skill, Math.max(bad.get(skill) ?? 0, n));
     const assert = [];
     for (const g of c.graders) {
       if (g.kind !== "tool_used") {
@@ -402,14 +402,19 @@ function writeFree(out, plugin, cases) {
       const skill = skillName(g);
       if (g.min >= 1) {
         good.set(skill, Math.max(good.get(skill) ?? 0, g.min));
-        const owner = skill.includes(":") ? skill.slice(0, skill.indexOf(":")) : plugin;
-        bad.add(`${owner}:stand-in-other-skill`);
-      } else bad.add(skill);
+        if (!skill.endsWith(":stand-in")) {
+          const siblings = skills2.filter((s) => s !== skill);
+          const owner = skill.includes(":") ? skill.slice(0, skill.indexOf(":")) : plugin;
+          for (const s of siblings.length ? siblings : [`${owner}:stand-in-other-skill`])
+            more(s, 1);
+        }
+      } else more(skill, (g.max ?? 0) + 1);
       assert.push(assertion(out, plugin, c, g));
     }
     standins[c.name] = {
       good: [...good].flatMap(([skill, n]) => Array(n).fill(skill)),
-      bad: [...bad]
+      // A sibling the case wants is never a wrong answer.
+      bad: [...bad].filter(([skill]) => !good.has(skill)).flatMap(([skill, n]) => Array(n).fill(skill))
     };
     return test(c, assert);
   });
@@ -472,11 +477,11 @@ function buildScaffolds(cases) {
   }
   return folders;
 }
-function agentVariant(agent, tier, plugin, c, folder) {
+function agentVariant(agent, tier, plugin, c, folder2) {
   const common = {
     auth: tier,
     ...plugin ? { plugins: [plugin] } : {},
-    ...folder ? { workingFolder: folder } : {},
+    ...folder2 ? { workingFolder: folder2 } : {},
     timeout: 300,
     retry: { rateLimit: 2, backoff: 30 }
   };
@@ -495,7 +500,7 @@ function agentVariant(agent, tier, plugin, c, folder) {
       label: `codex-${arm}`,
       type: "codex",
       ...common,
-      ...folder ? {} : { skipRepoCheck: true }
+      ...folder2 ? {} : { skipRepoCheck: true }
     };
   return {
     label: `agy-${arm}`,
@@ -512,7 +517,7 @@ function writeAgents(out, plugin, pluginDir2, cases, agents, tier, folders = /* 
   const written = [];
   groups(cases).forEach((group, i) => {
     const first = group[0];
-    const folder = folders.get(first.name);
+    const folder2 = folders.get(first.name);
     const arms = [
       { name: "with", plugin: pluginDir2, agents, keep: () => true },
       ...agents.includes("claude") ? [
@@ -535,7 +540,7 @@ function writeAgents(out, plugin, pluginDir2, cases, agents, tier, folders = /* 
       const def = {
         description: `${plugin} evals: ${tier} agents, ${arm.name} the plugin`,
         prompts: ["{{request}}"],
-        variants: arm.agents.map((a) => agentVariant(a, tier, arm.plugin, first, folder)),
+        variants: arm.agents.map((a) => agentVariant(a, tier, arm.plugin, first, folder2)),
         tests
       };
       const label = `${arm.name}-${i + 1}`;
@@ -830,10 +835,15 @@ var plugins = existsSync3(join4(root, "plugins")) ? readdirSync3(join4(root, "pl
   (f) => existsSync3(join4(root, "plugins", f, ".claude-plugin", "plugin.json"))
 ) : [];
 if (plugins.length !== 1) fail(`Expected one plugin in plugins/, found ${plugins.length}.`);
-var name = plugins[0];
-var pluginDir = join4(root, "plugins", name);
+var folder = plugins[0];
+var pluginDir = join4(root, "plugins", folder);
+var manifestName = JSON.parse(readFileSync3(join4(pluginDir, ".claude-plugin", "plugin.json"), "utf8")).name;
+var name = typeof manifestName === "string" && manifestName ? manifestName : folder;
+var skills = existsSync3(join4(pluginDir, "skills")) ? readdirSync3(join4(pluginDir, "skills")).filter((s) => existsSync3(join4(pluginDir, "skills", s, "SKILL.md"))).map((s) => `${name}:${s}`) : [];
 var output = join4(root, "eval-results", (/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-"));
 var profile = repoSettings(root).profile;
+if (at >= 0 && (runnerArg === void 0 || runnerArg.startsWith("-")))
+  fail("--runner needs agent-issue or claude.");
 var runner = runnerArg ?? (profile === "sidecut" ? "agent-issue" : "claude");
 if (runner !== "agent-issue" && runner !== "claude") fail("--runner takes agent-issue or claude.");
 function runClaude(args) {
@@ -848,13 +858,13 @@ function runClaude(args) {
       "sidecut-eval: --runner claude is kept for this release only; the next one runs Agent Issue alone."
     );
   if (dry) {
-    console.log(`Would run: claude plugin eval <staged ${name}> ${passThrough.join(" ")}`.trim());
+    console.log(`Would run: claude plugin eval <staged ${folder}> ${passThrough.join(" ")}`.trim());
     return;
   }
   mkdirSync3(output, { recursive: true });
   const temporary = mkdtempSync2(join4(tmpdir2(), "eval-"));
   try {
-    const staged = join4(temporary, name);
+    const staged = join4(temporary, folder);
     cpSync(pluginDir, staged, { recursive: true });
     cpSync(join4(root, "evals"), join4(staged, "evals"), { recursive: true });
     const r = spawnSync3(
@@ -952,7 +962,7 @@ function runAgentIssue(args) {
     tier,
     folders2
   ) : [];
-  const free = writeFree(join4(output, "free"), name, cases);
+  const free = writeFree(join4(output, "free"), name, cases, skills);
   console.log(
     `${cases.length} cases. Free: ${free.cells} stand-in cells${free.agentOnly ? ` (${free.agentOnly} graders read a reply or a folder, so only agents run them)` : ""}.`
   );
@@ -1003,6 +1013,10 @@ function runAgentIssue(args) {
   } catch (e) {
     fail(e.message);
   }
+  process.on("exit", () => {
+    for (const dir of new Set([...folders.values()].map((d) => join4(d, ".."))))
+      rmSync(dir, { recursive: true, force: true });
+  });
   const paid = paidPlan(folders);
   let code = 0;
   for (const [i, w] of paid.entries()) {

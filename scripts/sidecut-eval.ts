@@ -71,11 +71,25 @@ const plugins = existsSync(join(root, 'plugins'))
     )
   : [];
 if (plugins.length !== 1) fail(`Expected one plugin in plugins/, found ${plugins.length}.`);
-const name = plugins[0] as string;
-const pluginDir = join(root, 'plugins', name);
+const folder = plugins[0] as string;
+const pluginDir = join(root, 'plugins', folder);
+// Skill names carry the manifest's name, which a host prefixes them with; the folder may differ.
+const manifestName = (
+  JSON.parse(readFileSync(join(pluginDir, '.claude-plugin', 'plugin.json'), 'utf8')) as {
+    name?: unknown;
+  }
+).name;
+const name = typeof manifestName === 'string' && manifestName ? manifestName : folder;
+const skills = existsSync(join(pluginDir, 'skills'))
+  ? readdirSync(join(pluginDir, 'skills'))
+      .filter((s) => existsSync(join(pluginDir, 'skills', s, 'SKILL.md')))
+      .map((s) => `${name}:${s}`)
+  : [];
 const output = join(root, 'eval-results', new Date().toISOString().replace(/[:.]/g, '-'));
 
 const profile = repoSettings(root).profile;
+if (at >= 0 && (runnerArg === undefined || runnerArg.startsWith('-')))
+  fail('--runner needs agent-issue or claude.');
 const runner = runnerArg ?? (profile === 'sidecut' ? 'agent-issue' : 'claude');
 if (runner !== 'agent-issue' && runner !== 'claude') fail('--runner takes agent-issue or claude.');
 
@@ -92,13 +106,13 @@ function runClaude(args: string[]) {
       'sidecut-eval: --runner claude is kept for this release only; the next one runs Agent Issue alone.',
     );
   if (dry) {
-    console.log(`Would run: claude plugin eval <staged ${name}> ${passThrough.join(' ')}`.trim());
+    console.log(`Would run: claude plugin eval <staged ${folder}> ${passThrough.join(' ')}`.trim());
     return;
   }
   mkdirSync(output, { recursive: true });
   const temporary = mkdtempSync(join(tmpdir(), 'eval-'));
   try {
-    const staged = join(temporary, name);
+    const staged = join(temporary, folder);
     cpSync(pluginDir, staged, { recursive: true });
     cpSync(join(root, 'evals'), join(staged, 'evals'), { recursive: true });
     const r = spawnSync(
@@ -221,7 +235,7 @@ function runAgentIssue(args: string[]) {
         )
       : [];
 
-  const free = writeFree(join(output, 'free'), name, cases);
+  const free = writeFree(join(output, 'free'), name, cases, skills);
   console.log(
     `${cases.length} cases. Free: ${free.cells} stand-in cells${free.agentOnly ? ` (${free.agentOnly} graders read a reply or a folder, so only agents run them)` : ''}.`,
   );
@@ -278,6 +292,11 @@ function runAgentIssue(args: string[]) {
   } catch (e) {
     fail((e as Error).message);
   }
+  // Agent Issue copies each starting folder into its cells, so the folders go once the run ends.
+  process.on('exit', () => {
+    for (const dir of new Set([...folders.values()].map((d) => join(d, '..'))))
+      rmSync(dir, { recursive: true, force: true });
+  });
   const paid = paidPlan(folders);
   let code = 0;
   for (const [i, w] of paid.entries()) {

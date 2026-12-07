@@ -4450,7 +4450,7 @@ function frontmatter(text) {
   let list = null;
   for (const line of (m[1] ?? "").split(/\r?\n/)) {
     if (/^\s*(#|$)/.test(line)) continue;
-    const item = /^\s+-\s*(.*)$/.exec(line);
+    const item = /^\s*-\s+(.*)$/.exec(line) ?? /^\s*-$/.exec(line);
     if (item && list) {
       try {
         list.push(scalar(item[1] ?? ""));
