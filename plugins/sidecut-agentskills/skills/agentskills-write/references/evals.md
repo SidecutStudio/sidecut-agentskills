@@ -56,10 +56,11 @@ Use the same `prompt.md` shape with `tags: [negative]` and the close request tha
 ## Running them
 
 ```bash
-npm run eval -- --case "<skill>-*" --ablation none
+npm run eval -- --case "<skill>-*"                    # free: stand-ins prove the graders
+npm run eval -- --case "<skill>-*" --auth login       # also Claude Code, on its plan
 ```
 
-The dev command stages the plugin and cases in a temporary folder, runs Claude Code with publication disabled, and removes the staged files. Reports go in the ignored repository folder `eval-results/`. Evals may use model credits; run them only with permission.
+`npm run eval` runs `sidecut-eval`. In the Sidecut profile it runs the cases in Agent Issue: with no `--auth` only free stand-ins run, which prove each `tool_used` grader passes on the right skill and fails on the wrong one, with no model. `--auth login` or `--auth api-key` adds agent cells once that free run is clean; `--agents codex,agy` adds those hosts. Outside the profile, or with `--runner claude`, it stages the plugin and cases in a temporary folder and runs Claude Code's own plugin eval, which takes its own options such as `--ablation none`. Reports go in the ignored repository folder `eval-results/`. Agent cells use model credits or plan usage; run them only with permission.
 
 Run every case after changing any description in the plugin. A case that fails twice in a row is a description problem; fix it with [descriptions.md](descriptions.md).
 

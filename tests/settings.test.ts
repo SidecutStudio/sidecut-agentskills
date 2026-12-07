@@ -97,7 +97,8 @@ test('a scaffold under another owner, with no prefix and hosted CI, passes and n
       // The package's own tool names, and the pin that installs them, are the tools, not the owner.
       const rest = line
         .replace(/"sidecut-agentskills": "[^"]*"/, '')
-        .replace(/\bsidecut-(check|icon|sync)\b/g, '');
+        .replace(/'sidecut-agentskills'/g, '')
+        .replace(/\bsidecut-(check|icon|sync|eval)\b/g, '');
       expect(rest, `${file}:${i + 1}`).not.toMatch(/sidecut/i);
     }
   }

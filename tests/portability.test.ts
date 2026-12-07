@@ -70,8 +70,11 @@ const RULES: Rule[] = [
         `${plugin}/skills/agentskills-write/SKILL.md`,
         `${plugin}/skills/agentskills-write/references/evals.md`,
         `${plugin}/CHANGELOG.md`,
+        'scripts/sidecut-eval.ts',
+        'src/server/eval/cases.ts',
+        'src/server/eval/definition.ts',
       ],
-      why: 'the second-host trigger test runs on Agent Issue, which the house style and agentskills-write name',
+      why: 'the second-host trigger test and sidecut-eval run on Agent Issue, which the house style, agentskills-write and the eval runner name',
     },
   },
   {
