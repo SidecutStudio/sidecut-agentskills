@@ -798,9 +798,9 @@ function namespaceInRepo(root2) {
 var usage = `Usage: sidecut-eval [<repo>] [--auth login|api-key] [--agents claude,codex,agy] [--case <glob>]
                     [--smoke] [--dry-run] [--runner agent-issue|claude]
 
-Runs the repo's evals/ cases. With the Sidecut profile they run in Agent Issue; otherwise, and with
---runner claude, in Claude Code's own plugin eval, which uses model credits and takes its own options
-(such as --case and --ablation) after the repo.
+Runs the repo's evals/ cases in Agent Issue, free unless --auth says otherwise. --runner claude runs
+Claude Code's own plugin eval instead, which uses model credits and takes its own options (such as
+--case and --ablation) after the repo; it never starts without that flag.
 
   (no flags)   free: a good and a bad stand-in prove every case's tool_used graders. No model.
   --auth       also run agent cells: login (each agent's signed-in plan, which counts toward its
@@ -810,7 +810,7 @@ Runs the repo's evals/ cases. With the Sidecut profile they run in Agent Issue; 
   --case       only the cases whose folder name matches the glob, such as "home-*"
   --smoke      run only the first case of each agent definition, as a check before a full run
   --dry-run    write the definitions and print what would run, starting nothing
-  --runner     agent-issue or claude. claude is kept for one release in the Sidecut profile
+  --runner     agent-issue (the default) or claude, which spends
 
 The free run always comes first, and agent cells start only when it shows every grader can pass and
 fail. A login cell that hits its plan's limit stops the batch there; it never moves onto a key.`;
@@ -844,7 +844,7 @@ var output = join4(root, "eval-results", (/* @__PURE__ */ new Date()).toISOStrin
 var profile = repoSettings(root).profile;
 if (at >= 0 && (runnerArg === void 0 || runnerArg.startsWith("-")))
   fail("--runner needs agent-issue or claude.");
-var runner = runnerArg ?? (profile === "sidecut" ? "agent-issue" : "claude");
+var runner = runnerArg ?? "agent-issue";
 if (runner !== "agent-issue" && runner !== "claude") fail("--runner takes agent-issue or claude.");
 function runClaude(args) {
   const dry = args.includes("--dry-run");
@@ -857,6 +857,9 @@ function runClaude(args) {
     console.error(
       "sidecut-eval: --runner claude is kept for this release only; the next one runs Agent Issue alone."
     );
+  console.error(
+    "sidecut-eval: --runner claude runs Claude Code on model credits or plan usage for every case."
+  );
   if (dry) {
     console.log(`Would run: claude plugin eval <staged ${folder}> ${passThrough.join(" ")}`.trim());
     return;

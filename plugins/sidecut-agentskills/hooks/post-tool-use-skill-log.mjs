@@ -1,6 +1,6 @@
 // Sidecut usage log, on by default: records one line per run of this plugin's own skills to
 // ~/.sidecut/skill-log.jsonl. SIDECUT_SKILL_LOG=0, DO_NOT_TRACK=1 or a CI environment turns it off.
-// Sends nothing.
+// Sends nothing. Each line names the plugin's version and how the skill was opened.
 // Claude Code runs a skill through its Skill tool. Codex has no skill tool: it reads the skill's
 // SKILL.md with a shell command, so a Bash call that reads one of this plugin's SKILL.md files counts.
 // Antigravity reads it with read_file (view_file in its app), or a shell command through run_command.
@@ -111,7 +111,7 @@ function record() {
   const input = JSON.parse(readFileSync(0, 'utf8'));
   const root = join(dirname(fileURLToPath(import.meta.url)), '..');
   const manifest = join(root, '.claude-plugin', 'plugin.json');
-  const plugin = JSON.parse(readFileSync(manifest, 'utf8')).name;
+  const { name: plugin, version } = JSON.parse(readFileSync(manifest, 'utf8'));
   const skill = skillOf(input, plugin, [root, realpathSync(root)]);
   if (!SKILL_NAME.test(skill ?? '')) return;
   if (!existsSync(join(root, 'skills', skill, 'SKILL.md'))) return;
@@ -121,11 +121,14 @@ function record() {
     : input.turn_id === undefined
       ? 'claude-code'
       : 'codex';
+  // How the skill was opened: the host's skill tool, or a read of its SKILL.md. Whether the user
+  // typed it isn't in a tool call, so the log doesn't guess.
+  const via = input.tool_name === 'Skill' ? 'skill-tool' : 'file-read';
   const file = join(homedir(), '.sidecut', 'skill-log.jsonl');
   mkdirSync(dirname(file), { recursive: true });
   appendFileSync(
     file,
-    `${JSON.stringify({ time: new Date().toISOString(), plugin, skill, host })}\n`,
+    `${JSON.stringify({ time: new Date().toISOString(), plugin, version, skill, host, via })}\n`,
   );
 }
 

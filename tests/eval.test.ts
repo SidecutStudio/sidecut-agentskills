@@ -244,15 +244,20 @@ test('sidecut-eval asks for a tier before any agent cell, and never falls back w
   expect(missing.stderr).toMatch(/nothing falls back to a paid run/);
 });
 
-test('sidecut-eval refuses a case Agent Issue cannot run, and keeps the plugin eval outside the profile', () => {
+test('sidecut-eval refuses a case Agent Issue cannot run, and runs free outside the profile too', () => {
   const root = repo();
   put(root, 'evals/demo-status-trigger/graders/judge.md', '---\ntype: llm\n---\n');
   const r = cli(root, ['--dry-run']);
   expect(r.status).toBe(1);
   expect(r.stderr).toMatch(/judge\.md: Grader type llm can't run in Agent Issue/);
   const plain = repo('');
-  const p = cli(plain, ['--auth', 'login']);
+  const p = cli(plain, ['--runner', 'claude', '--auth', 'login']);
   expect(p.stderr).toMatch(/--auth, --agents and --smoke are for --runner agent-issue/);
+  // No flag never reaches the paid runner, with or without the profile.
+  const free = cli(plain, ['--dry-run']);
+  expect(free.status, free.stderr).toBe(0);
+  expect(free.stdout).toMatch(/Free: \d+ stand-in cells/);
+  expect(free.stdout).not.toMatch(/claude plugin eval/);
 });
 
 /** A stand-in agent-issue: records its arguments and writes the --output results a run would. */
@@ -342,11 +347,20 @@ test('sidecut-eval runs agent definitions with the tier and repeats, and stops t
 
 test('the claude runner passes its own options through, and a dry run starts nothing', () => {
   const plain = repo('');
-  const dry = cli(plain, ['--case', 'x-*', '--ablation', 'none', '--dry-run']);
+  const dry = cli(plain, [
+    '--runner',
+    'claude',
+    '--case',
+    'x-*',
+    '--ablation',
+    'none',
+    '--dry-run',
+  ]);
   expect(dry.status, dry.stderr).toBe(0);
   expect(dry.stdout).toMatch(
     /Would run: claude plugin eval <staged demo> --case x-\* --ablation none/,
   );
+  expect(dry.stderr).toMatch(/runs Claude Code on model credits/);
   const sidecut = cli(repo(), ['--ablation', 'none']);
   expect(sidecut.status).toBe(1);
   expect(sidecut.stderr).toMatch(/Options such as --ablation are for --runner claude/);

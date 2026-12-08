@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.38.0] - 2026-12-08
+
+### Added
+
+- Hosted is the default for a plugin's MCP server. The house style's MCP servers section says where a server runs (local stdio only when its tools need the user's machine), the Streamable HTTP rules at revision 2026-07-28, where a hosted server's source lives and how it's tested. `agentskills-server` picks the route from that rule and gains `references/hosted-servers.md`, built on Home's `mcp-server` starter; `agentskills-create` settles the route before scaffolding.
+- `scaffold_plugin` takes `hostedUrl`: the plugin's `.mcp.json` and `mcp.json` point at that Streamable HTTP endpoint, and the repo gets no `src/server/`, no stdio test and a SECURITY.md that names the URL. A URL that isn't https (or http on localhost) is refused.
+- The usage log records the plugin's `version` and `via` (`skill-tool` or `file-read`) on every line.
+
+### Changed
+
+- `scripts/build-server.ts` builds no bundle for a plugin whose only server is hosted, so `npm run check` passes without a dead local server.
+- `npm run eval` runs the free Agent Issue stand-ins in every profile. Claude Code's plugin eval, which spends, runs only with `--runner claude` and says so first. `agentskills-write` runs the free evals and asks before any run that spends.
+- `agentskills-publish` confirms a release in Codex as well as Claude Code, and says that Codex stays on its first installed version unless the marketplace has `auto_update = true`.
+
 ## [2.37.0] - 2026-12-07
 
 ### Added

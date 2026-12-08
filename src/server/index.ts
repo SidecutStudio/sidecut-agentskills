@@ -309,6 +309,12 @@ server.registerTool(
         .optional()
         .describe("Answers that win over the user's saved settings"),
       save: z.boolean().optional().describe("Save the answers as the user's settings"),
+      hostedUrl: z
+        .string()
+        .optional()
+        .describe(
+          "A hosted server's Streamable HTTP endpoint; the plugin then configures that URL and gets no local server",
+        ),
     }),
     annotations: writes,
   },

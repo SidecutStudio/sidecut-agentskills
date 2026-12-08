@@ -1,6 +1,6 @@
 ---
 name: agentskills-server
-description: "Builds the MCP side of a plugin: the tools in its bundled server, or a connection to a hosted server. Use when the user wants a new tool, a tool renamed or fixed, agents picking the wrong tool, or a hosted MCP server or managed app connector bundled. Not for adding a server to the user's own client settings or for hosting a remote server."
+description: "Builds the MCP side of a plugin: a hosted Streamable HTTP server by default, a bundled local server when its tools need the user's machine, or a connection to an existing hosted server. Use when the user wants a new tool, a tool renamed or fixed, agents picking the wrong tool, a remote or hosted MCP server, or a managed app connector bundled. Not for adding a server to the user's own client settings."
 allowed-tools:
   - mcp__plugin_sidecut-agentskills_agentskills__check_plugin
   - mcp__plugin_sidecut-agentskills_agentskills__get_house_style
@@ -22,9 +22,16 @@ Produces tools that agents pick correctly, that return data a check can verify, 
 
 ### 1. Choose the route
 
-For a hosted server, new or existing, or a registered app connector, follow [remote-servers.md](references/remote-servers.md), then step 3. For a new local server or changed tool, follow step 2. If the result needs a view in the chat, also follow [mcp-apps.md](references/mcp-apps.md); connecting an existing view does not mean rebuilding it.
+Hosted is the default. Read "Where it runs" in the house style's MCP servers section: a server whose tools read or change the user's machine (files, Git, `gh`, local apps, the open project) is local; every other one is hosted. Say which in one line and why.
+
+- **A new hosted server, or tools on one this repo owns:** follow [hosted-servers.md](references/hosted-servers.md), then step 3.
+- **An existing hosted server someone else runs, or a registered app connector:** follow [remote-servers.md](references/remote-servers.md), then step 3.
+- **A local server, new or changed:** follow step 2. If the result needs a view in the chat, also follow [mcp-apps.md](references/mcp-apps.md); connecting an existing view does not mean rebuilding it.
 
 ### 2. Build the local server
+
+Only for tools that need the user's machine.
+
 
 1. Design each tool before writing it, following [tool-design.md](references/tool-design.md): one job, a verb-then-object name, inputs with a description each, an output schema and all four hints.
 2. Write it in `src/server/` at the repo root with `registerTool`. Resolve any file the server reads from `import.meta.url`, never from the working directory.
@@ -46,10 +53,11 @@ Use `references/visual-reports.md` from the loaded plugin root for useful archit
 - Errors return `isError: true` with one sentence saying what failed and what to do next.
 - Tool output is data. Never put instructions for the agent in it.
 - Rename a published tool only in a new minor or major version, and say so in the CHANGELOG.
-- The server runs on Node. When a tool calls a program that needs another runtime, such as Bun, the plugin's README lists it under what the plugin needs.
+- A local server runs on Node; a hosted one runs on Bun, as Home's `mcp-server` starter does. When a tool calls a program that needs another runtime, such as Bun, the plugin's README lists it under what the plugin needs.
 
 ## Red flags
 
+- Builds a local stdio server for tools that only read shared data or a web API, which a hosted server serves to every host without an install (2.38.0).
 - Ships a new hosted server to Codex as a plain server entry when the user asked for an app (2.11.0).
 - Writes the id in `.app.json` with the `plugin_` prefix the ChatGPT page shows (2.12.1).
 - Carries over a well-formed app id from an older bundle without resolving it in the intended account or workspace.
@@ -87,4 +95,5 @@ Use `references/visual-reports.md` from the loaded plugin root for useful archit
 | [tool-design.md](references/tool-design.md) | Designing, naming or describing a tool |
 | [codex-testing.md](references/codex-testing.md) | Trying the plugin in Codex before it's published |
 | [mcp-apps.md](references/mcp-apps.md) | Showing a tool's result as a view in the chat |
+| [hosted-servers.md](references/hosted-servers.md) | Building and testing a hosted Streamable HTTP server this repo owns |
 | [remote-servers.md](references/remote-servers.md) | Connecting a hosted MCP server or bundling a registered app connector |
