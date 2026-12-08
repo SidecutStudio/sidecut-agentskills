@@ -1,103 +1,136 @@
 # Sidecut Agentskills
 
-Builds, checks, and keeps agent plugins in step across Claude Code, Codex, and Antigravity.
+A plugin and toolkit for creating, checking, and maintaining plugins for your coding agents.
 
-Ask your agent for a new plugin and it scaffolds a working repo with tests, checks, and automated releases on the first commit. When you add a skill or change a rule, one checker points at every break with its file, line, and fix. One sync command keeps shared files and tool versions aligned across every repo you maintain.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/SidecutStudio/sidecut-agentskills/main/plugins/sidecut-agentskills/assets/readme/cover-dark.png">
+  <img alt="Sidecut Agentskills: create, check, sync and publish. One standard, three native hosts." src="https://raw.githubusercontent.com/SidecutStudio/sidecut-agentskills/main/plugins/sidecut-agentskills/assets/readme/cover-light.png">
+</picture>
 
-It works for standalone plugin repos and for plugins that live beside an app or service, without forcing a new toolkit on the rest of your project.
+[Install](#install) · [Make a plugin](#make-a-plugin) · [Skills](#skills) · [Commands](#commands) · [Releases](https://github.com/SidecutStudio/sidecut-agentskills/releases)
+
+When a useful skill grows into a plugin, you have more than a prompt to maintain. It needs to install in each agent, pass its tests, and stay consistent across releases. Agentskills gives you a working starting point and checks that the pieces still fit together as you change them.
+
+Use it inside Claude Code, Codex, or Antigravity. The installed toolkit works on local project files. Connecting remote tools and publishing use your existing account permissions.
 
 ## Install
 
-In Claude Code, add this repo's marketplace, then install the plugin:
+You'll need Node.js 24.2 or newer, npm, and Git for developing a plugin. Use the GitHub CLI (`gh`) signed in when publishing through GitHub.
+
+<details open>
+<summary><b>Claude Code</b></summary>
 
 ```text
 /plugin marketplace add SidecutStudio/sidecut-agentskills
 /plugin install sidecut-agentskills@sidecut-agentskills
 ```
 
-In Codex, run:
+</details>
+
+<details>
+<summary><b>Codex</b></summary>
 
 ```bash
 codex plugin marketplace add SidecutStudio/sidecut-agentskills
 codex plugin add sidecut-agentskills@sidecut-agentskills
 ```
 
-In Antigravity, install the plugin folder from a clone:
+</details>
+
+<details>
+<summary><b>Antigravity</b></summary>
 
 ```bash
 git clone https://github.com/SidecutStudio/sidecut-agentskills
 agy plugin install ./sidecut-agentskills/plugins/sidecut-agentskills
 ```
 
-## Use
+</details>
 
-- "Make me a plugin that keeps my release checklist and runs it before every tag."
-- "Is my notes plugin ready to publish?"
-- "Bring my old deploy plugin up to the Agentskills template without losing anything."
+## Make a plugin
 
-The repos it creates run four commands from this package:
+Open your coding agent and describe a tool you wish you had:
 
-- `npm exec --no -- sidecut-check` checks a repo against the house style.
-- `npm exec --no -- sidecut-sync` applies the shared files and tool versions from the pinned release (`--fix` applies safe fixes automatically).
-- `sidecut-icon` draws a plugin icon in your brand color.
-- `sidecut-version` syncs the version across manifests and changelogs.
+```text
+Make a plugin that checks my release checklist before I publish.
+```
 
-A repo that ships its plugin beside other work gets the plugin files, eval script, and marked sync blocks while keeping its own toolkit. `sidecut-check` works on any repo kind (plugin, app, marketplace, ops, site, or data), catching broken links, retired names, dated notes, dead files, and unsynced copies. Sync also keeps the Antigravity manifests and hook configs aligned with Claude Code and Codex so every plugin installs cleanly on all three hosts. Repos without `sidecut-check` can verify copied evals with `npm exec --no -- sidecut-evals-stamp`.
+Agentskills asks for your owner, naming, marketplace, and other project defaults once. It scaffolds the plugin's manifests, first skill, tests, and release workflow. Choose where MCP tools need to run before building the server. The new folder is yours; the scaffold refuses to overwrite existing files.
 
-## What it does
-
-| Skill | Does |
+| Step | What you get |
 | --- | --- |
-| [`agentskills`](https://github.com/SidecutStudio/sidecut-agentskills/blob/main/docs/skills/agentskills.md) | Routes a request about plugins, skills, MCP servers or plugin repos to the right Agentskills skill. |
-| [`agentskills-add-automation`](https://github.com/SidecutStudio/sidecut-agentskills/blob/main/docs/skills/agentskills-add-automation.md) | Designs what a plugin does on its own: hooks that run at set moments, subagents it hands work to, and the CI jobs that check it. |
-| [`agentskills-build-server`](https://github.com/SidecutStudio/sidecut-agentskills/blob/main/docs/skills/agentskills-build-server.md) | Builds the MCP side of a plugin: a Streamable HTTP server on this machine or deployed, a bundled stdio server when its tools need the user's machine, or a connection to an existing hosted server. |
-| [`agentskills-create`](https://github.com/SidecutStudio/sidecut-agentskills/blob/main/docs/skills/agentskills-create.md) | Creates a new plugin repo from the Agentskills template, with Claude Code and Codex manifests, an MCP server (stdio, on this machine over HTTP, or deployed) and a first skill. |
-| [`agentskills-publish`](https://github.com/SidecutStudio/sidecut-agentskills/blob/main/docs/skills/agentskills-publish.md) | Publishes a new version of a plugin through its marketplace, with the version, CHANGELOG and both listings in step. |
-| [`agentskills-rebuild`](https://github.com/SidecutStudio/sidecut-agentskills/blob/main/docs/skills/agentskills-rebuild.md) | Rebuilds an existing plugin repo so it follows the house style, keeping everything it does and proving nothing was lost. |
-| [`agentskills-review`](https://github.com/SidecutStudio/sidecut-agentskills/blob/main/docs/skills/agentskills-review.md) | Reviews a plugin repo against the house style, listing what breaks it most serious first without changing anything. |
-| [`agentskills-show-usage`](https://github.com/SidecutStudio/sidecut-agentskills/blob/main/docs/skills/agentskills-show-usage.md) | Shows which plugin skills ran in Claude Code and Codex, from the local skill log. |
-| [`agentskills-write-skill`](https://github.com/SidecutStudio/sidecut-agentskills/blob/main/docs/skills/agentskills-write-skill.md) | Writes one skill for a plugin, new or rewritten, that triggers on the right requests and follows the house style. |
+| Create | A plugin repo with the host manifests and project checks wired up. |
+| Check | Findings with a rule code, file, line when available, and a suggested fix. |
+| Sync | Shared files and tool versions reconciled from the repo's pinned release. |
+| Publish | A consistent version, changelog, package, and marketplace handoff. |
 
-The bundled MCP server lets your agent read and save defaults (`get_settings`, `save_settings`), look up the house style and patterns (`get_house_style`, `get_patterns`), audit a repo (`check_plugin`), and scaffold new plugins or skills (`scaffold_plugin`, `add_skill`).
+If you already have a plugin, start there instead:
+
+```text
+Review this plugin against my house style. Don't edit anything yet.
+Bring my old deployment plugin into the standard without losing behaviour.
+Write a skill that runs when I ask for a release readiness review.
+```
+
+The toolkit supports standalone plugin repos as well as plugins inside an app or service. It does not replace the application's framework or package manager.
+
+## Commands
+
+In a repo that pins Agentskills as a dependency, run the local tools rather than downloading a new version on each check.
+
+| Command | What it does |
+| --- | --- |
+| `npm exec --no -- sidecut-check` | Check repo and plugin contracts; report blockers and advisories. |
+| `npm exec --no -- sidecut-sync` | Apply shared templates and pinned tool versions. |
+| `npm exec --no -- sidecut-sync --fix` | Apply supported safe repairs as well. |
+| `npm exec --no -- sidecut-eval -- --help` | See the eval runner's modes and options. |
+| `npm exec --no -- sidecut-icon blocks` | Draw a plugin icon using the configured brand colour. |
+| `npm exec --no -- sidecut-version 1.2.3` | Set a chosen release version across the package and manifests. |
+
+`sidecut-eval` without paid-run flags checks that the eval graders accept a good stand-in and reject a bad one, with no model calls. An explicit `--auth login` or `--auth api-key` adds actual agent runs; those use plan limits or billed tokens. See `--help` before running them. Stand-in checks do not prove that a live agent follows a skill.
+
+## Skills
+
+Choose a skill or describe the work and let [agentskills](https://github.com/SidecutStudio/sidecut-agentskills/blob/main/docs/skills/agentskills.md) route it.
+
+| When you need to… | Reach for |
+| --- | --- |
+| Start a plugin | [agentskills-create](https://github.com/SidecutStudio/sidecut-agentskills/blob/main/docs/skills/agentskills-create.md) |
+| Add instructions | [agentskills-write-skill](https://github.com/SidecutStudio/sidecut-agentskills/blob/main/docs/skills/agentskills-write-skill.md) |
+| Add or connect tools | [agentskills-build-server](https://github.com/SidecutStudio/sidecut-agentskills/blob/main/docs/skills/agentskills-build-server.md) |
+| Add hooks or CI | [agentskills-add-automation](https://github.com/SidecutStudio/sidecut-agentskills/blob/main/docs/skills/agentskills-add-automation.md) |
+| Audit or rebuild a plugin | [agentskills-review](https://github.com/SidecutStudio/sidecut-agentskills/blob/main/docs/skills/agentskills-review.md), [agentskills-rebuild](https://github.com/SidecutStudio/sidecut-agentskills/blob/main/docs/skills/agentskills-rebuild.md) |
+| Release a version | [agentskills-publish](https://github.com/SidecutStudio/sidecut-agentskills/blob/main/docs/skills/agentskills-publish.md) |
+| Inspect local skill usage | [agentskills-show-usage](https://github.com/SidecutStudio/sidecut-agentskills/blob/main/docs/skills/agentskills-show-usage.md) |
+
+## Choose where your tools run
+
+The skill authoring and release standard is shared. The MCP server doesn't have to live in the same place for every plugin.
+
+| Placement | Use when |
+| --- | --- |
+| Local stdio | Tools need access to the user's machine or local files. |
+| Localhost HTTP | Several hosts on one machine need to share a running process or its state. |
+| Public hosted HTTP | People or cloud hosts need to connect from outside the machine. |
+
+A hosted plugin can point to an existing endpoint instead of bundling a local server. Authentication and a successful tool call must be checked in each intended host; a working endpoint alone is not an install test.
 
 ## Settings
 
-| Variable | Default | Meaning |
-| --- | --- | --- |
-| `SIDECUT_SKILL_LOG` | on | Set to `0` to turn off the local usage log described under Privacy |
+The first setup saves your defaults in `~/.config/agentskills/settings.json` (or under `XDG_CONFIG_HOME`). Repos record their chosen settings in `.agentskills.json`, so check and sync use the same decisions. The generic template works for your own GitHub owner. Sidecut Studio's conventions are an optional named profile.
 
-Before it names or makes anything for the first time, Agentskills asks who your plugins belong to, all in one go, and saves your answers to `~/.config/agentskills/settings.json`. Edit that file, or ask your agent to change a setting, whenever you like. Every skill reads it from then on and says which settings it's applying.
+[House style](https://github.com/SidecutStudio/sidecut-agentskills/blob/main/plugins/sidecut-agentskills/references/house-style.md) · [Why the rules exist](https://github.com/SidecutStudio/sidecut-agentskills/blob/main/plugins/sidecut-agentskills/references/patterns.md) · [Settings and privacy](https://github.com/SidecutStudio/sidecut-agentskills/blob/main/docs/usage.md)
 
-| Setting | Default |
-| --- | --- |
-| GitHub owner and author | Asked |
-| Plugin-id prefix, such as `acme-` | None |
-| Marketplace | The plugin's own repo, so anyone can install it from GitHub |
-| Licence | MIT |
-| CI | GitHub-hosted `ubuntu-24.04` |
-| House style and voice | Agentskills' own, adapted, or your own guide |
-| Brand color | `#3B82F6` |
+## Where Agentskills runs
 
-Each new repo records its answers in `.agentskills.json`, which the checker and sync read. Its marked blocks, keep list and usage log go under `agentskills`. Sidecut Studio's own values live in one optional profile, `sidecut`, that nothing uses unless you name it.
-
-In Codex, the usage log is a plugin hook, and Codex runs plugin hooks only after you trust them. Codex asks again whenever a hook changes.
-
-## Privacy
-
-Nothing in the plugin makes network calls or sends data anywhere. What it runs on your machine:
-
-| Part | Runs | Reads and writes |
-| --- | --- | --- |
-| MCP server | `node` runs `plugins/sidecut-agentskills/scripts/server.mjs` locally | `get_settings`, `get_house_style`, `get_patterns` and `check_plugin` only read. `save_settings` writes only your settings file. `scaffold_plugin` and `add_skill` write files only into the folder you name, and refuse one that already has files |
-| `check_plugin` | Read-only `git` commands in the repo you name, then that repo's own `esbuild` to build its server into a temporary folder, then that server, started with only `PATH`, `HOME`, temp and locale variables so it sees no tokens | Reads the repo; deletes the temporary folder after |
-| Usage log hook | `node` runs `hooks/post-tool-use-skill-log.mjs` after a skill runs | Adds one line to `~/.sidecut/skill-log.jsonl` |
-
-The usage log is on unless you set `SIDECUT_SKILL_LOG=0`, and never runs when `DO_NOT_TRACK=1` is set or in CI. Each line has the fields `time`, `plugin`, `skill` and `host`.
+Agentskills itself bundles a local MCP server. Its scaffolding tools write the requested project or skill files, including starter eval cases when the repository owns them. Its settings tool writes the saved settings file. Its checker can build and execute a repo's server in a temporary directory, so run it on code you trust. Network use depends on the operation, including dependency installation, sync, live evals, hosted MCP verification, and publishing. The local usage log can be disabled with `SIDECUT_SKILL_LOG=0` or `DO_NOT_TRACK=1`.
 
 ## Develop
 
-The commands are in `AGENTS.md` at the root of the repo.
+See [AGENTS.md](https://github.com/SidecutStudio/sidecut-agentskills/blob/main/AGENTS.md) for commands and [RELEASING.md](https://github.com/SidecutStudio/sidecut-agentskills/blob/main/RELEASING.md) for the release process. Run `npm ci` then `npm run check` in a clone.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+Licensed under the [MIT licence](LICENSE).
+
+Built by Sidecut Studio.
