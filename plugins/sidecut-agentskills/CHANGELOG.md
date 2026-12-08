@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.0.1] - 2026-12-08
+
+### Changed
+
+- Refresh the README with first-use examples, a task-oriented skill guide, theme-aware cover art, and current settings and privacy guidance.
+
 ## [3.0.0] - 2026-12-08
 
 ### Added

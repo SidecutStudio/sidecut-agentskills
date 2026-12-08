@@ -10,6 +10,7 @@ merge = "when-green"
 merge_method = "squash"
 worktrees = "when-overlapping"
 protected_paths = [
+  "bin/eval.mjs",  # node scripts/build-cli.ts
   "bin/check.mjs",  # node scripts/build-cli.ts
   "bin/evals-stamp.mjs",  # node scripts/build-cli.ts
   "bin/icon.mjs",  # node scripts/build-cli.ts
@@ -38,7 +39,7 @@ deep_review_tier = "deep"
 
 # --- Writing ---
 
-# voice_guide = ""                 # a guide's path from the repo root (absolute only in personal settings); "" uses Solo's own
+voice_guide = "VOICE.md"                 # a guide's path from the repo root (absolute only in personal settings); "" uses Solo's own
 plans_dir = "docs/plans"
 # detail = "short"                 # short | full: reports open with the outcome; short folds the details, full shows them open
 commit_style = "conventional"
