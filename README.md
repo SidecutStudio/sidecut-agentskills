@@ -131,6 +131,6 @@ See [AGENTS.md](https://github.com/SidecutStudio/sidecut-agentskills/blob/main/A
 
 ## License
 
-Licensed under the [MIT licence](LICENSE).
+MIT. See [LICENSE](LICENSE).
 
 Built by Sidecut Studio.
