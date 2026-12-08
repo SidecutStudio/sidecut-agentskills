@@ -304,11 +304,12 @@ skills/<skill>/
   references/<topic>.md     optional
   examples/<case>.md        optional
   scripts/<verb-object>.mjs optional
+  assets/<name>.<ext>       optional: templates, schemas, sample data or an example program the skill uses as they are
 ```
 
 | Item | Rule | Checked |
 | --- | --- | --- |
-| Nesting | None below `references/`, `examples/` or `scripts/` | yes |
+| Nesting | None below `references/`, `examples/`, `scripts/` or `assets/` | yes |
 | `SKILL.md` length | Prefer at most 200 lines | advisory |
 | Reference file length | Prefer at most 300 lines | advisory |
 | Every supporting file | Referenced from `SKILL.md` | yes |

@@ -5,6 +5,7 @@
 ### Added
 
 - `ROOT_ONE_SKILL` (advisory): a guide, kit or helper at the plugin root that only one skill reads, and no hook, server, script, test or other skill, is reported with the skill it belongs in. Shared guides, the bundle, the icon and files `sidecut-sync` shares are never reported. None of this plugin's root files qualify: each is read by the server or by several skills.
+- A skill folder may have `assets/`: templates, schemas, sample data or an example program the skill uses as they are, one level deep and named from `SKILL.md`. So a kit only one skill uses can move into it, as `ROOT_ONE_SKILL` suggests.
 
 ### Changed
 

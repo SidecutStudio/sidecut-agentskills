@@ -5079,7 +5079,9 @@ var EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 var SUPPORT_FOLDERS = {
   references: /^[a-z0-9]+(-[a-z0-9]+)*\.md$/,
   examples: /^[a-z0-9]+(-[a-z0-9]+)*\.md$/,
-  scripts: /^[a-z]+(-[a-z]+)+\.mjs$/
+  scripts: /^[a-z]+(-[a-z]+)+\.mjs$/,
+  // Files the skill uses as they are: templates, schemas, sample data, an example program.
+  assets: /^[a-z0-9]+(-[a-z0-9]+)*(\.[a-z0-9]+)+$/
 };
 var TOOL_NAME = /^(get|list|add|check|scaffold|create|update|delete|remove|set|run|publish|call|search|fetch|read|write|send|start|stop)(_[a-z]+)+$/;
 var DESCRIPTION_SHAPE = /^[A-Z][a-z]+s [^.]*(\.[^ ][^.]*)*\. Use when .+\.$/;
@@ -5274,7 +5276,7 @@ function checkLayout(dir, root2, report) {
         file,
         void 0,
         "File is not part of the skill layout.",
-        "Keep only SKILL.md, agents/openai.yaml, references/, examples/ and scripts/ files, one level deep."
+        "Keep only SKILL.md, agents/openai.yaml, references/, examples/, scripts/ and assets/ files, one level deep."
       );
     }
   }

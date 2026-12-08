@@ -353,6 +353,8 @@ const cases: [string, (repo: Repo) => void][] = [
   ['SKILL_FILE_UNEXPECTED', (r) => r.write(`${SKILL}/notes.txt`, 'notes\n')],
   // A folder inside references/ is reported, not read as a file.
   ['SKILL_FILE_UNEXPECTED', (r) => r.write(`${SKILL}/references/qa/notes.md`, '# Notes\n')],
+  ['SKILL_FILE_UNEXPECTED', (r) => r.write(`${SKILL}/assets/qa/run.json`, '{}\n')],
+  ['SKILL_FILE_UNEXPECTED', (r) => r.write(`${SKILL}/assets/Run Record.json`, '{}\n')],
   [
     'SKILL_OPENAI_YAML',
     (r) => r.edit(`${SKILL}/agents/openai.yaml`, (t) => t.replace('"Status"', '"Status check"')),
@@ -4137,4 +4139,12 @@ describe('Solo settings in .solo/', () => {
     expect(report.problems.filter(pack)).toEqual([]);
     expect(report.advisories.filter(pack).map((p) => p.code)).toEqual([]);
   });
+});
+
+test('a skill may keep files it uses as they are in its own assets/, named from SKILL.md', () => {
+  const r = copy();
+  r.write(`${SKILL}/assets/run-template.json`, '{}\n');
+  r.edit(skillMd, (t) => `${t.trimEnd()}\n\nStart from \`assets/run-template.json\`.\n`);
+  expect(codes(r.root)).not.toContain('SKILL_FILE_UNEXPECTED');
+  expect(codes(r.root)).not.toContain('SKILL_REFERENCES');
 });

@@ -37,6 +37,8 @@ const SUPPORT_FOLDERS: Record<string, RegExp> = {
   references: /^[a-z0-9]+(-[a-z0-9]+)*\.md$/,
   examples: /^[a-z0-9]+(-[a-z0-9]+)*\.md$/,
   scripts: /^[a-z]+(-[a-z]+)+\.mjs$/,
+  // Files the skill uses as they are: templates, schemas, sample data, an example program.
+  assets: /^[a-z0-9]+(-[a-z0-9]+)*(\.[a-z0-9]+)+$/,
 };
 // Backticked names that read as MCP tools: a verb, then an object, in snake_case.
 const TOOL_NAME =
@@ -256,7 +258,7 @@ function checkLayout(dir: string, root: string, report: Report): void {
         file,
         undefined,
         'File is not part of the skill layout.',
-        'Keep only SKILL.md, agents/openai.yaml, references/, examples/ and scripts/ files, one level deep.',
+        'Keep only SKILL.md, agents/openai.yaml, references/, examples/, scripts/ and assets/ files, one level deep.',
       );
     }
   }
