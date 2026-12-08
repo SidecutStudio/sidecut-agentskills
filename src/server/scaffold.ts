@@ -91,6 +91,11 @@ export type PluginInput = {
   settings?: SettingsInput;
   /** Save the merged answers as the user's settings, so the next scaffold doesn't ask again. */
   save?: boolean;
+  /**
+   * The Streamable HTTP endpoint of a hosted server, such as `https://example.com/mcp`. The plugin
+   * then only configures that URL and gets no local server.
+   */
+  hostedUrl?: string;
 };
 
 /** Thrown when scaffolding doesn't know enough yet; the tool turns it into questions, not an error. */
@@ -160,6 +165,12 @@ export function checkPluginInput(input: PluginInput): Problem[] {
       message: "Give 3 to 8 lowercase keywords that aren't the plugin id.",
     });
   }
+  if (input.hostedUrl !== undefined && !hostedUrlOk(input.hostedUrl)) {
+    problems.push({
+      code: 'MCP_REMOTE',
+      message: `Hosted server URL "${input.hostedUrl}" must be an https URL, or http on localhost while testing.`,
+    });
+  }
   return problems;
 }
 
@@ -183,6 +194,46 @@ export function checkSkillInput(input: SkillInput, prefix: string): Problem[] {
     });
   }
   return problems;
+}
+
+/** An https endpoint, or plain http on this machine for a server under test. */
+function hostedUrlOk(url: string): boolean {
+  try {
+    const u = new URL(url);
+    if (u.protocol === 'https:') return true;
+    return u.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
+/** The repo files a plugin whose only server is hosted keeps: no source, no stdio test, a URL. */
+function makeHosted(
+  files: Map<string, string | Buffer>,
+  pluginDir: string,
+  key: string,
+  url: string,
+) {
+  const remote = `${JSON.stringify({ mcpServers: { [key]: { type: 'http', url } } }, null, 2)}\n`;
+  files.set(`${pluginDir}/.mcp.json`, remote);
+  files.set(`${pluginDir}/mcp.json`, remote);
+  files.delete('src/server/index.ts');
+  const test = files.get('tests/plugin.test.ts');
+  if (typeof test === 'string') {
+    const start = test.indexOf('function callServer(');
+    const end = test.indexOf('// Runs the usage log hook');
+    if (start >= 0 && end > start)
+      files.set('tests/plugin.test.ts', test.slice(0, start) + test.slice(end));
+  }
+  const edit = (path: string, from: RegExp, to: string) => {
+    const text = files.get(path);
+    if (typeof text === 'string') files.set(path, text.replace(from, to));
+  };
+  edit(
+    'SECURITY.md',
+    /^- \*\*MCP server:\*\*.*$/m,
+    `- **MCP server:** hosted at ${url}. The host sends tool calls there over HTTPS and handles any sign-in; the plugin stores no credentials and runs no server on your machine.`,
+  );
 }
 
 /** Words written in capitals wherever a name becomes a title. */
@@ -474,6 +525,7 @@ function writeRepo(input: PluginInput, out: string, settings: Settings): string[
     files.set(name, files.get(`${pluginDir}/${name}`) as string);
   }
   files.set(`${pluginDir}/${USER_INPUT_PATH}`, userInput());
+  if (input.hostedUrl) makeHosted(files, pluginDir, vars.key as string, input.hostedUrl);
   // Antigravity's files follow from the Claude Code and Codex ones just rendered.
   const inPlugin = (path: string) => {
     const text = files.get(`${pluginDir}/${path}`);

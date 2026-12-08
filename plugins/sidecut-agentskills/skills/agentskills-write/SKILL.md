@@ -28,7 +28,7 @@ Produces one skill folder that passes `check_plugin` and has trigger evals that 
 5. Update `agents/openai.yaml` so its title, summary and starter prompt match the new H1 and description.
 6. When the repo keeps `docs/skills/`, fill in the skill's page, which `add_skill` starts. When it has `tests/fixtures/routing.json`, give the skill three requests a user would type and a negative owned by a neighbouring skill, and run `npm test`; fix a miss in the description, not the request.
 7. Tailor the starter cases and cover each trigger request and near miss. Then try each job phrase on a second, cheaper host with Agent Issue. Follow [evals.md](references/evals.md).
-8. Run `npm run style`, fix every problem it names, then run the evals.
+8. Run `npm run style`, fix every problem it names, then run the free evals: `npm run eval` with no flags. A run with `--auth`, `--agents` or `--runner claude` uses model credits or plan usage; tell the user that in one line and run it only once they say yes.
 
 When choosing the output format, read `references/visual-reports.md` from the loaded plugin root. For skills that benefit from visual outputs, write the procedure and package its needed assets with that plugin. Preserve any other product's own design. Don't require another installed plugin or a maintainer checkout.
 
@@ -49,11 +49,13 @@ Keep the skill instructions in Markdown.
 - Shortens a shared guide or skill and drops a rule that no test guarded (review, 2.24.0).
 - Pastes the same rule or failure list into several skills instead of one shared file (2.4.0).
 - Names a read-only tool of its own plugin, even in a failure section, without listing it in `allowed-tools` (2.7.0).
+- Starts a paid eval run before the user knew it would spend (2.38.0).
 
 ## Rationalizations
 
 | What the agent tells itself | What's true |
 | --- | --- |
+| "Step 8 says run the evals." | Outside the Sidecut profile `npm run eval` used to start Claude Code's plugin eval, and about $6.80 ran before the user asked whether it was paid. |
 | "The body covers that job." | A job missing from "Use when" never opens the skill: a request to clean up merged branches opened none. |
 | "The agent will use the helper." | An agent found a safe branch with the checked command, then deleted it with `git branch -D`. |
 | "Same rules, fewer words." | A shortened guide lost four rules no test guarded, and only a line-by-line read caught them. Tests now assert each rule. |

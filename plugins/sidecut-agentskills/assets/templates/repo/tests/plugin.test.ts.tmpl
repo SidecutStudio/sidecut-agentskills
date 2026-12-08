@@ -71,13 +71,13 @@ test("the usage log records this plugin's skill in Claude Code", () => {
   const lines = runSkillLog(on, claude(`${manifest.name}:${skill}`)).trim().split('\n');
   expect(lines).toHaveLength(1);
   const entry = JSON.parse(lines[0] ?? '{}');
-  expect(Object.keys(entry)).toEqual(['time', 'plugin', 'skill', 'host']);
-  expect(entry.host).toBe('claude-code');
+  expect(Object.keys(entry)).toEqual(['time', 'plugin', 'version', 'skill', 'host', 'via']);
+  expect([entry.version, entry.host, entry.via]).toEqual([manifest.version, 'claude-code', 'skill-tool']);
 });
 
 test("the usage log records this plugin's skill when Codex reads its SKILL.md", () => {
   const entry = JSON.parse(runSkillLog(on, codex(`sed -n 1,200p '${skillFile}'`)) || '{}');
-  expect([entry.skill, entry.host]).toEqual([skill, 'codex']);
+  expect([entry.skill, entry.host, entry.via]).toEqual([skill, 'codex', 'file-read']);
   expect(runSkillLog(on, codex(`sed -n '1,80p;120,140p' '${skillFile}'`))).not.toBe('');
   expect(runSkillLog(on, codex(`echo don\\'t; cat '${skillFile}'`))).not.toBe('');
   expect(runSkillLog(on, codex(`cd /tmp\ncat '${skillFile}'`))).not.toBe('');

@@ -2,7 +2,8 @@
 // src/server/, and the licence of every package it inlines in scripts/THIRD_PARTY_LICENSES.txt. A
 // plugin still on the layout before 2.27.0 builds server/src/ into server/index.mjs, and a Codex
 // profile in codex/agents/ for each subagent in agents/. `--check` builds into a temporary folder and
-// fails when a committed file differs. Every Sidecut plugin repo has this file unchanged.
+// fails when a committed file differs. A plugin whose only server is hosted builds no bundle.
+// Every Sidecut plugin repo has this file unchanged.
 
 import {
   existsSync,
@@ -107,8 +108,11 @@ const entry = legacy
 const outDir = legacy ? 'server' : 'scripts';
 const bundleName = legacy ? 'index.mjs' : 'server.mjs';
 
-function generated(): string[] {
-  const files: string[] = [];
+// A plugin whose only server is hosted has no source and no committed bundle: there is nothing to
+// build, and its subagent profiles still are.
+const local = existsSync(entry) || existsSync(join(plugin, outDir, bundleName));
+
+function bundle(files: string[]) {
   mkdirSync(join(output, outDir), { recursive: true });
   // The same command the house-style checker uses, so its stale-bundle check compares like with like.
   const built = buildSync({
@@ -130,6 +134,11 @@ function generated(): string[] {
   const notices = [...packagesOf(inputs)].map(([pkg, dir]) => licence(pkg, dir));
   writeFileSync(join(output, outDir, 'THIRD_PARTY_LICENSES.txt'), notices.join('\n---\n\n'));
   files.push(join(outDir, bundleName), join(outDir, 'THIRD_PARTY_LICENSES.txt'));
+}
+
+function generated(): string[] {
+  const files: string[] = [];
+  if (local) bundle(files);
   const agents = join(plugin, 'agents');
   const roles = existsSync(agents) ? readdirSync(agents).filter((f) => f.endsWith('.md')) : [];
   if (roles.length > 0) mkdirSync(join(output, 'codex', 'agents'), { recursive: true });

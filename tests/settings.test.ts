@@ -402,3 +402,30 @@ test('a save raises the version only once it answers every new question', () => 
   expect(versionAfterSave({ profile: 'sidecut' }, 1, {}, arrivals)).toBe(2);
   expect(versionAfterSave(saved, 1, { profile: 'sidecut' }, arrivals)).toBe(2);
 });
+
+test('a plugin whose only server is hosted carries its URL, no local server, and passes its own check', () => {
+  const out = temp('hosted');
+  const url = 'https://notes.example/mcp';
+  const files = scaffoldPlugin({ ...NOTES, settings: ACME, hostedUrl: url }, out, envWith());
+  expect(files).not.toContain('src/server/index.ts');
+  for (const name of ['.mcp.json', 'mcp.json'])
+    expect(JSON.parse(readFileSync(join(out, 'plugins/notes-helper', name), 'utf8'))).toEqual({
+      mcpServers: { 'notes-helper': { type: 'http', url } },
+    });
+  expect(readFileSync(join(out, 'tests/plugin.test.ts'), 'utf8')).not.toContain('callServer');
+  expect(readFileSync(join(out, 'SECURITY.md'), 'utf8')).toContain(url);
+  expect(checkScaffold(out)).toEqual([]);
+  expect(existsSync(join(out, 'plugins/notes-helper/scripts/server.mjs'))).toBe(false);
+  const again = spawnSync(process.execPath, ['scripts/build-server.ts', '--check'], {
+    cwd: out,
+    encoding: 'utf8',
+  });
+  expect(again.status, again.stderr).toBe(0);
+});
+
+test('a hosted server URL must be https, or http on this machine', () => {
+  for (const hostedUrl of ['http://notes.example/mcp', 'ftp://x', 'not a url'])
+    expect(() =>
+      scaffoldPlugin({ ...NOTES, settings: ACME, hostedUrl }, temp('bad-url'), envWith()),
+    ).toThrow(/MCP_REMOTE/);
+});

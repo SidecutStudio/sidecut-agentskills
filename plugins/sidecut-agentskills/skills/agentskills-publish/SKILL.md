@@ -50,7 +50,12 @@ The product repo has no plugin tags or Release workflow, so the merge commit on 
 
 ### 4. Confirm it arrived
 
-After the marketplace syncs, start a new Claude Code session and confirm the plugin's skills show the new version.
+After the marketplace syncs, confirm the new version in each host the plugin ships to, before any upgrade command:
+
+- **Claude Code:** a new session shows the plugin's skills at the new version.
+- **Codex:** `codex plugin list` shows the new version. Codex moves to a new release on its own only when its marketplace entry in `~/.codex/config.toml` has `auto_update = true`; without it Codex stays on the version it first installed. When the list shows the old version, tell the user that line is missing and offer to add it, then check again. Run `codex plugin marketplace upgrade <marketplace>` only when the user wants the upgrade now.
+
+Name a host you couldn't check as unconfirmed in the report.
 
 ## Rules
 
@@ -65,6 +70,7 @@ After the marketplace syncs, start a new Claude Code session and confirm the plu
 
 ## Red flags
 
+- Confirms the release only in Claude Code while Codex stays on the first version it installed (2.38.0).
 - Releases a plugin whose hosted server signs in, with sign-in proven only by a scripted client (2.11.0).
 - Takes a merged version bump as released without checking its tag and GitHub Release (2.8.1).
 - Picks the next version from `main` alone while another open PR claims the same number (0.8.5).
