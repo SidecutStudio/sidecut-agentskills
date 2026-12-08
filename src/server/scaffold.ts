@@ -117,19 +117,24 @@ export type Problem = { code: string; message: string };
 export function pluginIdPattern(s: Settings = current()): RegExp {
   return new RegExp(`^${escapeRegExp(s.prefix)}[a-z0-9]+(-[a-z0-9]+)*$`);
 }
-/** The part of a skill name after the plugin prefix: one plain word, or up to 3 when one won't do. */
-export const SKILL_NAME = /^[a-z]+(-[a-z]+){0,2}$/;
+/**
+ * The part of a skill name after the plugin prefix: a short phrase in kebab-case, one to five words.
+ * Which words fit is a judgement the check leaves to review; it only keeps names typable.
+ */
+export const SKILL_NAME = /^[a-z0-9]+(-[a-z0-9]+){0,4}$/;
 
 /** The prefix every skill name starts with: the plugin id without the settings' prefix. It alone names the router. */
 export function skillPrefixOf(pluginId: string, s: Settings = current()): string {
   return pluginId.replace(new RegExp(`^${escapeRegExp(s.prefix)}`), '');
 }
 
-/** Whether a skill name is the router or `<prefix>-<word>`, with at most 3 words after the prefix. */
+/** Whether a skill name is the router, or the prefix and one to five words, at most 64 characters. */
 export function isSkillName(name: string, prefix: string): boolean {
   return (
     name === prefix ||
-    (name.startsWith(`${prefix}-`) && SKILL_NAME.test(name.slice(prefix.length + 1)))
+    (name.length <= 64 &&
+      name.startsWith(`${prefix}-`) &&
+      SKILL_NAME.test(name.slice(prefix.length + 1)))
   );
 }
 /** The brand color of the sidecut profile. */
@@ -179,7 +184,7 @@ export function checkSkillInput(input: SkillInput, prefix: string): Problem[] {
   if (input.name !== prefix && !isSkillName(input.name, prefix)) {
     problems.push({
       code: 'NAME_SKILL',
-      message: `Skill name "${input.name}" must be ${prefix}- then one plain word (at most 3, in kebab-case), or ${prefix} alone for the router.`,
+      message: `Skill name "${input.name}" must be ${prefix}- then a short phrase a user would say for the job (one to five words in kebab-case, at most 64 characters), or ${prefix} alone for the router.`,
     });
   }
   if (

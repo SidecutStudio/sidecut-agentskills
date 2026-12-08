@@ -2814,6 +2814,30 @@ describe('text across the repo', () => {
     expect(advised(run(read.root, { fast: true }))).toEqual([]);
   });
 
+  test('a root guide only one skill reads is advised to move into that skill', () => {
+    const files = {
+      'plugins/demo/skills/demo-plan/SKILL.md':
+        '---\nname: demo-plan\n---\n\nRead `references/planning.md` from the loaded plugin root.\n',
+      'plugins/demo/skills/demo-ship/SKILL.md': '---\nname: demo-ship\n---\n\nShip it.\n',
+      'plugins/demo/references/planning.md': `# Planning\n\n${'A line.\n'.repeat(40)}`,
+    };
+    expect(advised(run(appFolder(files).root, { fast: true }))).toEqual([
+      'ROOT_ONE_SKILL plugins/demo/references/planning.md',
+    ]);
+    // A second skill, or a hook, reading it keeps it at the root.
+    const shared = appFolder({
+      ...files,
+      'plugins/demo/skills/demo-ship/SKILL.md':
+        '---\nname: demo-ship\n---\n\nRead `references/planning.md` from the loaded plugin root.\n',
+    });
+    expect(advised(run(shared.root, { fast: true }))).toEqual([]);
+    const hooked = appFolder({
+      ...files,
+      'plugins/demo/hooks/session-start-plan.mjs': "read('references/planning.md');\n",
+    });
+    expect(advised(run(hooked.root, { fast: true }))).toEqual([]);
+  });
+
   test('two identical docs block unless one is generated', () => {
     const page = `# Page\n\n${'A line.\n'.repeat(12)}`;
     const repo = appFolder({ 'docs/a.md': page, 'docs/b.md': page });

@@ -189,6 +189,7 @@ export function checkDocs(root: string, kind: Kind, fleet: Fleet | null, report:
   if (kind !== 'data') checkOrphans(markdown, texts, report);
   checkBudgets(markdown, kind, report);
   checkSmallRefs(markdown, texts, report);
+  checkRootOneSkill(files, texts, report);
   checkDuplicates(root, markdown, report);
   checkCopy(texts, kind, report);
   checkLeaks(root, kind, texts, fleet, report);
@@ -456,6 +457,58 @@ function checkSmallRefs(markdown: Text[], texts: Text[], report: Report): void {
         `Under ${SMALL_REF} lines and read by one skill, so it costs an extra read for little.`,
         'Fold it into that SKILL.md.',
       );
+  }
+}
+
+/**
+ * Root files every plugin repo keeps whatever reads them: the bundled server and its notices, the icon,
+ * and the guides and kit sidecut-sync shares across plugins.
+ */
+const ROOT_KEPT = new Set([
+  'scripts/server.mjs',
+  'scripts/THIRD_PARTY_LICENSES.txt',
+  'assets/icon.png',
+  'references/user-input.md',
+  'references/visual-reports.md',
+  'assets/visual-report',
+]);
+
+/**
+ * A guide, kit or helper at the plugin root that only one skill reads belongs in that skill's
+ * folder, where the reader finds it with the skill. One that a hook, the server, a script, a test,
+ * another root file or a second skill reads stays: moving it would break that reader. A guide sitting
+ * next to the skill that alone reads it is what the layout means by `references/` for shared guides.
+ */
+function checkRootOneSkill(files: string[], texts: Text[], report: Report): void {
+  const units = new Map<string, string>();
+  for (const file of files) {
+    const m = /^(plugins\/[^/]+)\/(references\/[^/]+|scripts\/[^/]+|assets\/[^/]+)/.exec(file);
+    if (!m?.[1] || !m[2] || ROOT_KEPT.has(m[2])) continue;
+    units.set(`${m[1]}/${m[2]}`, m[2]);
+  }
+  for (const [unit, fromPlugin] of units) {
+    const plugin = unit.slice(0, unit.length - fromPlugin.length - 1);
+    const skills = new Set<string>();
+    let outside = false;
+    for (const t of texts) {
+      if (t.file.startsWith(`${unit}/`) || t.file === unit) continue;
+      if (basename(t.file) === 'CHANGELOG.md' || /(^|\/)README\.md$/.test(t.file)) continue;
+      if (t.file.startsWith('docs/')) continue;
+      if (!t.text.includes(fromPlugin)) continue;
+      const skill = new RegExp(`^${escapeRegExp(plugin)}/skills/([^/]+)/`).exec(t.file)?.[1];
+      if (skill) skills.add(skill);
+      else outside = true;
+    }
+    if (skills.size === 1 && !outside) {
+      const [skill] = [...skills];
+      report.add(
+        'ROOT_ONE_SKILL',
+        unit,
+        undefined,
+        `Only ${skill} reads ${fromPlugin}, and nothing else in the plugin does.`,
+        `Move it into skills/${skill}/ (references/, assets/ or scripts/) and point to it from there, or list it under keep if more readers are coming.`,
+      );
+    }
   }
 }
 

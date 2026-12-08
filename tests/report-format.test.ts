@@ -7,7 +7,7 @@ const skills = join(plugin, 'skills');
 const read = (path: string) => readFileSync(join(plugin, path), 'utf8');
 
 // Skills whose result is a review, rebuild comparison or measured summary.
-const reportSkills = ['agentskills-review', 'agentskills-rebuild', 'agentskills-usage'];
+const reportSkills = ['agentskills-review', 'agentskills-rebuild', 'agentskills-show-usage'];
 
 test('report skills choose their format in a numbered step', () => {
   for (const skill of reportSkills) {

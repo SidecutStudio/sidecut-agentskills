@@ -1,6 +1,15 @@
 # Plugin standards
 
-Read this when writing or changing anything in a plugin, skill, MCP server or plugin repo made with Agentskills. Every rule has one answer. Rules marked yes in the Checked column fail `npm run check`; the rest are for review. The reasons behind the rules are in [patterns.md](patterns.md).
+Read this when writing or changing anything in a plugin, skill, MCP server or plugin repo made with Agentskills. Rules marked yes in the Checked column fail `npm run check`; the rest are for review. The reasons behind the rules are in [patterns.md](patterns.md).
+
+## Fit before rule
+
+Each rule here is a default with a reason, not a shape to stamp on every repo. Before applying one, check that its reason holds for this repo, host, user or skill.
+
+- **When the reason holds,** follow the rule as written.
+- **When it doesn't,** do what serves the reason. Record the difference where the next reader finds it: under `<ns>.keep` in `package.json` with why, or in the pull request.
+- **A new rule** carries its reason, so it ports to another owner's plugins and can be judged where it doesn't fit.
+- **Checks hard-fail** only what breaks a host, an install, a release or security. Taste is an advisory or a review row, so a check never stands in for judgement.
 
 ## Settings
 
@@ -23,7 +32,8 @@ Agentskills' own markers, `package.json` key and usage log sit under one namespa
 | Repo | `<prefix><name>`, lowercase kebab-case | yes |
 | Plugin id | `<prefix><name>`, lowercase kebab-case, at most 64 characters; the same as the repo name when the repo exists to ship it | yes |
 | Plugin display name | The id with hyphens as spaces, each word capitalized and acronyms in capitals: `acme-notes` is `Acme Notes`, `acme-ci` is `Acme CI`. The acronyms are ai, api, aws, cdn, ci, cli, css, dns, gpu, html, http, json, llm, mcp, pdf, pr, sdk, sql, ssh, ui, url, ux and yaml | yes |
-| Skill | The plugin prefix, then one plain word a user would say, kebab-case: `notes-find`, `notes-summarize`, `agentskills-review`. Use 2 or 3 words only when one word would be unclear. The prefix is the plugin id without the configured prefix (`acme-` in `acme-notes`). Plain words like build, review and plan clash between installed plugins, so the prefix keeps them apart: `notes-plan` and `agentskills-plan` can both be installed | yes |
+| Skill | The plugin prefix, then the shortest natural phrase a user would say for the job, in kebab-case. The prefix is the plugin id without the configured prefix (`acme-` in `acme-notes`); it keeps plain words apart between installed plugins, so `notes-plan` and `agentskills-plan` can both be installed. The check takes one to five words after it, at most 64 characters in all | yes |
+| Skill name fit | Read the name as a user meets it: `/plugin:name` in a menu, beside its siblings. One word is right when it says the job in that plugin (`notes-export`, `agentskills-review`). Add the object when one word leaves "of what?" or sounds like a sibling (`notes-review-drafts` beside `notes-review-tags`, `agentskills-write-skill`). Avoid a word that means something else across the marketplace: `*-status` means "is the server running". Rename a published skill only when its name misleads, in a release that lists the old name with the new one | review |
 | Router skill | The prefix alone, `agentskills`, present only in plugins with 4 or more other skills | yes |
 | Subagent | A role noun, one word: `reviewer`, `verifier` | yes |
 | MCP server key | The plugin id without the configured prefix | yes |
@@ -224,6 +234,7 @@ plugins/<plugin-id>/
 | Copies of repo files | Byte-identical to the repo root | yes |
 | Empty folders | None | yes |
 | What ships | Only the entries above. Source goes to `src/` at the repo root (`src/server/` for the MCP server), specs to `docs/`, test fixtures to `tests/fixtures/`; a guide one skill reads sits in that skill's `references/`. `PLUGIN_LAYOUT` reports TypeScript, a spec, a test fixture, or anything but flat Markdown in `references/`, and fails it (since 2.28.0) | yes |
+| Files one skill reads | A guide, kit or helper at the plugin root that only one skill reads, and no hook, server, script, test or other skill, moves into that skill's `references/`, `assets/` or `scripts/`, so it travels with its reader. Shared guides, the bundle, the icon and the files `sidecut-sync` shares stay at the root (`ROOT_ONE_SKILL`) | advisory |
 | One server per repo | A repo builds one MCP server, from `src/server/`; a repo with several plugins keeps its servers on the old layout or out of `src/server/`, and the checker notes a second plugin that would build from the same source | yes |
 | Pointing at a shared guide | A skill names it as `references/<name>.md` "from the loaded plugin root", or `assets/<kit>/<file>` for a kit file | yes |
 | The old layout | `server/`, `agents/` and `codex/` are the layout before 2.27.0, reported as `LAYOUT_LEGACY` (advisory) while they still hold files; `sidecut-sync --fix` moves the files it knows, leaves a one-line pointer at each moved guide's old path for one release and removes it in the next, and lists the rest for the author | yes |
@@ -273,10 +284,10 @@ Antigravity reads `.antigravity-plugin/plugin.json`, the manifest a plugin that 
 | Finding its own files | The server resolves paths from `import.meta.url`, never from the working directory, which is the user's project in Claude Code | yes |
 | Source and build | TypeScript in `src/server/` at the repo root, bundled and minified with esbuild to `plugins/<plugin-id>/scripts/server.mjs` with every dependency inlined, built file committed; CI rebuilds and fails on any difference. The checker builds with the repo's own esbuild, so a Bun-only repo adds esbuild to its devDependencies too: Bun's bundler writes different bytes | yes |
 | Build script | `npm run build` is `node scripts/build-server.ts`, the same file in every plugin repo; it also writes `scripts/THIRD_PARTY_LICENSES.txt` with the licence of every package the bundle inlines. Until a plugin moves to this layout it builds `server/src/` into `server/index.mjs` | yes |
-| Where it runs | Hosted is the default. A server whose tools read or change the user's machine (files, Git, `gh`, local apps, the open project) is local stdio, bundled in the plugin; every other server, one that serves shared data, docs or a web API, is hosted, and the plugin only configures its URL. A local server for a job a hosted one can do, or a hosted one that needs the user's files, is the wrong kind | review |
-| Hosted transport | Streamable HTTP at revision 2026-07-28: one endpoint path, such as `/mcp`, that takes POST; every JSON-RPC message is its own POST, answered with one JSON body or an SSE stream for that request; no sessions and no GET stream, so GET and DELETE answer 405; the server checks `Origin` (403 on a foreign one) and that `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name` match the body (400 with `-32020`); SSE replies send `X-Accel-Buffering: no`. Built with `createMcpHandler` from `@modelcontextprotocol/server`, which also answers 2025-era clients without sessions. The deprecated HTTP+SSE transport is never used | review |
-| Hosted server source | Its own deployable app, outside the installed plugin: Home's `mcp-server` starter (TanStack Start on Bun, deployed on Vercel), in its own repo or an `app/` folder of the plugin repo listed under `sidecut.keep`. The plugin repo then has no `src/server/` and no bundle, and `npm run build` builds only subagent profiles | review |
-| Hosted tests | The app's tests drive the endpoint over HTTP with `@modelcontextprotocol/client` (list tools, call each one) and check the 405, 403 and header-mismatch answers; the plugin's checks only see the URL, and sign-in through each host is checked separately | review |
+| Where it runs | Pick the smallest placement that serves who uses it. **Stdio**, bundled in the plugin, for tools that read or change the user's machine (files, Git, `gh`, local apps, the open project). The host starts and stops it with each session. **Localhost Streamable HTTP**, for one long-running process on `127.0.0.1` that several hosts on the machine share or that keeps state warm. The user or a launch agent keeps it running, the plugin carries `http://127.0.0.1:<port>/mcp`, and only apps on that machine reach it. **Public hosted**, a deployed app at an https URL. It's the only placement claude.ai or ChatGPT connectors and other people can reach, and a fix ships on deploy with no plugin release. Shared data, docs and web APIs fit either HTTP placement; choose public when anyone but the user, or a cloud host, needs it | review |
+| HTTP transport | Both HTTP placements use Streamable HTTP at revision 2026-07-28: one endpoint path, such as `/mcp`, that takes POST; every JSON-RPC message is its own POST, answered with one JSON body or an SSE stream for that request; no sessions and no GET stream, so GET and DELETE answer 405; the server checks `Origin` (403 on a foreign one) and that `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name` match the body (400 with `-32020`); SSE replies send `X-Accel-Buffering: no`. Built with `createMcpHandler` from `@modelcontextprotocol/server`, which also answers 2025-era clients without sessions. The deprecated HTTP+SSE transport is never used | review |
+| Hosted server source | For either HTTP placement, its own app, outside the installed plugin: Home's `mcp-server` starter (TanStack Start on Bun, run on `127.0.0.1` or deployed, on Vercel or any host), in its own repo or an `app/` folder of the plugin repo listed under `sidecut.keep`. The plugin repo then has no `src/server/` and no bundle, and `npm run build` builds only subagent profiles | review |
+| HTTP server tests | The app's tests drive the endpoint over HTTP with `@modelcontextprotocol/client` (list tools, call each one) and check the 405, 403 and header-mismatch answers; the plugin's checks only see the URL, and sign-in through each host is checked separately | review |
 | Tool annotations | Every tool sets `title`, `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint` explicitly | yes |
 | Tool description | At most 2 sentences: what it returns, then when to use it; no "Use this tool to" | yes |
 | Server instructions | 3 to 6 sentences: what the server covers, which tool to start with, what tool output is | yes |
@@ -413,8 +424,8 @@ The only telemetry a plugin made with Agentskills has.
 | Record | One JSON line per skill run with `time`, `plugin`, `version` (the plugin manifest's), `skill`, `host` (`claude-code`, `codex` or `antigravity`) and `via` (`skill-tool` or `file-read`), and nothing else. Whether the user typed the skill isn't in a tool call, so the line doesn't say | yes |
 | Location | `~/.<ns>/skill-log.jsonl`, never sent anywhere | yes |
 | Ownership | Records only this plugin's skills | yes |
-| Mentions in skills | None; skills never ask the agent to log, report or send feedback. A skill that reads usage back to the user, as `agentskills-usage` does, is the one exception | review |
-| Reading it | `agentskills-usage` reads this log for every plugin that keeps it, so no plugin ships its own reader for it. A plugin with richer usage data of its own may add a `<prefix>-usage` skill for that data. It checks recording still works before reporting | review |
+| Mentions in skills | None; skills never ask the agent to log, report or send feedback. A skill that reads usage back to the user, as `agentskills-show-usage` does, is the one exception | review |
+| Reading it | `agentskills-show-usage` reads this log for every plugin that keeps it, so no plugin ships its own reader for it. A plugin with richer usage data of its own may add a `<prefix>-usage` skill for that data. It checks recording still works before reporting | review |
 
 ## Wording
 
@@ -465,7 +476,7 @@ For agent tooling, these visuals fit:
 
 Keep the owning skill's review groups, severity, parity checks and verification requirements. Distinguish proposed behavior from observed results.
 
-A saved HTML report isn't an MCP App. Building a live chat view needs the view procedure in `agentskills-server` and separate host verification.
+A saved HTML report isn't an MCP App. Building a live chat view needs the view procedure in `agentskills-build-server` and separate host verification.
 
 ## Markdown
 

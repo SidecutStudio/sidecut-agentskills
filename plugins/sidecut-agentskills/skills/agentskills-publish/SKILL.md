@@ -21,7 +21,7 @@ Produces a new version of the plugin that its marketplace serves to Claude Code 
 - `check_plugin` reports no problems on the plugin.
 - Reuse a settled version or apply the release rule: a fix is a patch, a new skill or tool is a minor version, and a renamed or removed skill or tool is a major version once the plugin is past 1.0. Ask only if the correct version is a material unresolved choice. Follow `references/user-input.md` from the loaded plugin root.
 - Read the repo's `AGENTS.md` for how it merges: its own flow and its required checks.
-- When the plugin connects to a hosted server (a `url` or an `mcp-remote` bridge in its MCP files, or an `.app.json`) and that server signs in, stop here until sign-in has been done through each host the plugin ships to, Claude Code and Codex, ending in a harmless read: an app's connection in that host, or the plugin loaded in an isolated profile as `agentskills-server` describes. A scripted OAuth client, a staging script or a review that read the config is not sign-in. Release with a host unproven only once the user has agreed to it, and then name that host in the CHANGELOG entry and the report.
+- When the plugin connects to a hosted server (a `url` or an `mcp-remote` bridge in its MCP files, or an `.app.json`) and that server signs in, stop here until sign-in has been done through each host the plugin ships to, Claude Code and Codex, ending in a harmless read: an app's connection in that host, or the plugin loaded in an isolated profile as `agentskills-build-server` describes. A scripted OAuth client, a staging script or a review that read the config is not sign-in. Release with a host unproven only once the user has agreed to it, and then name that host in the CHANGELOG entry and the report.
 
 ## Steps
 
