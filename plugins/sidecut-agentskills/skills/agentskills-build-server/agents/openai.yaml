@@ -1,0 +1,7 @@
+interface:
+  display_name: "Build server"
+  short_description: "Builds the MCP side of a plugin: a Streamable HTTP server on this machine or deployed, a bundled stdio server when its tools need the user's machine, or a connection to an existing hosted server."
+  icon_small: "../../assets/icon.png"
+  icon_large: "../../assets/icon.png"
+  brand_color: "#FF6B00"
+  default_prompt: "Use $agentskills-build-server to build the MCP side of a plugin: a Streamable HTTP server on this machine or deployed, a bundled stdio server when its tools need the user's machine, or a connection to an existing hosted server."

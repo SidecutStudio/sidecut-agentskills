@@ -10,7 +10,7 @@ Sets up a new plugin repo from the Agentskills template, with the owner, name an
 - "start a new repo for our agent tools"
 - "package this as a plugin i can put in our marketplace"
 
-Not for changing a plugin you already have: that's `agentskills-write` or `agentskills-rebuild`.
+Not for changing a plugin you already have: that's `agentskills-write-skill` or `agentskills-rebuild`.
 
 ## It's working if
 

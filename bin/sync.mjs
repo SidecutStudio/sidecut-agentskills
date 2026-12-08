@@ -31,6 +31,7 @@ var ADVISORY_CODES = [
   "DEAD_POINTER",
   "BLOAT_LINES",
   "BLOAT_SMALL_REF",
+  "ROOT_ONE_SKILL",
   "AGENTS_BUDGET",
   "STALE_DATED",
   "COPY_WEAK",
@@ -946,12 +947,12 @@ var ownVersion = JSON.parse(readFileSync4(join5(pluginRoot, ".claude-plugin", "p
 function pluginIdPattern(s = current()) {
   return new RegExp(`^${escapeRegExp(s.prefix)}[a-z0-9]+(-[a-z0-9]+)*$`);
 }
-var SKILL_NAME = /^[a-z]+(-[a-z]+){0,2}$/;
+var SKILL_NAME = /^[a-z0-9]+(-[a-z0-9]+){0,4}$/;
 function skillPrefixOf(pluginId, s = current()) {
   return pluginId.replace(new RegExp(`^${escapeRegExp(s.prefix)}`), "");
 }
 function isSkillName(name, prefix) {
-  return name === prefix || name.startsWith(`${prefix}-`) && SKILL_NAME.test(name.slice(prefix.length + 1));
+  return name === prefix || name.length <= 64 && name.startsWith(`${prefix}-`) && SKILL_NAME.test(name.slice(prefix.length + 1));
 }
 var BRAND_COLOR = PROFILES.sidecut?.brandColor ?? "#FF6B00";
 var ACRONYMS = /* @__PURE__ */ new Set([
@@ -3158,6 +3159,7 @@ function checkDocs(root2, kind, fleet, report) {
   if (kind !== "data") checkOrphans(markdown, texts, report);
   checkBudgets(markdown, kind, report);
   checkSmallRefs(markdown, texts, report);
+  checkRootOneSkill(files, texts, report);
   checkDuplicates(root2, markdown, report);
   checkCopy(texts, kind, report);
   checkLeaks(root2, kind, texts, fleet, report);
@@ -3359,6 +3361,46 @@ function checkSmallRefs(markdown, texts, report) {
         `Under ${SMALL_REF} lines and read by one skill, so it costs an extra read for little.`,
         "Fold it into that SKILL.md."
       );
+  }
+}
+var ROOT_KEPT = /* @__PURE__ */ new Set([
+  "scripts/server.mjs",
+  "scripts/THIRD_PARTY_LICENSES.txt",
+  "assets/icon.png",
+  "references/user-input.md",
+  "references/visual-reports.md",
+  "assets/visual-report"
+]);
+function checkRootOneSkill(files, texts, report) {
+  const units = /* @__PURE__ */ new Map();
+  for (const file of files) {
+    const m = /^(plugins\/[^/]+)\/(references\/[^/]+|scripts\/[^/]+|assets\/[^/]+)/.exec(file);
+    if (!m?.[1] || !m[2] || ROOT_KEPT.has(m[2])) continue;
+    units.set(`${m[1]}/${m[2]}`, m[2]);
+  }
+  for (const [unit, fromPlugin] of units) {
+    const plugin = unit.slice(0, unit.length - fromPlugin.length - 1);
+    const skills = /* @__PURE__ */ new Set();
+    let outside = false;
+    for (const t of texts) {
+      if (t.file.startsWith(`${unit}/`) || t.file === unit) continue;
+      if (basename3(t.file) === "CHANGELOG.md" || /(^|\/)README\.md$/.test(t.file)) continue;
+      if (t.file.startsWith("docs/")) continue;
+      if (!t.text.includes(fromPlugin)) continue;
+      const skill = new RegExp(`^${escapeRegExp(plugin)}/skills/([^/]+)/`).exec(t.file)?.[1];
+      if (skill) skills.add(skill);
+      else outside = true;
+    }
+    if (skills.size === 1 && !outside) {
+      const [skill] = [...skills];
+      report.add(
+        "ROOT_ONE_SKILL",
+        unit,
+        void 0,
+        `Only ${skill} reads ${fromPlugin}, and nothing else in the plugin does.`,
+        `Move it into skills/${skill}/ (references/, assets/ or scripts/) and point to it from there, or list it under keep if more readers are coming.`
+      );
+    }
   }
 }
 function generatedFiles(root2) {
@@ -5037,7 +5079,9 @@ var EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 var SUPPORT_FOLDERS = {
   references: /^[a-z0-9]+(-[a-z0-9]+)*\.md$/,
   examples: /^[a-z0-9]+(-[a-z0-9]+)*\.md$/,
-  scripts: /^[a-z]+(-[a-z]+)+\.mjs$/
+  scripts: /^[a-z]+(-[a-z]+)+\.mjs$/,
+  // Files the skill uses as they are: templates, schemas, sample data, an example program.
+  assets: /^[a-z0-9]+(-[a-z0-9]+)*(\.[a-z0-9]+)+$/
 };
 var TOOL_NAME = /^(get|list|add|check|scaffold|create|update|delete|remove|set|run|publish|call|search|fetch|read|write|send|start|stop)(_[a-z]+)+$/;
 var DESCRIPTION_SHAPE = /^[A-Z][a-z]+s [^.]*(\.[^ ][^.]*)*\. Use when .+\.$/;
@@ -5232,7 +5276,7 @@ function checkLayout(dir, root2, report) {
         file,
         void 0,
         "File is not part of the skill layout.",
-        "Keep only SKILL.md, agents/openai.yaml, references/, examples/ and scripts/ files, one level deep."
+        "Keep only SKILL.md, agents/openai.yaml, references/, examples/, scripts/ and assets/ files, one level deep."
       );
     }
   }
@@ -5469,8 +5513,8 @@ function checkSkills(pluginDir, root2, report, tools, plugin, brandColor) {
         "NAME_SKILL",
         relative8(root2, dir),
         void 0,
-        `Skill "${name}" is not ${prefix}- then one plain word (at most 3, in kebab-case).`,
-        `Rename it, for example \`${prefix}-review\`, or \`${prefix}\` for the router.`
+        `Skill "${name}" is not ${prefix}- then one to five words in kebab-case, at most 64 characters.`,
+        `Name the job the way a user would ask for it, such as \`${prefix}-review\` or \`${prefix}-write-skill\`, or use \`${prefix}\` for the router.`
       );
     }
     if (!existsSync15(join16(dir, "SKILL.md"))) {

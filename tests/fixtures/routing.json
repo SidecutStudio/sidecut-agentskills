@@ -13,7 +13,7 @@
         { "request": "Review my notes plugin before I publish it", "owner": "agentskills-review" }
       ]
     },
-    "agentskills-automate": {
+    "agentskills-add-automation": {
       "requests": [
         {
           "request": "Make my notes plugin record something automatically every time one of its skills runs"
@@ -22,7 +22,7 @@
         { "request": "Split this plugin's work across subagents and add a CI check for it" }
       ],
       "negatives": [
-        { "request": "Which of my plugin skills ran this week?", "owner": "agentskills-usage" }
+        { "request": "Which of my plugin skills ran this week?", "owner": "agentskills-show-usage" }
       ]
     },
     "agentskills-create": {
@@ -65,17 +65,17 @@
         { "request": "Release version 2.0 of my plugin", "owner": "agentskills-publish" }
       ]
     },
-    "agentskills-server": {
+    "agentskills-build-server": {
       "requests": [
         { "request": "Add an MCP tool to my notes plugin that lists my open pull requests" },
         { "request": "Bundle our hosted MCP server in this plugin as an app connector" },
         { "request": "agents keep picking the wrong tool from my plugin's server, fix the tool" }
       ],
       "negatives": [
-        { "request": "Write a skill that summarizes my notes", "owner": "agentskills-write" }
+        { "request": "Write a skill that summarizes my notes", "owner": "agentskills-write-skill" }
       ]
     },
-    "agentskills-usage": {
+    "agentskills-show-usage": {
       "requests": [
         {
           "request": "Which of my plugin skills did I actually use this week, and in which app? Show me"
@@ -84,10 +84,10 @@
         { "request": "show which plugin skills ran in Codex and which in Claude Code" }
       ],
       "negatives": [
-        { "request": "Add a hook that logs every skill run", "owner": "agentskills-automate" }
+        { "request": "Add a hook that logs every skill run", "owner": "agentskills-add-automation" }
       ]
     },
-    "agentskills-write": {
+    "agentskills-write-skill": {
       "requests": [
         {
           "request": "I keep pasting the same release checklist into chat every Friday. Turn it into a skill in my notes plugin"
@@ -96,7 +96,7 @@
         { "request": "this SKILL.md is too long, cut it down" }
       ],
       "negatives": [
-        { "request": "Add an MCP tool that lists my notes", "owner": "agentskills-server" }
+        { "request": "Add an MCP tool that lists my notes", "owner": "agentskills-build-server" }
       ]
     }
   }

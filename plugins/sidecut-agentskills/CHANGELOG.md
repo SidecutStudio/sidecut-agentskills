@@ -1,5 +1,19 @@
 # Changelog
 
+## [3.0.0] - 2026-12-08
+
+### Added
+
+- `ROOT_ONE_SKILL` (advisory): a guide, kit or helper at the plugin root that only one skill reads, and no hook, server, script, test or other skill, is reported with the skill it belongs in. Shared guides, the bundle, the icon and files `sidecut-sync` shares are never reported. None of this plugin's root files qualify: each is read by the server or by several skills.
+- A skill folder may have `assets/`: templates, schemas, sample data or an example program the skill uses as they are, one level deep and named from `SKILL.md`. So a kit only one skill uses can move into it, as `ROOT_ONE_SKILL` suggests.
+
+### Changed
+
+- **Breaking:** four skills have new names that say their job: `agentskills-write` is `agentskills-write-skill`, `agentskills-server` is `agentskills-build-server`, `agentskills-automate` is `agentskills-add-automation` and `agentskills-usage` is `agentskills-show-usage`. A request or slash command with an old name no longer loads a skill, so update anything that names one. `agentskills-show-usage` counts the old names in the skill log under the new ones, and names from before 2.25.0 that are current again count as themselves.
+- Skill names follow a judgement instead of a fixed shape: the prefix, then the shortest phrase a user would say for the job. One word stays when it says the job in that plugin (`agentskills-review`); the object is added when one word leaves "of what?" or sounds like a sibling. `NAME_SKILL` now checks only what keeps a name typable: the prefix, one to five words in kebab-case, at most 64 characters. A new review row, Skill name fit, holds the menu test. `add_skill`, `agentskills-write-skill` and the patterns file say the same, so the old verb-then-object and one-word instructions no longer contradict each other.
+- The house style opens with Fit before rule: each rule is a default with a reason; when the reason doesn't hold, do what serves it and record the difference, and checks hard-fail only what breaks a host, an install, a release or security.
+- An MCP server has three placements: stdio, localhost Streamable HTTP and public hosted, picked as the smallest that serves who uses it. `agentskills-build-server`'s guide is now `references/http-servers.md`, covering both HTTP placements, and `agentskills-create` asks which one before scaffolding.
+
 ## [2.38.0] - 2026-12-08
 
 ### Added

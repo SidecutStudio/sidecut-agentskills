@@ -23,7 +23,7 @@ Read this when you need the reason behind a house-style rule. The rules themselv
 | --- | --- | --- |
 | Product prefix on every skill (`notes-find`, `notes-export`) | Adopt | Skills from every plugin share one list of names, so a bare `review-plugin` can clash (anthropics/claude-code#88838); Codex prompts and Claude Desktop show the bare name |
 | Mixed name shapes: nouns, verbs, adjectives (`ultimate-scraper`) | Skip | Pick one shape and keep it |
-| Prefix plus one plain word (`notes-plan`, `notes-debug`, `notes-commit`) | Adopt | Short and easy to say, and the prefix keeps plain words apart. Skill sets without a prefix need a distinctive phrase for each name instead, and none of the skill sets we read used verb-plus-object names such as `notes-find-note` |
+| Prefix plus one plain word everywhere (`notes-plan`, `notes-debug`) | Skip as a fixed rule | Short and easy to say, but stamped on every skill it gave names a reader couldn't place in a menu (`agentskills-server`, `agentskills-usage`). The prefix plus the phrase a user would say keeps the short names that work and adds the object where one word doesn't |
 | Only `name` and `description` plus host fields | Adopt | Short frontmatter stays readable and checkable |
 | Per-skill `version` and `license` | Skip | Three skills lacked them and one said "MIT License"; the plugin version covers it |
 | Routing data in frontmatter (`pathPatterns`, `promptSignals`, `chainTo`, `validate`) | Skip | Up to 507 frontmatter lines in one skill, a third of all lines, partly unused |

@@ -10,7 +10,7 @@ Brings an older plugin into your house style on a branch without losing anything
 - "clean the drift out of this plugin"
 - "move this plugin onto the agentskills layout"
 
-Not for one change to a plugin that already passes its checks: that's `agentskills-write`.
+Not for one change to a plugin that already passes its checks: that's `agentskills-write-skill`.
 
 ## It's working if
 

@@ -1,6 +1,6 @@
 ---
 name: agentskills-rebuild
-description: "Rebuilds an existing plugin repo so it follows the house style, keeping everything it does and proving nothing was lost. Use when the user wants an old plugin brought up to the template without losing anything, cleaned of drift, or moved onto the Agentskills layout. Not for one change to a plugin that already passes `check_plugin` (use `agentskills-write` or `agentskills-server`)."
+description: "Rebuilds an existing plugin repo so it follows the house style, keeping everything it does and proving nothing was lost. Use when the user wants an old plugin brought up to the template without losing anything, cleaned of drift, or moved onto the Agentskills layout. Not for one change to a plugin that already passes `check_plugin` (use `agentskills-write-skill` or `agentskills-build-server`)."
 allowed-tools:
   - mcp__plugin_sidecut-agentskills_agentskills__check_plugin
   - mcp__plugin_sidecut-agentskills_agentskills__get_house_style
@@ -24,7 +24,7 @@ Produces the same plugin in the house style on a branch, with a before-and-after
 3. Work out every name the rebuild changes, and identify compatibility decisions before building: plugin id, skill prefix and skill names, tool names, paths, the repo name, config and state file names, and how existing installs move over (the marketplace's `renames` entry, and old config files still read). Search the user's other repos (the folders next to this one) and the marketplace files that list the plugin (`.claude-plugin/marketplace.json` and `.agents/plugins/marketplace.json`, here and in any shared marketplace) for each old name, as described in [parity.md](references/parity.md). Explain what a rename would break. Bundle any unsettled names and compatibility choices, and obtain missing authorization before renaming anything people or other repos already use. Follow `references/user-input.md` from the loaded plugin root.
 4. Call `scaffold_plugin` into a temporary folder with the plugin's id, description and keywords. Copy in whichever generated files the plugin lacks: manifests, MCP files, hook, CI workflow, `docs/domain.md`, `VOICE.md`, and the workflow settings and context pack the profile writes. Fill the glossary and pack from the old repo's own terms and rules. Its `templatesVersion` must be the version the repo pins; if it isn't, take the files from the pinned copy under `node_modules/sidecut-agentskills` instead. Draw its icon with `npm exec --no -- sidecut-icon <lucide-name>`. A public repo also gets the two marketplace files and the README install steps from the Install source section of `get_house_style`; drop any install line that needs a marketplace the public can't read.
 5. Commit, push the branch and open one draft PR now. Commit and push again after each step that follows, so the work is never only on this disk.
-6. Rewrite each skill with `agentskills-write`. Read the old skill to list what it covers and every hard rule it states (never, always, only when, don't, must), then write the new one from that list. A skill generated from code, a template string or a shared constant gets the same treatment: write the SKILL.md by hand, delete the generator and its regeneration test, and have whatever shared the text, such as an MCP prompt, read the SKILL.md instead.
+6. Rewrite each skill with `agentskills-write-skill`. Read the old skill to list what it covers and every hard rule it states (never, always, only when, don't, must), then write the new one from that list. A skill generated from code, a template string or a shared constant gets the same treatment: write the SKILL.md by hand, delete the generator and its regeneration test, and have whatever shared the text, such as an MCP prompt, read the SKILL.md instead.
 7. Move the server's logic into `src/server/` at the repo root and bundle it with `npm run build`. Keep tool names and outputs, except where the house style says otherwise; list every change.
 8. Port each hook so it makes the same decision on every recorded input. Carry the old hook's tests over before rewriting it.
 9. Delete what the house style has no place for: extra manifests, duplicate MCP files, commands, unused scripts and stale docs.
@@ -63,7 +63,7 @@ Produces the same plugin in the house style on a branch, with a before-and-after
 ## Resolve rebuild problems
 
 - **A tool's output differs and the house style doesn't explain it:** that is a regression. Fix the port before going on.
-- **A skill no longer triggers on one of its recorded requests:** fix its description with `agentskills-write`, then rerun that request.
+- **A skill no longer triggers on one of its recorded requests:** fix its description with `agentskills-write-skill`, then rerun that request.
 - **A hard rule is missing or weaker in the new skill:** that is a regression too, even when every test passes. Put the rule back as strong as it was.
 - **A hook decides differently on a recorded input:** fix the port and add that input to its tests.
 

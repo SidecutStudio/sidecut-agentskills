@@ -353,6 +353,8 @@ const cases: [string, (repo: Repo) => void][] = [
   ['SKILL_FILE_UNEXPECTED', (r) => r.write(`${SKILL}/notes.txt`, 'notes\n')],
   // A folder inside references/ is reported, not read as a file.
   ['SKILL_FILE_UNEXPECTED', (r) => r.write(`${SKILL}/references/qa/notes.md`, '# Notes\n')],
+  ['SKILL_FILE_UNEXPECTED', (r) => r.write(`${SKILL}/assets/qa/run.json`, '{}\n')],
+  ['SKILL_FILE_UNEXPECTED', (r) => r.write(`${SKILL}/assets/Run Record.json`, '{}\n')],
   [
     'SKILL_OPENAI_YAML',
     (r) => r.edit(`${SKILL}/agents/openai.yaml`, (t) => t.replace('"Status"', '"Status check"')),
@@ -2814,6 +2816,30 @@ describe('text across the repo', () => {
     expect(advised(run(read.root, { fast: true }))).toEqual([]);
   });
 
+  test('a root guide only one skill reads is advised to move into that skill', () => {
+    const files = {
+      'plugins/demo/skills/demo-plan/SKILL.md':
+        '---\nname: demo-plan\n---\n\nRead `references/planning.md` from the loaded plugin root.\n',
+      'plugins/demo/skills/demo-ship/SKILL.md': '---\nname: demo-ship\n---\n\nShip it.\n',
+      'plugins/demo/references/planning.md': `# Planning\n\n${'A line.\n'.repeat(40)}`,
+    };
+    expect(advised(run(appFolder(files).root, { fast: true }))).toEqual([
+      'ROOT_ONE_SKILL plugins/demo/references/planning.md',
+    ]);
+    // A second skill, or a hook, reading it keeps it at the root.
+    const shared = appFolder({
+      ...files,
+      'plugins/demo/skills/demo-ship/SKILL.md':
+        '---\nname: demo-ship\n---\n\nRead `references/planning.md` from the loaded plugin root.\n',
+    });
+    expect(advised(run(shared.root, { fast: true }))).toEqual([]);
+    const hooked = appFolder({
+      ...files,
+      'plugins/demo/hooks/session-start-plan.mjs': "read('references/planning.md');\n",
+    });
+    expect(advised(run(hooked.root, { fast: true }))).toEqual([]);
+  });
+
   test('two identical docs block unless one is generated', () => {
     const page = `# Page\n\n${'A line.\n'.repeat(12)}`;
     const repo = appFolder({ 'docs/a.md': page, 'docs/b.md': page });
@@ -4113,4 +4139,12 @@ describe('Solo settings in .solo/', () => {
     expect(report.problems.filter(pack)).toEqual([]);
     expect(report.advisories.filter(pack).map((p) => p.code)).toEqual([]);
   });
+});
+
+test('a skill may keep files it uses as they are in its own assets/, named from SKILL.md', () => {
+  const r = copy();
+  r.write(`${SKILL}/assets/run-template.json`, '{}\n');
+  r.edit(skillMd, (t) => `${t.trimEnd()}\n\nStart from \`assets/run-template.json\`.\n`);
+  expect(codes(r.root)).not.toContain('SKILL_FILE_UNEXPECTED');
+  expect(codes(r.root)).not.toContain('SKILL_REFERENCES');
 });
