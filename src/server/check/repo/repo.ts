@@ -32,6 +32,7 @@ import { checkPlugin } from '../plugin/plugin.ts';
 import { checkSkillDocs } from '../plugin/skills.ts';
 import { checkSoloSettings } from './solo.ts';
 import { checkTestGitEnv } from './test-git-env.ts';
+import { checkWindows } from './windows.ts';
 
 export { jobsOf };
 
@@ -926,6 +927,7 @@ export function checkRepo(root: string, report: Report, options: CheckOptions = 
       if (plugin)
         reportSync(root, { id: plugin, repo: repoName, scope: only ? 'whole' : 'beside' }, report);
       checkTestGitEnv(root, report);
+      checkWindows(root, report);
     }
     if (kind !== 'plugin') checkShape(root, kind, report);
     else checkDocSet(root, kind, report);
@@ -964,6 +966,7 @@ export function checkRepo(root: string, report: Report, options: CheckOptions = 
     // A plugin beside other work still keeps the repo files it shares with the template current.
     if (plugin) reportSync(root, { id: plugin, repo: repoName, scope: 'beside' }, report);
     checkTestGitEnv(root, report);
+    checkWindows(root, report);
     checkDocSet(root, kind, report);
     checkSkillDocs(root, report);
     checkDocs(root, kind, fleet, report);
@@ -1006,6 +1009,7 @@ export function checkRepo(root: string, report: Report, options: CheckOptions = 
   }
   reportSync(root, { id, repo: repoName, scope: 'whole' }, report);
   checkTestGitEnv(root, report);
+  checkWindows(root, report);
   const security = join(root, 'SECURITY.md');
   if (existsSync(security)) {
     const text = readFileSync(security, 'utf8');

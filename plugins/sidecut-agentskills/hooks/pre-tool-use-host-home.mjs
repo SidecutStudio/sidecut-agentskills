@@ -9,7 +9,7 @@
 // and passes, as do Claude Code's own statusline-setup and claude-code-guide agents, whose job is
 // the user's config. A denied call says what to run instead.
 import { homedir } from 'node:os';
-import { basename, resolve } from 'node:path';
+import { basename, isAbsolute, resolve } from 'node:path';
 
 const HOSTS = {
   codex: { variable: 'CODEX_HOME', packages: /^(?:@openai\/)?codex(?:@|$)/ },
@@ -46,11 +46,19 @@ function ownFolders(env) {
 function expand(value, env) {
   const home = env.HOME || homedir();
   return unquote(value)
-    .replace(/^~(?=\/|$)/, home)
+    .replace(/^~(?=[\\/]|$)/, home)
     .replace(/\$\{HOME\}|\$HOME\b/g, home);
 }
 
-const within = (path, folder) => path === folder || path.startsWith(`${folder}/`);
+// Compared with forward slashes, and on Windows without case, as the file system treats them.
+const comparable = (path) => {
+  const slashes = path.replaceAll('\\', '/');
+  return process.platform === 'win32' ? slashes.toLowerCase() : slashes;
+};
+const within = (path, folder) => {
+  const [p, f] = [comparable(path), comparable(folder)];
+  return p === f || p.startsWith(`${f}/`);
+};
 const inside = (path, folders) =>
   folders.some((folder) => within(path, folder)) &&
   !folders.some((folder) => within(path, `${folder}/plugins`));
@@ -62,9 +70,12 @@ function throwaway(value, env) {
   if (raw === '' || /^\$\{?(?:CODEX_HOME|CLAUDE_CONFIG_DIR)\}?$/.test(raw)) return false;
   // A value only the shell can work out, such as "$tmp" or "$(mktemp -d)", is taken as named.
   const path = expand(raw, env);
-  if (!path.startsWith('/') && !path.startsWith('.')) return true;
+  if (!isAbsolute(path) && !path.startsWith('.')) return true;
   const full = resolve(path);
-  return full !== resolve(env.HOME || homedir()) && !inside(full, ownFolders(env));
+  return (
+    comparable(full) !== comparable(resolve(env.HOME || homedir())) &&
+    !inside(full, ownFolders(env))
+  );
 }
 
 // Each simple command in a shell line, split on the operators that start a new one.
@@ -121,7 +132,7 @@ function problem(line, env, cwd, inherited = {}) {
     for (const word of words) {
       if (word === pattern) continue;
       const path = expand(word.replace(/^[^=/]*=/, ''), env);
-      if (!/^[/.]/.test(path)) continue;
+      if (!isAbsolute(path) && !path.startsWith('.')) continue;
       if (inside(resolve(cwd, path), folders))
         return `\`${part}\` reads the user's own host config, which holds their sign-ins and tokens.`;
     }
@@ -170,7 +181,11 @@ function check(input, env) {
   for (const key of ['file_path', 'path', 'pattern']) {
     if (typeof tool[key] !== 'string') continue;
     // Grep's pattern is a search, not a path; Glob's can be an absolute path.
-    if (key === 'pattern' && (input.tool_name !== 'Glob' || !/^[~/]/.test(tool[key]))) continue;
+    if (
+      key === 'pattern' &&
+      (input.tool_name !== 'Glob' || !/^(?:[~/\\]|[A-Za-z]:[\\/])/.test(tool[key]))
+    )
+      continue;
     const path = resolve(cwd, expand(tool[key], env));
     if (inside(path, ownFolders(env)))
       return `${tool[key]} is the user's own host config, which holds their sign-ins and tokens.`;

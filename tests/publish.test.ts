@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { delimiter, dirname, join, resolve } from 'node:path';
 import { expect, test } from 'vitest';
 
 // The publisher runs only in Linux CI, and this fakes gh with a shebang script on PATH, which Windows can't run.
@@ -100,7 +100,7 @@ if (args[0] === 'api') {
             GITHUB_REPOSITORY: 'test/sample',
             RELEASE_SHA: sha,
             TEST_STATE: statePath,
-            PATH: `${root}:${process.env.PATH}`,
+            PATH: `${root}${delimiter}${process.env.PATH}`,
             ...flags,
           },
         });

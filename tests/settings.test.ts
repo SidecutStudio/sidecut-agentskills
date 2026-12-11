@@ -302,9 +302,13 @@ test('a repo with no answers file is checked with what its manifest says', () =>
 });
 
 test('a relative XDG_CONFIG_HOME is ignored', () => {
-  expect(userSettingsPath({ XDG_CONFIG_HOME: 'relative/dir', HOME: '/home/x' })).not.toContain(
-    'relative/dir',
-  );
+  expect(
+    userSettingsPath({
+      XDG_CONFIG_HOME: 'relative/dir',
+      HOME: '/home/x',
+      USERPROFILE: '/home/x',
+    }),
+  ).not.toContain('relative/dir');
 });
 
 test('a repo that kept the older sidecut markers and keys still reads, and sync moves its blocks over', () => {

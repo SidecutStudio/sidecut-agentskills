@@ -11,6 +11,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { antigravityFiles } from '../src/server/antigravity.ts';
 import { ignoredBy } from '../src/server/check/core/fleet.ts';
@@ -867,6 +868,30 @@ const cases: [string, (repo: Repo) => void][] = [
   ],
   ['REPO_COPY', (r) => r.append('README.md', '\nExtra line.\n')],
   [
+    'WINDOWS_MCP_SHELL',
+    (r) =>
+      r.json(`${P}/.mcp.json`, (v) =>
+        Object.assign(v, { mcpServers: { demo: { command: '/bin/sh', args: ['run-bun'] } } }),
+      ),
+  ],
+  [
+    'WINDOWS_DOLLAR0',
+    (r) => r.write(`${P}/scripts/run`, '#!/bin/sh\nexec node "${0%/*}/server.mjs" "$@"\n'),
+  ],
+  [
+    'WINDOWS_TEST_HOME',
+    (r) =>
+      r.write(
+        'tests/home.test.ts',
+        "import { spawnSync } from 'node:child_process';\nspawnSync('node', ['x.mjs'], { env: { HOME: '/tmp/h' } });\n",
+      ),
+  ],
+  [
+    'WINDOWS_PATH_JOIN',
+    (r) =>
+      r.write('tests/path.test.ts', 'process.env.PATH = `${"/fake/bin"}:${process.env.PATH}`;\n'),
+  ],
+  [
     'TEST_GIT_ENV',
     (r) => {
       r.write('tests/setup.ts', "process.env.SIDECUT_SKILL_LOG = '0';\n");
@@ -877,6 +902,49 @@ const cases: [string, (repo: Repo) => void][] = [
     },
   ],
 ];
+
+describe('native Windows', () => {
+  const windowsCodes = (repo: Repo) => {
+    const report = new Report();
+    checkRepo(repo.root, report);
+    return [...report.problems, ...report.advisories]
+      .filter((p) => p.code.startsWith('WINDOWS_'))
+      .map((p) => p.code);
+  };
+
+  test('a fresh repo has no Windows traps', () => {
+    expect(windowsCodes(copy())).toEqual([]);
+  });
+
+  test('a launcher that turns backslashes into slashes first, or uses dirname, passes', () => {
+    const repo = copy();
+    repo.write(
+      `${P}/scripts/run`,
+      "#!/bin/sh\nself=$(printf '%s' \"$0\" | tr '\\\\' '/')\nexec node \"${self%/*}/server.mjs\"\n",
+    );
+    repo.write(`${P}/scripts/other`, '#!/bin/sh\nexec node "$(dirname "$0")/server.mjs"\n');
+    expect(windowsCodes(repo)).toEqual([]);
+  });
+
+  test('a test that sets HOME passes once it sets USERPROFILE too, and data that only names HOME passes', () => {
+    const repo = copy();
+    repo.write(
+      'tests/home.test.ts',
+      "import { spawnSync } from 'node:child_process';\nspawnSync('node', ['x.mjs'], { env: { HOME: '/h', USERPROFILE: '/h' } });\n",
+    );
+    repo.write('tests/data.test.ts', "export const env = { HOME: '/h' };\n");
+    expect(windowsCodes(repo)).toEqual([]);
+  });
+
+  test('a PATH joined with delimiter passes', () => {
+    const repo = copy();
+    repo.write(
+      'tests/path.test.ts',
+      "import { delimiter } from 'node:path';\nprocess.env.PATH = `/fake/bin${delimiter}${process.env.PATH}`;\n",
+    );
+    expect(windowsCodes(repo)).toEqual([]);
+  });
+});
 
 test('evals copied from another repo pass while they match their recorded hash', () => {
   const repo = copy();
@@ -904,7 +972,7 @@ test('the evals stamp has one hash, and sidecut-evals-stamp checks it in any rep
     [
       '--input-type=module',
       '-e',
-      `import { treeHash } from ${JSON.stringify(join(repoRoot, 'bin', 'evals-hash.mjs'))}; console.log(treeHash(process.argv[1]));`,
+      `import { treeHash } from ${JSON.stringify(pathToFileURL(join(repoRoot, 'bin', 'evals-hash.mjs')).href)}; console.log(treeHash(process.argv[1]));`,
       join(repo.root, 'evals'),
     ],
     { encoding: 'utf8' },
@@ -1688,6 +1756,8 @@ describe('each rule catches its problem', () => {
           'BIOME_SCHEMA',
           'STARTER_DOCS',
           'MODEL_ID',
+          'WINDOWS_TEST_HOME',
+          'WINDOWS_PATH_JOIN',
         ].includes(code)
       ) {
         expect(report.advisories.map((p) => p.code)).toContain(code);
@@ -1931,10 +2001,12 @@ test('sync --fix adds the missing AGENTS.md sections in a plugin repo, which the
 
 test('the package npm installs carries the templates and guides the CLIs read', () => {
   // npm packs a git dependency like a published package; a `files` list or .npmignore could drop these.
-  const pack = spawnSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], {
-    cwd: repoRoot,
-    encoding: 'utf8',
-  });
+  const args = ['pack', '--dry-run', '--json', '--ignore-scripts'];
+  // npm is a .cmd file on Windows, which only a shell can start.
+  const pack =
+    process.platform === 'win32'
+      ? spawnSync(`npm ${args.join(' ')}`, { cwd: repoRoot, encoding: 'utf8', shell: true })
+      : spawnSync('npm', args, { cwd: repoRoot, encoding: 'utf8' });
   expect(pack.status, pack.stderr).toBe(0);
   const files = new Set(
     (JSON.parse(pack.stdout) as { files: { path: string }[] }[])[0]?.files.map((f) => f.path),

@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { Report } from '../src/server/check/core/report.ts';
 import {
@@ -772,13 +772,15 @@ test('sidecut-sync protects bun.lock, keeps packageManager, and runs bun install
   const bunBin = join(binDir, 'bun');
   writeFileSync(bunBin, `#!/bin/sh\necho "bun:$*" >> "${log}"\n`);
   chmodSync(bunBin, 0o755);
+  // Windows finds bun.cmd on PATH ahead of a real bun further along it.
+  if (process.platform === 'win32') writeFileSync(`${bunBin}.cmd`, `@echo bun:%*>> "${log}"\r\n`);
 
   const synced = spawnSync(
     process.execPath,
     [join(import.meta.dirname, '..', 'scripts', 'sync.ts'), root],
     {
       encoding: 'utf8',
-      env: { ...process.env, PATH: `${binDir}:${process.env.PATH ?? ''}` },
+      env: { ...process.env, PATH: `${binDir}${delimiter}${process.env.PATH ?? ''}` },
     },
   );
   expect(synced.status, synced.stderr).toBe(0);

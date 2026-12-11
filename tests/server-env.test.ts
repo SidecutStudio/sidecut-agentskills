@@ -31,6 +31,13 @@ test('the checked server starts without the tokens check_plugin runs with', () =
 });
 
 test('serverEnv passes only what node needs', () => {
-  const env = serverEnv({ PATH: '/bin', HOME: '/h', GH_TOKEN: 'x', NPM_TOKEN: 'y', LANG: 'en' });
-  expect(env).toEqual({ PATH: '/bin', HOME: '/h', LANG: 'en' });
+  const env = serverEnv({
+    PATH: '/bin',
+    HOME: '/h',
+    USERPROFILE: '/h',
+    GH_TOKEN: 'x',
+    NPM_TOKEN: 'y',
+    LANG: 'en',
+  });
+  expect(env).toEqual({ PATH: '/bin', HOME: '/h', USERPROFILE: '/h', LANG: 'en' });
 });

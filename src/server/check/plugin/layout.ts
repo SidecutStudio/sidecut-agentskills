@@ -315,7 +315,7 @@ export function planLayout(
         : escaping
           ? `The server's source reaches outside server/src/ (${escaping}), where code sync doesn't read could find server/data/.`
           : segmented
-            ? `${relative(root, segmented)} builds the old server/ path from segments, which sync can't rewrite.`
+            ? `${relative(root, segmented).replaceAll('\\', '/')} builds the old server/ path from segments, which sync can't rewrite.`
             : built
               ? `${relative(root, built)} names server/data/ without one literal file name, which sync can't rewrite.`
               : null;

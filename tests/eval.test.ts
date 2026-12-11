@@ -312,7 +312,11 @@ process.exit(results.every((r) => r.status === 'PASS') ? 0 : 100);
 `,
   );
   chmodSync(bin, 0o755);
-  return bin;
+  if (process.platform !== 'win32') return bin;
+  // Windows starts a script through a .cmd file, as npm installs agent-issue there.
+  const cmd = `${bin}.cmd`;
+  writeFileSync(cmd, `@"${process.execPath}" "%~dp0agent-issue" %*\r\n`);
+  return cmd;
 }
 
 test('sidecut-eval reads the free run: a clean split exits 0, a grader the bad stand-in passes stops the paid run', () => {

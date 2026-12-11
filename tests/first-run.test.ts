@@ -19,7 +19,8 @@ type Call = [string, Record<string, unknown>];
 async function callTools(home: string, calls: Call[]): Promise<string[]> {
   const child = spawn(process.execPath, [server], {
     stdio: ['pipe', 'pipe', 'inherit'],
-    env: { PATH: process.env.PATH ?? '', HOME: home },
+    // os.homedir() reads USERPROFILE on Windows.
+    env: { PATH: process.env.PATH ?? '', HOME: home, USERPROFILE: home },
   });
   const waiting = new Map<number, (msg: { result?: { content?: { text: string }[] } }) => void>();
   let buffer = '';

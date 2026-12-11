@@ -2,8 +2,8 @@
 
 // scripts/sync.ts
 import { spawnSync as spawnSync5 } from "node:child_process";
-import { existsSync as existsSync19, mkdirSync as mkdirSync5, readFileSync as readFileSync19, writeFileSync as writeFileSync5 } from "node:fs";
-import { dirname as dirname9, join as join20, resolve as resolve2 } from "node:path";
+import { existsSync as existsSync20, mkdirSync as mkdirSync5, readFileSync as readFileSync20, writeFileSync as writeFileSync5 } from "node:fs";
+import { dirname as dirname9, join as join21, resolve as resolve2 } from "node:path";
 import { parseArgs } from "node:util";
 
 // src/server/check/core/report.ts
@@ -16,6 +16,8 @@ function relativePosix(from, path) {
 }
 var ADVISORY_CODES = [
   "MODEL_ID",
+  "WINDOWS_TEST_HOME",
+  "WINDOWS_PATH_JOIN",
   "SKILL_LENGTH",
   "REF_LENGTH",
   "SKILL_DESCRIPTION_LENGTH",
@@ -846,7 +848,8 @@ function treeFiles(dir) {
   const seen = /* @__PURE__ */ new Set();
   const walk = (d) => {
     const real = realpathSync(d);
-    if (seen.has(real)) throw new Error(`${relative2(dir, d) || "."} links back into the copy.`);
+    if (seen.has(real))
+      throw new Error(`${relative2(dir, d).replaceAll("\\", "/") || "."} links back into the copy.`);
     seen.add(real);
     for (const name of readdirSync2(d)) {
       if (name === ".DS_Store") continue;
@@ -1300,7 +1303,7 @@ function planLayout(root2, id2, version, options = {}) {
   const segmented = scripts.find((f) => SEGMENT_PATH.test(scriptText(f)));
   const built = scripts.find((f) => BUILT_OLD_PATH.test(scriptText(f)));
   const escaping = escapingImport(sourceDir, sourceFiles);
-  const dataBlocked = mentionsData(sourceText) || mentionsData(outsideText) ? "The server's source names its data folder, so a file it reads by a worked-out name could move." : bundleBuildsData(bundleText) ? "The bundled server builds paths into its data folder, so a file it reads by a worked-out name could move." : escaping ? `The server's source reaches outside server/src/ (${escaping}), where code sync doesn't read could find server/data/.` : segmented ? `${relative4(root2, segmented)} builds the old server/ path from segments, which sync can't rewrite.` : built ? `${relative4(root2, built)} names server/data/ without one literal file name, which sync can't rewrite.` : null;
+  const dataBlocked = mentionsData(sourceText) || mentionsData(outsideText) ? "The server's source names its data folder, so a file it reads by a worked-out name could move." : bundleBuildsData(bundleText) ? "The bundled server builds paths into its data folder, so a file it reads by a worked-out name could move." : escaping ? `The server's source reaches outside server/src/ (${escaping}), where code sync doesn't read could find server/data/.` : segmented ? `${relative4(root2, segmented).replaceAll("\\", "/")} builds the old server/ path from segments, which sync can't rewrite.` : built ? `${relative4(root2, built)} names server/data/ without one literal file name, which sync can't rewrite.` : null;
   const isPointer = (file) => file.endsWith(".md") && /^This guide moved to `[^`]+`/.test(readFileSync5(join6(pluginDir, LEGACY_DATA, file), "utf8"));
   for (const file of dataFiles.filter(isPointer)) {
     const from = `${plugin}/${LEGACY_DATA}/${file}`;
@@ -2000,8 +2003,8 @@ function applySync(root2, changes2) {
 }
 
 // src/server/check/repo/repo.ts
-import { existsSync as existsSync18, lstatSync as lstatSync5, readdirSync as readdirSync13, readFileSync as readFileSync18, realpathSync as realpathSync3 } from "node:fs";
-import { join as join19 } from "node:path";
+import { existsSync as existsSync19, lstatSync as lstatSync5, readdirSync as readdirSync13, readFileSync as readFileSync19, realpathSync as realpathSync3 } from "node:fs";
+import { join as join20 } from "node:path";
 
 // node_modules/smol-toml/dist/error.js
 function getLineColFromPtr(string, ptr) {
@@ -5117,16 +5120,16 @@ var DESCRIPTION_MACHINERY = /\b(worktrees?|mcp|manifests?|ci|traces?|harness(?:e
 function parseFrontmatter(lines) {
   const keys2 = [];
   const values2 = /* @__PURE__ */ new Map();
-  const lineOf = /* @__PURE__ */ new Map();
+  const lineOf2 = /* @__PURE__ */ new Map();
   lines.forEach((line, i) => {
     const match = /^([a-z-]+):(?: (.*))?$/.exec(line);
     if (!match) return;
     const key = match[1] ?? "";
     keys2.push(key);
     values2.set(key, match[2] ?? "");
-    lineOf.set(key, i + 2);
+    lineOf2.set(key, i + 2);
   });
-  return { keys: keys2, values: values2, lines: lineOf };
+  return { keys: keys2, values: values2, lines: lineOf2 };
 }
 function checkFrontmatter(name, lines, file, report, tools, plugin) {
   if (!lines) {
@@ -7024,6 +7027,101 @@ function checkTestGitEnv(root2, report) {
   }
 }
 
+// src/server/check/repo/windows.ts
+import { existsSync as existsSync18, readFileSync as readFileSync18 } from "node:fs";
+import { join as join19 } from "node:path";
+var POSIX_SHELLS = /^(?:\/(?:usr\/)?bin\/)?(?:sh|bash|zsh|dash|env)$/;
+function lineOf(text, index) {
+  return text.slice(0, index).split("\n").length;
+}
+function readJson3(path) {
+  try {
+    return JSON.parse(readFileSync18(path, "utf8"));
+  } catch {
+    return void 0;
+  }
+}
+function checkMcpCommands(root2, report) {
+  const files = repoFiles(root2).filter((f) => /(?:^|\/)\.?mcp\.json$/.test(f));
+  for (const file of files) {
+    const servers = readJson3(join19(root2, file))?.mcpServers;
+    if (!servers || typeof servers !== "object") continue;
+    for (const [name, server] of Object.entries(servers)) {
+      const command = server?.command;
+      if (typeof command !== "string") continue;
+      const script = /\.(?:sh|bash)$/.test(command);
+      if (!POSIX_SHELLS.test(command) && !script) continue;
+      report.add(
+        "WINDOWS_MCP_SHELL",
+        file,
+        void 0,
+        `Server "${name}" starts with \`${command}\`. A host starts an MCP server directly, with no shell, and Windows has no ${script ? "way to run a shell script that way" : command}, so the server never connects there.`,
+        "Start the server with `node` (or the runtime itself) as the template does, and do any setup it needs in that program."
+      );
+    }
+  }
+}
+var SPLITS_DOLLAR0 = /\$\{0(?:%%?|##?)[^}]*\/[^}]*\}/;
+var NORMALIZES = /tr\s+['"]?\\\\+['"]?\s+['"]?\/|\$\{0\/\/\\\\+\/\/\}/;
+function shellScripts(root2) {
+  return repoFiles(root2).filter((file) => {
+    if (file.split("/").some((p) => p === "node_modules" || p === ".git")) return false;
+    if (/\.(?:sh|bash)$/.test(file)) return true;
+    if (/\.[\w]+$/.test(file)) return false;
+    const path = join19(root2, file);
+    if (!existsSync18(path)) return false;
+    const head = readFileSync18(path, "utf8").slice(0, 64);
+    return /^#!\s*\S*\/(?:env\s+)?(?:sh|bash|dash|zsh)\b/.test(head);
+  });
+}
+function checkDollar0(root2, report) {
+  for (const file of shellScripts(root2)) {
+    const text = readFileSync18(join19(root2, file), "utf8");
+    const at = SPLITS_DOLLAR0.exec(text);
+    if (!at || NORMALIZES.test(text)) continue;
+    report.add(
+      "WINDOWS_DOLLAR0",
+      file,
+      lineOf(text, at.index),
+      `\`${at[0]}\` cuts the script's own path at "/". Started from a Windows path written with backslashes, it has no "/", so the script looks for its files in the wrong place.`,
+      `Use \`"$(dirname "$0")"\`, which reads either slash, or turn backslashes into slashes first: \`self=$(printf '%s' "$0" | tr '\\\\' '/')\`.`
+    );
+  }
+}
+var SETS_HOME = /(?<![\w$])HOME\s*:|stubEnv\(\s*['"`]HOME['"`]|env(?:\.HOME|\[\s*['"`]HOME['"`]\s*\])\s*=(?!=)/;
+var USES_ENV = /\b(?:spawn|spawnSync|exec|execSync|execFile|execFileSync|fork|execa|execaSync)\(|\bBun\.spawn|stubEnv\(|process\.env(?:\.\w+|\[[^\]]+\])\s*=(?!=)/;
+var COLON_PATH = /\bPATH\s*[:=]\s*`[^`\n]*\}:\$\{[^`\n]*`|['"`]:['"`]\s*\+\s*process\.env\.PATH|process\.env\.PATH\s*\+\s*['"`]:/;
+function checkTestEnv(root2, report) {
+  for (const file of codeFiles(root2)) {
+    const text = stripComments(readFileSync18(join19(root2, file), "utf8"));
+    if (isTest(file)) {
+      const home = SETS_HOME.exec(text);
+      if (home && USES_ENV.test(text) && !text.includes("USERPROFILE"))
+        report.add(
+          "WINDOWS_TEST_HOME",
+          file,
+          lineOf(text, home.index),
+          "This test sets HOME but not USERPROFILE. On Windows, Node's os.homedir() reads USERPROFILE, so the code under test writes into the real home folder and tests leak state into each other.",
+          "Set USERPROFILE to the same folder wherever HOME is set, for example with a helper that returns both."
+        );
+    }
+    const path = COLON_PATH.exec(text);
+    if (path)
+      report.add(
+        "WINDOWS_PATH_JOIN",
+        file,
+        lineOf(text, path.index),
+        'PATH is joined with ":". Windows separates PATH entries with ";", and ":" also appears in every drive letter, so the folders added here are lost.',
+        "Join with `delimiter` from 'node:path'."
+      );
+  }
+}
+function checkWindows(root2, report) {
+  checkMcpCommands(root2, report);
+  checkDollar0(root2, report);
+  checkTestEnv(root2, report);
+}
+
 // src/server/check/repo/repo.ts
 var REQUIRED_ENTRIES = [
   ".github",
@@ -7116,7 +7214,7 @@ var isRealDir = (path) => {
 };
 var HOST_FOLDERS = [".claude", ".codex"];
 function onlyHostState(root2, folder) {
-  const dir = join19(root2, folder);
+  const dir = join20(root2, folder);
   if (!isRealDir(dir)) return false;
   const top = git(root2, "rev-parse", "--show-toplevel")?.trim();
   if (!top || realpathSync3(top) !== realpathSync3(root2)) return false;
@@ -7124,14 +7222,14 @@ function onlyHostState(root2, folder) {
   const registered = new Set(
     (git(root2, "worktree", "list", "--porcelain", "-z") ?? "").split("\0").filter((line) => line.startsWith("worktree ")).flatMap((line) => {
       const path = line.slice("worktree ".length);
-      return existsSync18(path) ? [realpathSync3(path)] : [];
+      return existsSync19(path) ? [realpathSync3(path)] : [];
     })
   );
   return readdirSync13(dir).every((name) => {
-    const path = join19(dir, name);
+    const path = join20(dir, name);
     if (folder === ".claude" && name === "worktrees" && isRealDir(path))
       return readdirSync13(path).every(
-        (tree) => isRealDir(join19(path, tree)) && registered.has(realpathSync3(join19(path, tree)))
+        (tree) => isRealDir(join20(path, tree)) && registered.has(realpathSync3(join20(path, tree)))
       );
     return git(root2, "check-ignore", "-q", "--", `${folder}/${name}`) !== void 0;
   });
@@ -7139,7 +7237,7 @@ function onlyHostState(root2, folder) {
 function checkCheckerVersion(root2, report) {
   const read2 = (path) => {
     try {
-      return JSON.parse(readFileSync18(join19(root2, path), "utf8"));
+      return JSON.parse(readFileSync19(join20(root2, path), "utf8"));
     } catch {
       return null;
     }
@@ -7187,7 +7285,7 @@ function checkTopLevel(root2, report) {
   }
 }
 function checkLicense(root2, report) {
-  const license = existsSync18(join19(root2, "LICENSE")) ? readFileSync18(join19(root2, "LICENSE"), "utf8") : "";
+  const license = existsSync19(join20(root2, "LICENSE")) ? readFileSync19(join20(root2, "LICENSE"), "utf8") : "";
   const s = current();
   if (s.license !== "MIT") {
     if (license.trim() === "")
@@ -7212,9 +7310,9 @@ function checkLicense(root2, report) {
   }
 }
 function checkPackage(root2, id2, version, report) {
-  const path = join19(root2, "package.json");
-  if (!existsSync18(path)) return {};
-  const pkg = JSON.parse(readFileSync18(path, "utf8"));
+  const path = join20(root2, "package.json");
+  if (!existsSync19(path)) return {};
+  const pkg = JSON.parse(readFileSync19(path, "utf8"));
   if (pkg.name !== id2)
     report.add(
       "REPO_PACKAGE_NAME",
@@ -7284,9 +7382,9 @@ function checkPackage(root2, id2, version, report) {
   return scripts;
 }
 function checkAgents(root2, id2, scripts, report) {
-  const path = join19(root2, "AGENTS.md");
-  if (!existsSync18(path)) return;
-  const text = readFileSync18(path, "utf8");
+  const path = join20(root2, "AGENTS.md");
+  if (!existsSync19(path)) return;
+  const text = readFileSync19(path, "utf8");
   const doc = parseMarkdown(path, text);
   checkMarkdown(doc, text, root2, report, { skipH1Case: true });
   const h1 = doc.headings.find((h) => h.level === 1);
@@ -7348,8 +7446,8 @@ function checkAgents(root2, id2, scripts, report) {
   }
 }
 function checkCi(root2, report) {
-  const dir = join19(root2, ".github", "workflows");
-  if (!existsSync18(join19(dir, "check.yml"))) {
+  const dir = join20(root2, ".github", "workflows");
+  if (!existsSync19(join20(dir, "check.yml"))) {
     report.add(
       "CI_MISSING",
       ".github/workflows/check.yml",
@@ -7358,7 +7456,7 @@ function checkCi(root2, report) {
       "Copy check.yml from the template."
     );
   }
-  if (!existsSync18(join19(dir, "release.yml"))) {
+  if (!existsSync19(join20(dir, "release.yml"))) {
     report.add(
       "CI_RELEASE",
       ".github/workflows/release.yml",
@@ -7367,10 +7465,10 @@ function checkCi(root2, report) {
       "Copy release.yml from the template, so merging a version bump publishes it."
     );
   }
-  if (!existsSync18(dir)) return;
+  if (!existsSync19(dir)) return;
   for (const name of readdirSync13(dir)) {
     const file = `.github/workflows/${name}`;
-    const text = readFileSync18(join19(dir, name), "utf8");
+    const text = readFileSync19(join20(dir, name), "utf8");
     text.split("\n").forEach((line, i) => {
       const uses = /uses:\s*([^\s#]+)/.exec(line)?.[1];
       if (uses && !uses.startsWith("./") && !/@[0-9a-f]{40}$/.test(uses)) {
@@ -7403,7 +7501,7 @@ function checkCi(root2, report) {
   }
   for (const name of readdirSync13(dir)) {
     const file = `.github/workflows/${name}`;
-    for (const line of bunlessToolSteps(readFileSync18(join19(dir, name), "utf8"))) {
+    for (const line of bunlessToolSteps(readFileSync19(join20(dir, name), "utf8"))) {
       report.add(
         "CI_TOOLS",
         file,
@@ -7413,9 +7511,9 @@ function checkCi(root2, report) {
       );
     }
   }
-  const check = existsSync18(join19(dir, "check.yml")) ? readFileSync18(join19(dir, "check.yml"), "utf8") : "";
+  const check = existsSync19(join20(dir, "check.yml")) ? readFileSync19(join20(dir, "check.yml"), "utf8") : "";
   const hostedOnly = isHostedOnly(check);
-  const release = existsSync18(join19(dir, "release.yml")) ? readFileSync18(join19(dir, "release.yml"), "utf8") : "";
+  const release = existsSync19(join20(dir, "release.yml")) ? readFileSync19(join20(dir, "release.yml"), "utf8") : "";
   if (hostedOnly && (/self-hosted/.test(release) || PRIVATE_ACTIONS.test(release))) {
     report.add(
       "CI_RELEASE",
@@ -7464,18 +7562,18 @@ function bunlessToolSteps(workflow) {
   return found;
 }
 function filesUnder2(root2, dir, ignored) {
-  const path = join19(root2, dir);
-  if (!existsSync18(path)) return [];
+  const path = join20(root2, dir);
+  if (!existsSync19(path)) return [];
   if (!lstatSync5(path).isDirectory()) return [dir];
   return readdirSync13(path).filter((name) => name !== ".DS_Store" && !ignoredBy(ignored, name)).flatMap((name) => filesUnder2(root2, `${dir}/${name}`, ignored));
 }
 function checkInstallSource(root2, id2, repo, report) {
-  const check = join19(root2, ".github", "workflows", "check.yml");
+  const check = join20(root2, ".github", "workflows", "check.yml");
   const s = current();
   const org = s.org || "<owner>";
   const market = marketplaceName(id2, s);
-  const hostedOnly = existsSync18(check) && isHostedOnly(readFileSync18(check, "utf8"));
-  const hasOwn = MARKETPLACES.some((file) => existsSync18(join19(root2, file)));
+  const hostedOnly = existsSync19(check) && isHostedOnly(readFileSync19(check, "utf8"));
+  const hasOwn = MARKETPLACES.some((file) => existsSync19(join20(root2, file)));
   const isPublic = !s.marketplace || hostedOnly;
   const gitignore = readGitignore(root2);
   const found = [".claude-plugin", ".agents"].flatMap((dir) => filesUnder2(root2, dir, gitignore));
@@ -7503,7 +7601,7 @@ function checkInstallSource(root2, id2, repo, report) {
   const [claudeFile, codexFile] = MARKETPLACES;
   const how = "Write it as the house style's Install source section shows.";
   for (const file of MARKETPLACES) {
-    if (!existsSync18(join19(root2, file)))
+    if (!existsSync19(join20(root2, file)))
       report.add(
         "REPO_MARKETPLACE",
         file,
@@ -7513,8 +7611,8 @@ function checkInstallSource(root2, id2, repo, report) {
       );
   }
   const only = (file, source) => {
-    if (!existsSync18(join19(root2, file))) return;
-    const marketplace = readJson3(join19(root2, file));
+    if (!existsSync19(join20(root2, file))) return;
+    const marketplace = readJson4(join20(root2, file));
     const plugins = marketplace.plugins;
     const ok = marketplace.name === id2 && Array.isArray(plugins) && plugins.length === 1 && plugins[0]?.name === id2 && source(plugins[0]);
     if (!ok)
@@ -7532,7 +7630,7 @@ function checkInstallSource(root2, id2, repo, report) {
     const source = entry.source;
     return source?.source === "local" && source.path === path;
   });
-  const readme = existsSync18(join19(root2, "README.md")) ? readFileSync18(join19(root2, "README.md"), "utf8") : "";
+  const readme = existsSync19(join20(root2, "README.md")) ? readFileSync19(join20(root2, "README.md"), "utf8") : "";
   const install = /\n## Install\n([\s\S]*?)(?=\n## |$)/.exec(readme)?.[1] ?? "";
   const add = `marketplace add ${org}/${repo}`;
   const named = new Set(
@@ -7592,7 +7690,7 @@ function checkSolo(root2, report) {
     return;
   }
   checkSoloSettings(root2, report);
-  const required = requiredChecks(readFileSync18(join19(root2, file), "utf8"));
+  const required = requiredChecks(readFileSync19(join20(root2, file), "utf8"));
   if (!required.includes("check")) {
     report.add(
       "SOLO_REQUIRED",
@@ -7622,9 +7720,9 @@ function requiredChecks(toml) {
   }
 }
 function workflowChecks(root2) {
-  const dir = join19(root2, ".github", "workflows");
-  if (!existsSync18(dir)) return null;
-  const names = readdirSync13(dir).filter((file) => /\.ya?ml$/.test(file)).flatMap((file) => jobsOf(readFileSync18(join19(dir, file), "utf8"))).map((job) => job.title ?? job.name);
+  const dir = join20(root2, ".github", "workflows");
+  if (!existsSync19(dir)) return null;
+  const names = readdirSync13(dir).filter((file) => /\.ya?ml$/.test(file)).flatMap((file) => jobsOf(readFileSync19(join20(dir, file), "utf8"))).map((job) => job.title ?? job.name);
   const patterns = names.map(
     (name) => new RegExp(
       `^${name.split(/\$\{\{[^}]*\}\}/).map(escapeRegExp).join(".*")}(?: \\(.*\\)| / .*)?$`
@@ -7632,19 +7730,19 @@ function workflowChecks(root2) {
   );
   return (check) => patterns.some((pattern) => pattern.test(check));
 }
-function readJson3(path) {
+function readJson4(path) {
   try {
-    return JSON.parse(readFileSync18(path, "utf8"));
+    return JSON.parse(readFileSync19(path, "utf8"));
   } catch {
     return {};
   }
 }
 function identify(root2) {
-  const pluginsDir = join19(root2, "plugins");
-  const plugins = existsSync18(pluginsDir) ? readdirSync13(pluginsDir).filter((n) => n !== ".DS_Store") : [];
+  const pluginsDir = join20(root2, "plugins");
+  const plugins = existsSync19(pluginsDir) ? readdirSync13(pluginsDir).filter((n) => n !== ".DS_Store") : [];
   const only = plugins.length === 1 ? plugins[0] ?? "" : "";
-  const manifest = readJson3(join19(pluginsDir, only, ".claude-plugin", "plugin.json"));
-  const pkg = existsSync18(join19(root2, "package.json")) ? readJson3(join19(root2, "package.json")) : readJson3(join19(root2, "web", "package.json"));
+  const manifest = readJson4(join20(pluginsDir, only, ".claude-plugin", "plugin.json"));
+  const pkg = existsSync19(join20(root2, "package.json")) ? readJson4(join20(root2, "package.json")) : readJson4(join20(root2, "web", "package.json"));
   const settings = repoSettings(root2);
   const owner = settings.org ? escapeRegExp(settings.org) : "[\\w.-]+";
   const repo = new RegExp(`^https:\\/\\/github\\.com\\/${owner}\\/([\\w.-]+)$`).exec(
@@ -7690,12 +7788,12 @@ var ROOT_PLUGIN_PARTS = [
   "assets/"
 ];
 function reportRootPlugin(root2, manifest, report) {
-  const name = String(readJson3(join19(root2, manifest)).name ?? "");
+  const name = String(readJson4(join20(root2, manifest)).name ?? "");
   const id2 = /^[a-z0-9][a-z0-9-]*$/.test(name) ? name : "<plugin-id>";
-  const parts = ROOT_PLUGIN_PARTS.filter((part) => existsSync18(join19(root2, part)));
+  const parts = ROOT_PLUGIN_PARTS.filter((part) => existsSync19(join20(root2, part)));
   const also = [
-    existsSync18(join19(root2, "server")) ? "the server's source into src/server/" : "",
-    existsSync18(join19(root2, "commands")) ? "each command into a skill" : ""
+    existsSync19(join20(root2, "server")) ? "the server's source into src/server/" : "",
+    existsSync19(join20(root2, "commands")) ? "each command into a skill" : ""
   ].filter(Boolean);
   report.add(
     "REPO_NO_PLUGINS",
@@ -7722,7 +7820,7 @@ function checkBiomeSchema(root2, report) {
 }
 function checkRepo(root2, report, options = {}) {
   useSettings(repoSettings(root2));
-  const pluginsDir = join19(root2, "plugins");
+  const pluginsDir = join20(root2, "plugins");
   const { plugins, id: only, plugin, repo: repoName2, scope: scope2, keep } = identify(root2);
   const fleet = readFleet(root2);
   const { kind, how } = repoKind(root2, fleet, Boolean(only), report);
@@ -7734,10 +7832,11 @@ function checkRepo(root2, report, options = {}) {
   if (kind !== "plugin" || options.fast) {
     report.scope = `Checked the whole repo as ${/^[aeiou]/.test(kind) ? "an" : "a"} ${kind} repo (${said})${plugins.length && !options.fast ? `, with ${plugins.join(", ")}` : ""}${options.fast ? ", fast rules only" : ""}.`;
     if (!options.fast) {
-      for (const id3 of plugins) checkPlugin(join19(pluginsDir, id3), root2, report, null);
+      for (const id3 of plugins) checkPlugin(join20(pluginsDir, id3), root2, report, null);
       if (plugin)
         reportSync(root2, { id: plugin, repo: repoName2, scope: only ? "whole" : "beside" }, report);
       checkTestGitEnv(root2, report);
+      checkWindows(root2, report);
     }
     if (kind !== "plugin") checkShape(root2, kind, report);
     else checkDocSet(root2, kind, report);
@@ -7760,7 +7859,7 @@ function checkRepo(root2, report, options = {}) {
     report.applyKeep(keep);
     return;
   }
-  if (!existsSync18(pluginsDir)) {
+  if (!existsSync19(pluginsDir)) {
     report.add(
       "REPO_NO_PLUGINS",
       "plugins",
@@ -7772,9 +7871,10 @@ function checkRepo(root2, report, options = {}) {
   }
   report.scope = scope2;
   if (!only) {
-    for (const id3 of plugins) checkPlugin(join19(pluginsDir, id3), root2, report, null);
+    for (const id3 of plugins) checkPlugin(join20(pluginsDir, id3), root2, report, null);
     if (plugin) reportSync(root2, { id: plugin, repo: repoName2, scope: "beside" }, report);
     checkTestGitEnv(root2, report);
+    checkWindows(root2, report);
     checkDocSet(root2, kind, report);
     checkSkillDocs(root2, report);
     checkDocs(root2, kind, fleet, report);
@@ -7784,7 +7884,7 @@ function checkRepo(root2, report, options = {}) {
     return;
   }
   const id2 = only;
-  const pluginDir = join19(pluginsDir, id2);
+  const pluginDir = join20(pluginsDir, id2);
   if (repoName2 !== id2 && id2 !== `${current().prefix}${repoName2}`)
     report.add(
       "REPO_PLUGIN_ID",
@@ -7803,9 +7903,9 @@ function checkRepo(root2, report, options = {}) {
   checkInstallSource(root2, id2, repoName2, report);
   checkSolo(root2, report);
   for (const name of ["README.md", "LICENSE", "CHANGELOG.md"]) {
-    const a = join19(root2, name);
-    const b = join19(pluginDir, name);
-    if (existsSync18(a) && existsSync18(b) && readFileSync18(a, "utf8") !== readFileSync18(b, "utf8")) {
+    const a = join20(root2, name);
+    const b = join20(pluginDir, name);
+    if (existsSync19(a) && existsSync19(b) && readFileSync19(a, "utf8") !== readFileSync19(b, "utf8")) {
       report.add(
         "REPO_COPY",
         name,
@@ -7817,9 +7917,10 @@ function checkRepo(root2, report, options = {}) {
   }
   reportSync(root2, { id: id2, repo: repoName2, scope: "whole" }, report);
   checkTestGitEnv(root2, report);
-  const security = join19(root2, "SECURITY.md");
-  if (existsSync18(security)) {
-    const text = readFileSync18(security, "utf8");
+  checkWindows(root2, report);
+  const security = join20(root2, "SECURITY.md");
+  if (existsSync19(security)) {
+    const text = readFileSync19(security, "utf8");
     checkMarkdown(parseMarkdown(security, text), text, root2, report);
   }
   checkDocSet(root2, kind, report);
@@ -7866,10 +7967,10 @@ function planFixes() {
   checkRepo(root, report);
   const byFile = /* @__PURE__ */ new Map();
   for (const fix of report.fixes) {
-    const path = join20(root, fix.file);
+    const path = join21(root, fix.file);
     const entry = byFile.get(fix.file) ?? {
       what: [],
-      next: existsSync19(path) ? readFileSync19(path, "utf8") : ""
+      next: existsSync20(path) ? readFileSync20(path, "utf8") : ""
     };
     const next = fix.apply(entry.next);
     if (next === entry.next) continue;
@@ -7909,8 +8010,8 @@ function runFixes(guarded = false) {
   for (const fix of fixes) {
     if (values.check) console.log(`Would fix ${fix.file}: ${fix.what.join(" ")}`);
     else {
-      mkdirSync5(dirname9(join20(root, fix.file)), { recursive: true });
-      writeFileSync5(join20(root, fix.file), fix.next);
+      mkdirSync5(dirname9(join21(root, fix.file)), { recursive: true });
+      writeFileSync5(join21(root, fix.file), fix.next);
       console.log(`Fixed ${fix.file}: ${fix.what.join(" ")}`);
     }
   }
@@ -7987,7 +8088,7 @@ for (const change of changes)
   if (change.next !== null) console.log(`Changed ${change.file}: ${change.what}`);
 if (changes.some((c) => c.file === "package.json")) {
   const [cmd, args] = installCommand(root);
-  const install = spawnSync5(cmd, args, { cwd: root, stdio: "inherit" });
+  const install = process.platform === "win32" ? spawnSync5([cmd, ...args].join(" "), { cwd: root, stdio: "inherit", shell: true }) : spawnSync5(cmd, args, { cwd: root, stdio: "inherit" });
   if (install.error) {
     console.error(`Could not run ${cmd} ${args.join(" ")}: ${install.error.message}`);
     process.exit(1);

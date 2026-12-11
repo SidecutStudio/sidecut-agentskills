@@ -1,5 +1,19 @@
 # Changelog
 
+## [3.1.0] - 2026-12-11
+
+### Added
+
+- Checks for plugins that break on native Windows. `WINDOWS_MCP_SHELL` fails an MCP server started through `sh`, `bash`, `/bin/sh` or a `.sh` script, which Windows can't start. `WINDOWS_DOLLAR0` fails a shell launcher that cuts `$0` at `/` without turning backslashes into slashes first. Two advisories flag tests that set `HOME` without `USERPROFILE` (`WINDOWS_TEST_HOME`) and code that joins `PATH` with `:` (`WINDOWS_PATH_JOIN`).
+
+### Fixed
+
+- The template's plugin test sets `USERPROFILE` with `HOME`, so on Windows the usage-log test writes into its own folder instead of the real home.
+- On Windows, the host-config guard now stops a subagent reading `~/.codex` or `~/.claude` through a drive-letter or backslash path, or with a different letter case. It used to recognise only paths that start with `/`.
+- `sidecut-sync` runs `npm install` (and `bun install`) on Windows, where npm is a `.cmd` file that only a shell can start; sync used to stop with an error there after changing `package.json`.
+- `sidecut-eval` starts Agent Issue on Windows, where npm installs it as `agent-issue.cmd`.
+- Findings and sync notes name files with forward slashes on Windows too.
+
 ## [3.0.2] - 2026-12-10
 
 ### Fixed

@@ -27,6 +27,8 @@ export type AutoFix = { what: string; apply: (text: string) => string };
  */
 export const ADVISORY_CODES = [
   'MODEL_ID',
+  'WINDOWS_TEST_HOME',
+  'WINDOWS_PATH_JOIN',
   'SKILL_LENGTH',
   'REF_LENGTH',
   'SKILL_DESCRIPTION_LENGTH',

@@ -207,7 +207,11 @@ for (const change of changes)
   if (change.next !== null) console.log(`Changed ${change.file}: ${change.what}`);
 if (changes.some((c) => c.file === 'package.json')) {
   const [cmd, args] = installCommand(root);
-  const install = spawnSync(cmd, args, { cwd: root, stdio: 'inherit' });
+  // npm (and bun when npm installed it) is a .cmd file on Windows, which only cmd.exe can start.
+  const install =
+    process.platform === 'win32'
+      ? spawnSync([cmd, ...args].join(' '), { cwd: root, stdio: 'inherit', shell: true })
+      : spawnSync(cmd, args, { cwd: root, stdio: 'inherit' });
   if (install.error) {
     console.error(`Could not run ${cmd} ${args.join(' ')}: ${install.error.message}`);
     process.exit(1);

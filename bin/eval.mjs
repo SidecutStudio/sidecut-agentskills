@@ -9,10 +9,11 @@ import {
   mkdtempSync as mkdtempSync2,
   readdirSync as readdirSync3,
   readFileSync as readFileSync3,
-  rmSync
+  rmSync,
+  statSync as statSync2
 } from "node:fs";
 import { tmpdir as tmpdir2 } from "node:os";
-import { join as join4, resolve } from "node:path";
+import { delimiter, join as join4, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 // src/server/eval/cases.ts
@@ -823,6 +824,17 @@ function namespaceInRepo(root2) {
 }
 
 // scripts/sidecut-eval.ts
+function findOnWindows(bin) {
+  const exts = ["", ...(process.env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";")];
+  const dirs = /[\\/]/.test(bin) ? [""] : (process.env.PATH ?? "").split(delimiter);
+  for (const dir of dirs)
+    for (const ext of exts) {
+      const path = dir ? join4(dir, bin + ext) : bin + ext;
+      if (existsSync3(path) && statSync2(path).isFile()) return path;
+    }
+  return void 0;
+}
+var cmdQuote = (word) => /^[\w./:\\=@,+-]+$/.test(word) ? word : `"${word.replaceAll('"', '""')}"`;
 var usage = `Usage: sidecut-eval [<repo>] [--auth login|api-key] [--agents claude,codex,agy] [--case <glob>]
                     [--smoke] [--dry-run] [--runner agent-issue|claude]
 
@@ -1006,7 +1018,9 @@ function runAgentIssue(args) {
   }
   const bin = process.env.AGENT_ISSUE_BIN || "agent-issue";
   const agentIssue = (runArgs) => {
-    const r = spawnSync3(bin, runArgs, { cwd: root, stdio: ["ignore", "inherit", "inherit"] });
+    const stdio = ["ignore", "inherit", "inherit"];
+    const found = process.platform === "win32" ? findOnWindows(bin) : bin;
+    const r = !found ? { error: Object.assign(new Error("not found"), { code: "ENOENT" }), status: null } : process.platform === "win32" ? spawnSync3([found, ...runArgs].map(cmdQuote).join(" "), { cwd: root, stdio, shell: true }) : spawnSync3(bin, runArgs, { cwd: root, stdio });
     if (r.error)
       fail(
         `${bin} didn't start (${r.error.code ?? r.error.message}). Install Agent Issue so agent-issue is on your PATH, or set AGENT_ISSUE_BIN. Nothing ran, and nothing falls back to a paid run.`

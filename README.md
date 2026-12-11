@@ -125,6 +125,10 @@ The first setup saves your defaults in `~/.config/agentskills/settings.json` (or
 
 Agentskills itself bundles a local MCP server. Its scaffolding tools write the requested project or skill files, including starter eval cases when the repository owns them. Its settings tool writes the saved settings file. Its checker can build and execute a repo's server in a temporary directory, so run it on code you trust. Network use depends on the operation, including dependency installation, sync, live evals, hosted MCP verification, and publishing. The local usage log can be disabled with `SIDECUT_SKILL_LOG=0` or `DO_NOT_TRACK=1`.
 
+### Windows
+
+Agentskills runs on native Windows in Claude Code (desktop app or CLI) and Codex, without WSL, and its test suite runs there. Its MCP server and hooks run on Node.js. The plugins it makes start the same way, and `check_plugin` fails a plugin that starts its server through `sh` or cuts a launcher's path at `/`, the two ways a plugin most often breaks on Windows. The repo commands (`npm run check`, `sidecut-sync`, `sidecut-eval`) need Git for Windows, as any git repo does.
+
 ## Develop
 
 See [AGENTS.md](https://github.com/SidecutStudio/sidecut-agentskills/blob/main/AGENTS.md) for commands and [RELEASING.md](https://github.com/SidecutStudio/sidecut-agentskills/blob/main/RELEASING.md) for the release process. Run `npm ci` then `npm run check` in a clone.

@@ -14,7 +14,8 @@ function treeFiles(dir) {
   const seen = /* @__PURE__ */ new Set();
   const walk = (d) => {
     const real = realpathSync(d);
-    if (seen.has(real)) throw new Error(`${relative(dir, d) || "."} links back into the copy.`);
+    if (seen.has(real))
+      throw new Error(`${relative(dir, d).replaceAll("\\", "/") || "."} links back into the copy.`);
     seen.add(real);
     for (const name of readdirSync(d)) {
       if (name === ".DS_Store") continue;
