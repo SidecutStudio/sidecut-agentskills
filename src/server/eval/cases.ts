@@ -180,11 +180,39 @@ export function skillFor(match: string): string | null {
   }
 }
 
+/**
+ * The plugin's own skills as `<name>:<folder>`, from the one plugin under `plugins/`, so a grader
+ * that names one that doesn't exist fails before any run. null when there is no plugin with a
+ * skills folder to check against, such as sidecut-evals' copies.
+ */
+function ownSkills(root: string): { plugin: string; skills: Set<string> } | null {
+  const plugins = join(root, 'plugins');
+  if (!existsSync(plugins)) return null;
+  const found = readdirSync(plugins).filter((f) =>
+    existsSync(join(plugins, f, '.claude-plugin', 'plugin.json')),
+  );
+  if (found.length !== 1) return null;
+  const dir = join(plugins, found[0] as string);
+  const skillsDir = join(dir, 'skills');
+  if (!existsSync(skillsDir)) return null;
+  const manifest = JSON.parse(readFileSync(join(dir, '.claude-plugin', 'plugin.json'), 'utf8')) as {
+    name?: unknown;
+  };
+  const plugin = typeof manifest.name === 'string' && manifest.name ? manifest.name : found[0];
+  const skills = new Set(
+    readdirSync(skillsDir)
+      .filter((s) => existsSync(join(skillsDir, s, 'SKILL.md')))
+      .map((s) => `${plugin}:${s}`),
+  );
+  return { plugin: plugin as string, skills };
+}
+
 function readGrader(
   data: Record<string, unknown>,
   name: string,
   where: string,
   problems: CaseProblem[],
+  own: { plugin: string; skills: Set<string> } | null,
 ): Grader | null {
   const bad = (message: string) => {
     problems.push({ where, message });
@@ -205,9 +233,20 @@ function readGrader(
     if (typeof min !== 'number' || (max !== undefined && typeof max !== 'number'))
       return bad('min and max must be numbers.');
     if (max !== undefined && max < min) return bad(`max (${max}) is below min (${min}).`);
-    if (!skillFor(data.input_match))
+    const skill = skillFor(data.input_match);
+    if (!skill)
       return bad(
         `No skill name matches input_match ${data.input_match}, so a stand-in can't prove this grader. Match a skill name, such as "plugin:skill".`,
+      );
+    // A stand-in calls whatever name the grader gives, so a misspelled skill would pass every free run.
+    if (
+      own &&
+      skill.startsWith(`${own.plugin}:`) &&
+      !skill.endsWith(':stand-in') &&
+      !own.skills.has(skill)
+    )
+      return bad(
+        `${skill} isn't a skill of ${own.plugin}: plugins/*/skills has no folder by that name.`,
       );
     return {
       kind: 'tool_used',
@@ -271,6 +310,7 @@ export function readCases(root: string): { cases: EvalCase[]; problems: CaseProb
   const cases: EvalCase[] = [];
   const problems: CaseProblem[] = [];
   if (!existsSync(evals)) return { cases, problems };
+  const own = ownSkills(root);
   for (const name of readdirSync(evals).sort()) {
     const dir = join(evals, name);
     if (!statSync(dir).isDirectory()) continue;
@@ -328,7 +368,7 @@ export function readCases(root: string): { cases: EvalCase[]; problems: CaseProb
         });
         continue;
       }
-      const grader = readGrader(g.data, f.replace(/\.md$/, ''), gwhere, problems);
+      const grader = readGrader(g.data, f.replace(/\.md$/, ''), gwhere, problems, own);
       if (grader) graders.push(grader);
     }
     if (files.length && !graders.some((g) => g.kind === 'tool_used'))

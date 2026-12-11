@@ -132,6 +132,29 @@ test('readCases maps every grader the fleet uses and names each one it cannot', 
   ]);
 });
 
+test('a grader naming one of the plugin’s own skills fails when that skill doesn’t exist', () => {
+  const root = repo();
+  put(root, 'plugins/demo/skills/demo-status/SKILL.md', '---\nname: demo-status\n---\n');
+  put(root, 'plugins/demo/skills/demo-write/SKILL.md', '---\nname: demo-write\n---\n');
+  expect(readCases(root).problems).toEqual([]);
+  put(
+    root,
+    'evals/demo-status-trigger/graders/skill-fired.md',
+    '---\ntype: tool_used\ntool: Skill\ninput_match: "demo:demo-staus"\nmin: 1\narm: with-only\n---\n',
+  );
+  put(
+    root,
+    'evals/demo-status-trigger/graders/other.md',
+    '---\ntype: tool_used\ntool: Skill\ninput_match: "calendar:calendar-status"\nmin: 0\nmax: 0\n---\n',
+  );
+  expect(readCases(root).problems.map((p) => [p.where, p.message])).toEqual([
+    [
+      'evals/demo-status-trigger/graders/skill-fired.md',
+      "demo:demo-staus isn't a skill of demo: plugins/*/skills has no folder by that name.",
+    ],
+  ]);
+});
+
 test('the free definition proves each tool grader with a good and a bad stand-in', () => {
   const root = repo();
   const out = join(temp(), 'free');
