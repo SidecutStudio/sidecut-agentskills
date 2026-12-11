@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { homedir } from 'node:os';
+import { homedir, hostname } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 
@@ -187,5 +187,39 @@ test.runIf(process.platform === 'win32')(
     );
     expect(decide(powershell('Get-Content "${env:USERPROFILE}\\.claude.json"'))).toBe('deny');
     expect(decide(read(join(home, '.claude', 'plugins', 'cache', 'README.md')))).toBeUndefined();
+  },
+);
+
+test.runIf(process.platform === 'win32')(
+  'on Windows, any spelling of codex or claude, Windows shells and PowerShell paths reach the guard',
+  () => {
+    for (const command of [
+      'codex.cmd mcp list',
+      'claude.exe mcp list',
+      'Codex mcp list',
+      'npx.cmd codex mcp list',
+      'cmd /c codex mcp list',
+      'cmd //c codex mcp list',
+      'pwsh -c "codex mcp list"',
+      'powershell -Command "codex mcp list"',
+      'pwsh -EncodedCommand ZQBjAGgAbwA=',
+      'Get-Content $home\\.claude.json',
+      'Get-Content ${Home}/.claude/.credentials.json',
+      `Get-Content -LiteralPath:${join(homedir(), '.claude.json')}`,
+      'cmd /c type %USERPROFILE%\\.claude.json',
+    ])
+      expect(decide(bash(command)), command).toBe('deny');
+    const home = homedir();
+    const rest = home.slice(2);
+    const read = (file_path: string) => ({
+      agent_type: REVIEWER,
+      tool_name: 'Read',
+      tool_input: { file_path },
+    });
+    for (const root of [`\\\\?\\UNC\\localhost\\${home[0]}$`, `\\\\${hostname()}\\${home[0]}$`])
+      expect(decide(read(`${root}${rest}\\.claude.json`)), root).toBe('deny');
+    // A throwaway home set the PowerShell way passes, as the Bash way does.
+    expect(decide(bash('$env:CODEX_HOME = "C:\\tmp\\x"; codex mcp list'))).toBeUndefined();
+    expect(decide(bash('cmd /c dir C:\\dev'))).toBeUndefined();
   },
 );

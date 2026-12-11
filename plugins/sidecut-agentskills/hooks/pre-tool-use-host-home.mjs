@@ -8,7 +8,7 @@
 // own roles (Codex's form). A main session started with --agent carries agent_type but no agent_id,
 // and passes, as do Claude Code's own statusline-setup and claude-code-guide agents, whose job is
 // the user's config. A denied call says what to run instead.
-import { homedir } from 'node:os';
+import { homedir, hostname } from 'node:os';
 import { basename, isAbsolute, resolve } from 'node:path';
 
 const HOSTS = {
@@ -21,6 +21,8 @@ const HOSTS = {
 // Programs that run the command after them; timeout also takes a duration first.
 const WRAPPERS = new Set(['env', 'exec', 'time', 'nohup', 'sudo', 'nice', 'xargs', 'timeout']);
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash']);
+// cmd /c and PowerShell -Command run the script after them, as sh -c does.
+const WINDOWS_SHELLS = new Set(['cmd', 'pwsh', 'powershell']);
 // Search tools whose first plain argument is a pattern, not a path being read.
 const SEARCHES = new Set(['grep', 'egrep', 'rg', 'ag']);
 const RUNNERS = new Set(['npx', 'bunx', 'pnpx']);
@@ -49,15 +51,24 @@ function expand(value, env) {
   const home = env.HOME || homedir();
   const path = unquote(value)
     .replace(/^~(?=[\\/]|$)/, home)
-    .replace(/\$\{HOME\}|\$HOME\b/g, home)
+    // PowerShell's names ignore case, and its $home is the home folder too.
+    .replace(WINDOWS ? /\$\{HOME\}|\$HOME\b/gi : /\$\{HOME\}|\$HOME\b/g, home)
     .replace(/\$\{env:HOME\}|\$env:HOME\b/gi, home)
     .replace(/\$\{(?:env:)?USERPROFILE\}|\$(?:env:)?USERPROFILE\b/gi, env.USERPROFILE || home);
   if (!WINDOWS) return path;
+  const self = new Set(['localhost', '127.0.0.1', hostname().toLowerCase()]);
+  if (env.COMPUTERNAME) self.add(env.COMPUTERNAME.toLowerCase());
+  const shared = /^[\\/]{2}([^\\/]+)[\\/]([A-Za-z])\$(?=[\\/]|$)/;
+  const unc = path
+    .replace(/%(?:USERPROFILE|HOME)%/gi, env.USERPROFILE || home)
+    .replace(/^[\\/]{2}[?.][\\/]UNC[\\/]/i, '//');
+  const share = shared.exec(unc);
+  // A drive shared from this machine is the drive itself.
+  const local = share?.[1] && self.has(share[1].toLowerCase()) ? unc.replace(shared, '$2:') : unc;
   // Other spellings Windows and Git Bash accept for a drive: \\?\C:\ and \\.\C:\, the C$ share on this
   // machine, Cygwin's /proc/cygdrive/c and /cygdrive/c, and Git Bash's /c.
-  return path
+  return local
     .replace(/^[\\/]{2}[?.][\\/](?=[A-Za-z]:)/, '')
-    .replace(/^[\\/]{2}(?:localhost|127\.0\.0\.1)[\\/]([A-Za-z])\$(?=[\\/]|$)/i, '$1:')
     .replace(/^\/(?:proc\/)?cygdrive\/([A-Za-z])(?=\/|$)/i, '$1:')
     .replace(/^\/([A-Za-z])(?=[\\/]|$)/, '$1:');
 }
@@ -124,6 +135,13 @@ function problem(line, env, cwd, inherited = {}) {
         (word, at, all) => !(KEYWORDS.has(word) && all.slice(0, at).every((w) => KEYWORDS.has(w))),
       );
     const assigned = { ...exported };
+    // PowerShell's $env:NAME = value sets a variable for the commands after it, as export does.
+    const psEnv = /^\$env:([A-Za-z_][A-Za-z0-9_]*)(?:=(.*))?$/is.exec(words[0] ?? '');
+    if (psEnv) {
+      exported[psEnv[1].toUpperCase()] =
+        psEnv[2] ?? (words[1] === '=' ? words[2] : words[1]?.replace(/^=/, '')) ?? '';
+      continue;
+    }
     if (words[0] === 'export') {
       for (const word of words.slice(1)) {
         const match = ASSIGNMENT.exec(word);
@@ -145,18 +163,31 @@ function problem(line, env, cwd, inherited = {}) {
       else break;
     }
     let program = basename(unquote(words[i] ?? ''));
+    // Windows finds codex.cmd for codex and ignores case in names.
+    if (WINDOWS) program = program.toLowerCase().replace(/\.(?:exe|cmd|bat|com|ps1)$/, '');
     let rest = words.slice(i + 1);
     // A search pattern isn't a path; every other word may be one.
     const pattern = SEARCHES.has(program) ? rest.find((word) => !word.startsWith('-')) : undefined;
     for (const word of words) {
       if (word === pattern) continue;
-      const path = expand(word.replace(/^[^=/]*=/, ''), env);
+      // A value after NAME= or after PowerShell's -Parameter: may be a path.
+      const path = expand(word.replace(/^[^=/]*=/, '').replace(/^-[\w-]+:(?=.)/, ''), env);
       if (!isAbsolute(path) && !path.startsWith('.')) continue;
       if (inside(resolve(cwd, path), folders))
         return `\`${part}\` reads the user's own host config, which holds their sign-ins and tokens.`;
     }
-    const flag = rest.findIndex((word) => /^-[a-z]*c$/.test(word));
-    if (SHELLS.has(program) && flag >= 0) {
+    // PowerShell can run a script it can't be shown: refuse that outright.
+    if (
+      WINDOWS_SHELLS.has(program) &&
+      rest.some((word) => /^-e(?:nc(?:odedcommand)?)?$/i.test(word))
+    )
+      return `\`${part}\` runs an encoded PowerShell script, which can't be checked for the user's own host config.`;
+    const flag = rest.findIndex((word) =>
+      WINDOWS_SHELLS.has(program)
+        ? /^(?:\/{1,2}[ck]|-c|-command)$/i.test(word)
+        : /^-[a-z]*c$/.test(word),
+    );
+    if ((SHELLS.has(program) || WINDOWS_SHELLS.has(program)) && flag >= 0) {
       const script = rest
         .slice(flag + 1)
         .map(unquote)
