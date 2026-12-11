@@ -4542,7 +4542,29 @@ function skillFor(match) {
     return null;
   }
 }
-function readGrader(data, name, where, problems) {
+function ownSkills(root2) {
+  const plugins = join14(root2, "plugins");
+  if (!existsSync13(plugins)) return null;
+  const found = readdirSync8(plugins).filter(
+    (f) => existsSync13(join14(plugins, f, ".claude-plugin", "plugin.json"))
+  );
+  if (found.length !== 1) return null;
+  const dir = join14(plugins, found[0]);
+  const skillsDir = join14(dir, "skills");
+  if (!existsSync13(skillsDir)) return null;
+  let manifest;
+  try {
+    manifest = JSON.parse(readFileSync12(join14(dir, ".claude-plugin", "plugin.json"), "utf8"));
+  } catch {
+    return null;
+  }
+  const plugin = typeof manifest.name === "string" && manifest.name ? manifest.name : found[0];
+  const skills = new Set(
+    readdirSync8(skillsDir).filter((s) => existsSync13(join14(skillsDir, s, "SKILL.md"))).map((s) => `${plugin}:${s}`)
+  );
+  return { plugin, skills };
+}
+function readGrader(data, name, where, problems, own) {
   const bad = (message) => {
     problems.push({ where, message });
     return null;
@@ -4562,9 +4584,14 @@ function readGrader(data, name, where, problems) {
     if (typeof min !== "number" || max !== void 0 && typeof max !== "number")
       return bad("min and max must be numbers.");
     if (max !== void 0 && max < min) return bad(`max (${max}) is below min (${min}).`);
-    if (!skillFor(data.input_match))
+    const skill = skillFor(data.input_match);
+    if (!skill)
       return bad(
         `No skill name matches input_match ${data.input_match}, so a stand-in can't prove this grader. Match a skill name, such as "plugin:skill".`
+      );
+    if (own && skill.startsWith(`${own.plugin}:`) && !skill.endsWith(":stand-in") && !own.skills.has(skill))
+      return bad(
+        `${skill} isn't a skill of ${own.plugin}: plugins/*/skills has no folder by that name.`
       );
     return {
       kind: "tool_used",
@@ -4620,6 +4647,7 @@ function readCases(root2) {
   const cases = [];
   const problems = [];
   if (!existsSync13(evals)) return { cases, problems };
+  const own = ownSkills(root2);
   for (const name of readdirSync8(evals).sort()) {
     const dir = join14(evals, name);
     if (!statSync4(dir).isDirectory()) continue;
@@ -4671,7 +4699,7 @@ function readCases(root2) {
         });
         continue;
       }
-      const grader = readGrader(g.data, f.replace(/\.md$/, ""), gwhere, problems);
+      const grader = readGrader(g.data, f.replace(/\.md$/, ""), gwhere, problems, own);
       if (grader) graders.push(grader);
     }
     if (files.length && !graders.some((g) => g.kind === "tool_used"))

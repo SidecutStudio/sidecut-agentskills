@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.0.2] - 2026-12-10
+
+### Fixed
+
+- An eval grader that names one of the plugin's own skills now fails `EVAL_CASE` and `sidecut-eval` when no skill folder has that name. A free run's stand-ins call whatever name a grader gives, so a misspelled skill used to pass every free run and fail only with a real agent. Graders that name another plugin's skills, or any skill of a plugin (`plugin:`), are left as they are.
+
 ## [3.0.1] - 2026-12-08
 
 ### Changed
