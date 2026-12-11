@@ -195,9 +195,13 @@ function ownSkills(root: string): { plugin: string; skills: Set<string> } | null
   const dir = join(plugins, found[0] as string);
   const skillsDir = join(dir, 'skills');
   if (!existsSync(skillsDir)) return null;
-  const manifest = JSON.parse(readFileSync(join(dir, '.claude-plugin', 'plugin.json'), 'utf8')) as {
-    name?: unknown;
-  };
+  let manifest: { name?: unknown };
+  try {
+    manifest = JSON.parse(readFileSync(join(dir, '.claude-plugin', 'plugin.json'), 'utf8'));
+  } catch {
+    // The manifest checks report an unreadable plugin.json; this check just stands aside.
+    return null;
+  }
   const plugin = typeof manifest.name === 'string' && manifest.name ? manifest.name : found[0];
   const skills = new Set(
     readdirSync(skillsDir)

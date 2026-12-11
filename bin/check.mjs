@@ -4214,7 +4214,12 @@ function ownSkills(root2) {
   const dir = join14(plugins, found[0]);
   const skillsDir = join14(dir, "skills");
   if (!existsSync13(skillsDir)) return null;
-  const manifest = JSON.parse(readFileSync12(join14(dir, ".claude-plugin", "plugin.json"), "utf8"));
+  let manifest;
+  try {
+    manifest = JSON.parse(readFileSync12(join14(dir, ".claude-plugin", "plugin.json"), "utf8"));
+  } catch {
+    return null;
+  }
   const plugin = typeof manifest.name === "string" && manifest.name ? manifest.name : found[0];
   const skills = new Set(
     readdirSync8(skillsDir).filter((s) => existsSync13(join14(skillsDir, s, "SKILL.md"))).map((s) => `${plugin}:${s}`)
