@@ -33,6 +33,51 @@ const bash = (command: string, agent_type: string | undefined = REVIEWER) => ({
   tool_input: { command },
 });
 
+const powershell = (command: string) => ({
+  agent_type: REVIEWER,
+  tool_name: 'PowerShell',
+  tool_input: { command },
+});
+
+test('a PowerShell $env: assignment still has its value checked, and sets nothing in sh', () => {
+  const auth = join(homedir(), '.codex', 'auth.json');
+  for (const command of [
+    `$env:X = Get-Content ${auth}`,
+    `$env:X = (Get-Content ${auth})`,
+    `$env:X=${auth}`,
+  ])
+    expect(decide(powershell(command)), command).toBe('deny');
+  // In sh, $env is empty: the line sets no throwaway home, and codex runs with the user's own.
+  expect(decide(bash('$env:CODEX_HOME=/tmp/x; codex mcp list'))).toBe('deny');
+  expect(decide(powershell('$env:CODEX_HOME = "/tmp/x"; codex mcp list'))).toBeUndefined();
+});
+
+test('pwsh and cmd scripts are followed in every spelling, without tripping on their own flags', () => {
+  for (const command of [
+    'pwsh -ec ZQBjAGgAbwA=',
+    'pwsh -en ZQBjAGgAbwA=',
+    'pwsh /enc ZQBjAGgAbwA=',
+    'pwsh --encodedcommand ZQBjAGgAbwA=',
+    'powershell -ec ZQBjAGgAbwA=',
+    'pwsh -co "codex mcp list"',
+    'pwsh -Comm "codex mcp list"',
+    'pwsh /command "codex mcp list"',
+    'pwsh --command "codex mcp list"',
+    'powershell "codex mcp list"',
+    'cmd /r codex mcp list',
+    'cmd /c"codex mcp list"',
+    'cmd /d/c codex mcp list',
+  ])
+    expect(decide(bash(command)), command).toBe('deny');
+  for (const command of [
+    'cmd /c node -e "console.log(1)"',
+    'cmd //c grep -e foo src',
+    'pwsh -c node -e 1',
+    'pwsh -c "npm test"',
+  ])
+    expect(decide(bash(command)), command).toBeUndefined();
+});
+
 test.each([
   ['codex mcp list'],
   ['codex mcp get builder'],
@@ -219,7 +264,7 @@ test.runIf(process.platform === 'win32')(
     for (const root of [`\\\\?\\UNC\\localhost\\${home[0]}$`, `\\\\${hostname()}\\${home[0]}$`])
       expect(decide(read(`${root}${rest}\\.claude.json`)), root).toBe('deny');
     // A throwaway home set the PowerShell way passes, as the Bash way does.
-    expect(decide(bash('$env:CODEX_HOME = "C:\\tmp\\x"; codex mcp list'))).toBeUndefined();
+    expect(decide(powershell('$env:CODEX_HOME = "C:\\tmp\\x"; codex mcp list'))).toBeUndefined();
     expect(decide(bash('cmd /c dir C:\\dev'))).toBeUndefined();
   },
 );

@@ -21,8 +21,6 @@ const HOSTS = {
 // Programs that run the command after them; timeout also takes a duration first.
 const WRAPPERS = new Set(['env', 'exec', 'time', 'nohup', 'sudo', 'nice', 'xargs', 'timeout']);
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash']);
-// cmd /c and PowerShell -Command run the script after them, as sh -c does.
-const WINDOWS_SHELLS = new Set(['cmd', 'pwsh', 'powershell']);
 // Search tools whose first plain argument is a pattern, not a path being read.
 const SEARCHES = new Set(['grep', 'egrep', 'rg', 'ag']);
 const RUNNERS = new Set(['npx', 'bunx', 'pnpx']);
@@ -120,12 +118,13 @@ const KEYWORDS = new Set(['do', 'then', 'else', 'elif', '!', '{', '(', 'while', 
 // Wrapper options that take a value, such as `nice -n 5` or `sudo -u me`.
 const VALUED = new Set(['-n', '-k', '-s', '-u', '-g', '-C', '--signal', '--kill-after']);
 
-function problem(line, env, cwd, inherited = {}) {
+// powershell is true for a PowerShell line: the PowerShell tool, or a script pwsh -Command runs.
+function problem(line, env, cwd, inherited = {}, powershell = false) {
   const exported = { ...inherited };
   const folders = ownFolders(env);
   // A command inside $(...) or backticks runs too.
   for (const [, inner] of line.matchAll(/\$\(([^()]*)\)|`([^`]*)`/g)) {
-    const found = inner && problem(inner, env, cwd, exported);
+    const found = inner && problem(inner, env, cwd, exported, powershell);
     if (found) return found;
   }
   for (const part of commands(line)) {
@@ -135,11 +134,19 @@ function problem(line, env, cwd, inherited = {}) {
         (word, at, all) => !(KEYWORDS.has(word) && all.slice(0, at).every((w) => KEYWORDS.has(w))),
       );
     const assigned = { ...exported };
-    // PowerShell's $env:NAME = value sets a variable for the commands after it, as export does.
-    const psEnv = /^\$env:([A-Za-z_][A-Za-z0-9_]*)(?:=(.*))?$/is.exec(words[0] ?? '');
+    // In PowerShell, $env:NAME = value sets a variable for the commands after it, as export does,
+    // and the value is itself a command that runs. In sh, $env is empty and nothing is set.
+    const psEnv = powershell && /^\$env:([A-Za-z_][A-Za-z0-9_]*)(?:=(.*))?$/is.exec(words[0] ?? '');
     if (psEnv) {
-      exported[psEnv[1].toUpperCase()] =
-        psEnv[2] ?? (words[1] === '=' ? words[2] : words[1]?.replace(/^=/, '')) ?? '';
+      const value = psEnv[2]
+        ? [psEnv[2], ...words.slice(1)]
+        : words
+            .slice(1)
+            .map((word, at) => (at === 0 ? word.replace(/^=/, '') : word))
+            .filter(Boolean);
+      exported[psEnv[1].toUpperCase()] = unquote(value[0] ?? '');
+      const found = problem(value.join(' '), env, cwd, exported, true);
+      if (found) return found;
       continue;
     }
     if (words[0] === 'export') {
@@ -176,18 +183,45 @@ function problem(line, env, cwd, inherited = {}) {
       if (inside(resolve(cwd, path), folders))
         return `\`${part}\` reads the user's own host config, which holds their sign-ins and tokens.`;
     }
-    // PowerShell can run a script it can't be shown: refuse that outright.
-    if (
-      WINDOWS_SHELLS.has(program) &&
-      rest.some((word) => /^-e(?:nc(?:odedcommand)?)?$/i.test(word))
-    )
-      return `\`${part}\` runs an encoded PowerShell script, which can't be checked for the user's own host config.`;
-    const flag = rest.findIndex((word) =>
-      WINDOWS_SHELLS.has(program)
-        ? /^(?:\/{1,2}[ck]|-c|-command)$/i.test(word)
-        : /^-[a-z]*c$/.test(word),
-    );
-    if ((SHELLS.has(program) || WINDOWS_SHELLS.has(program)) && flag >= 0) {
+    // PowerShell takes any prefix of a switch, after -, -- or /, and runs the rest of its line as a
+    // script when no switch names one; an encoded script can't be checked, so that is refused.
+    if (program === 'pwsh' || program === 'powershell') {
+      const name = (word) =>
+        /^(?:--?|\/)[a-z]/i.test(word) ? word.replace(/^(?:--?|\/)/, '').toLowerCase() : '';
+      const command = rest.findIndex((word) => {
+        const n = name(word);
+        return (
+          n !== '' &&
+          (['command', 'commandwithargs'].some((full) => full.startsWith(n)) || n === 'cwa')
+        );
+      });
+      const switches = command >= 0 ? rest.slice(0, command) : rest;
+      if (
+        switches.some(
+          (word) =>
+            name(word) === 'ec' ||
+            (name(word).startsWith('e') && 'encodedcommand'.startsWith(name(word))),
+        )
+      )
+        return `\`${part}\` runs an encoded PowerShell script, which can't be checked for the user's own host config.`;
+      const script = (command >= 0 ? rest.slice(command + 1) : rest).map(unquote).join(' ');
+      const found = problem(script, env, cwd, exported, true);
+      if (found) return found;
+      continue;
+    }
+    // cmd runs what follows /c, /k or /r, written with any other switches before it and no space after.
+    if (program === 'cmd') {
+      const at = rest.findIndex((word) => /^\/{1,2}(?:[a-z]\/{1,2})*[ckr]/i.test(word));
+      if (at >= 0) {
+        const first = rest[at].replace(/^\/{1,2}(?:[a-z]\/{1,2})*[ckr]/i, '');
+        const script = [first, ...rest.slice(at + 1)].filter(Boolean).map(unquote).join(' ');
+        const found = problem(script, env, cwd, exported);
+        if (found) return found;
+      }
+      continue;
+    }
+    const flag = rest.findIndex((word) => /^-[a-z]*c$/.test(word));
+    if (SHELLS.has(program) && flag >= 0) {
       const script = rest
         .slice(flag + 1)
         .map(unquote)
@@ -227,7 +261,8 @@ function check(input, env) {
   if (!subagent(input)) return undefined;
   const tool = input.tool_input ?? {};
   const cwd = input.cwd ?? process.cwd();
-  if (typeof tool.command === 'string') return problem(tool.command, env, cwd);
+  if (typeof tool.command === 'string')
+    return problem(tool.command, env, cwd, {}, input.tool_name === 'PowerShell');
   for (const key of ['file_path', 'path', 'pattern']) {
     if (typeof tool[key] !== 'string') continue;
     // Grep's pattern is a search, not a path; Glob's can be an absolute path.
