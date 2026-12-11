@@ -166,6 +166,26 @@ test.runIf(process.platform === 'win32')(
     expect(decide(read(`${gitBash}/.claude/.credentials.json`))).toBe('deny');
     expect(decide(read(join(home, '.claude.', '.credentials.json')))).toBe('deny');
     expect(decide(read(`${join(home, '.claude.json')}::$DATA`))).toBe('deny');
+    const drive = home.slice(0, 1);
+    const rest = home.slice(2).replaceAll('\\', '/');
+    for (const root of [
+      `//?/${drive}:`,
+      `\\\\?\\${drive}:`,
+      `//localhost/${drive}$`,
+      `//127.0.0.1/${drive}$`,
+      `/proc/cygdrive/${drive.toLowerCase()}`,
+    ])
+      expect(decide(read(`${root}${rest}/.claude.json`)), root).toBe('deny');
+    expect(decide(bash(`CLAUDE_CONFIG_DIR=//?/${drive}:${rest} claude mcp list`))).toBe('deny');
+    const powershell = (command: string) => ({
+      agent_type: REVIEWER,
+      tool_name: 'PowerShell',
+      tool_input: { command },
+    });
+    expect(decide(powershell('Get-Content $env:USERPROFILE\\.claude\\.credentials.json'))).toBe(
+      'deny',
+    );
+    expect(decide(powershell('Get-Content "${env:USERPROFILE}\\.claude.json"'))).toBe('deny');
     expect(decide(read(join(home, '.claude', 'plugins', 'cache', 'README.md')))).toBeUndefined();
   },
 );

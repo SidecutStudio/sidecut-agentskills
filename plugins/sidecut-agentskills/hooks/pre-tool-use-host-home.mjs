@@ -50,9 +50,16 @@ function expand(value, env) {
   const path = unquote(value)
     .replace(/^~(?=[\\/]|$)/, home)
     .replace(/\$\{HOME\}|\$HOME\b/g, home)
-    .replace(/\$\{USERPROFILE\}|\$USERPROFILE\b/g, env.USERPROFILE || home);
-  // Git Bash, the shell Claude Code uses on Windows, writes C:\Users as /c/Users.
-  return WINDOWS ? path.replace(/^\/([A-Za-z])(?=[\\/]|$)/, '$1:') : path;
+    .replace(/\$\{env:HOME\}|\$env:HOME\b/gi, home)
+    .replace(/\$\{(?:env:)?USERPROFILE\}|\$(?:env:)?USERPROFILE\b/gi, env.USERPROFILE || home);
+  if (!WINDOWS) return path;
+  // Other spellings Windows and Git Bash accept for a drive: \\?\C:\ and \\.\C:\, the C$ share on this
+  // machine, Cygwin's /proc/cygdrive/c and /cygdrive/c, and Git Bash's /c.
+  return path
+    .replace(/^[\\/]{2}[?.][\\/](?=[A-Za-z]:)/, '')
+    .replace(/^[\\/]{2}(?:localhost|127\.0\.0\.1)[\\/]([A-Za-z])\$(?=[\\/]|$)/i, '$1:')
+    .replace(/^\/(?:proc\/)?cygdrive\/([A-Za-z])(?=\/|$)/i, '$1:')
+    .replace(/^\/([A-Za-z])(?=[\\/]|$)/, '$1:');
 }
 
 // How Windows reads a path: either slash, any case, and a name's trailing dots and spaces or a

@@ -9,7 +9,7 @@
 ### Fixed
 
 - The template's plugin test sets `USERPROFILE` with `HOME`, so on Windows the usage-log test writes into its own folder instead of the real home.
-- On Windows, the host-config guard now stops a subagent reading `~/.codex` or `~/.claude` through a drive-letter, backslash or Git Bash (`/c/Users/…`) path, `$USERPROFILE`, a different letter case, or a name Windows trims (a trailing dot, `::$DATA`). It used to recognise only paths that start with `/`. On macOS and Linux a backslash stays part of a name, as before.
+- On Windows, the host-config guard now stops a subagent reading `~/.codex` or `~/.claude` through a drive-letter, backslash, Git Bash (`/c/Users/…`), Cygwin, `\\?\` or `\\localhost\C$` path, `$USERPROFILE` or `$env:USERPROFILE`, a different letter case, or a name Windows trims (a trailing dot, `::$DATA`), and it now also checks the PowerShell tool. It used to recognise only paths that start with `/`. On macOS and Linux a backslash stays part of a name, as before.
 - `sidecut-sync` runs `npm install` (and `bun install`) on Windows, where npm is a `.cmd` file that only a shell can start; sync used to stop with an error there after changing `package.json`.
 - `sidecut-eval` starts Agent Issue on Windows, where npm installs it as `agent-issue.cmd`.
 - Findings and sync notes name files with forward slashes on Windows too.
