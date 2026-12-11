@@ -123,7 +123,8 @@ function problem(line, env, cwd, inherited = {}, powershell = false) {
   const exported = { ...inherited };
   const folders = ownFolders(env);
   // A command inside $(...) or backticks runs too.
-  for (const [, inner] of line.matchAll(/\$\(([^()]*)\)|`([^`]*)`/g)) {
+  for (const [, paren, tick] of line.matchAll(/\$\(([^()]*)\)|`([^`]*)`/g)) {
+    const inner = paren ?? tick;
     const found = inner && problem(inner, env, cwd, exported, powershell);
     if (found) return found;
   }
@@ -144,9 +145,10 @@ function problem(line, env, cwd, inherited = {}, powershell = false) {
             .slice(1)
             .map((word, at) => (at === 0 ? word.replace(/^=/, '') : word))
             .filter(Boolean);
-      exported[psEnv[1].toUpperCase()] = unquote(value[0] ?? '');
+      // The value runs before the variable is set, so it is checked without it.
       const found = problem(value.join(' '), env, cwd, exported, true);
       if (found) return found;
+      exported[psEnv[1].toUpperCase()] = unquote(value[0] ?? '');
       continue;
     }
     if (words[0] === 'export') {
@@ -183,41 +185,43 @@ function problem(line, env, cwd, inherited = {}, powershell = false) {
       if (inside(resolve(cwd, path), folders))
         return `\`${part}\` reads the user's own host config, which holds their sign-ins and tokens.`;
     }
-    // PowerShell takes any prefix of a switch, after -, -- or /, and runs the rest of its line as a
-    // script when no switch names one; an encoded script can't be checked, so that is refused.
+    // PowerShell takes any prefix of a switch, after a dash (any Unicode dash), two dashes or /. Its
+    // switches end at -Command, at -File or at the first other word, and what follows runs; an
+    // encoded script can't be checked, so that is refused.
     if (program === 'pwsh' || program === 'powershell') {
-      const name = (word) =>
-        /^(?:--?|\/)[a-z]/i.test(word) ? word.replace(/^(?:--?|\/)/, '').toLowerCase() : '';
-      const command = rest.findIndex((word) => {
-        const n = name(word);
-        return (
-          n !== '' &&
-          (['command', 'commandwithargs'].some((full) => full.startsWith(n)) || n === 'cwa')
-        );
-      });
-      const switches = command >= 0 ? rest.slice(0, command) : rest;
-      if (
-        switches.some(
-          (word) =>
-            name(word) === 'ec' ||
-            (name(word).startsWith('e') && 'encodedcommand'.startsWith(name(word))),
-        )
-      )
-        return `\`${part}\` runs an encoded PowerShell script, which can't be checked for the user's own host config.`;
-      const script = (command >= 0 ? rest.slice(command + 1) : rest).map(unquote).join(' ');
+      const dash = /^(?:[-\u2013\u2014\u2015]{1,2}|\/)(?=[a-z])/i;
+      const name = (word) => (dash.test(word) ? word.replace(dash, '').toLowerCase() : '');
+      let start = rest.length;
+      for (let at = 0; at < rest.length; at++) {
+        const n = name(unquote(rest[at]));
+        if (n === '' || n === 'f' || ('file'.startsWith(n) && n.length > 1)) {
+          start = n === '' ? at : at + 1;
+          break;
+        }
+        if (['command', 'commandwithargs'].some((full) => full.startsWith(n)) || n === 'cwa') {
+          start = at + 1;
+          break;
+        }
+        if (n === 'ec' || (n.startsWith('e') && 'encodedcommand'.startsWith(n)))
+          return `\`${part}\` runs an encoded PowerShell script, which can't be checked for the user's own host config.`;
+      }
+      const script = rest.slice(start).map(unquote).join(' ');
       const found = problem(script, env, cwd, exported, true);
       if (found) return found;
       continue;
     }
-    // cmd runs what follows /c, /k or /r, written with any other switches before it and no space after.
+    // cmd runs what follows /c, /k or /r, written with any other switches (valued ones too) before
+    // it and no space after; a line with none of them is followed anyway.
     if (program === 'cmd') {
-      const at = rest.findIndex((word) => /^\/{1,2}(?:[a-z]\/{1,2})*[ckr]/i.test(word));
-      if (at >= 0) {
-        const first = rest[at].replace(/^\/{1,2}(?:[a-z]\/{1,2})*[ckr]/i, '');
-        const script = [first, ...rest.slice(at + 1)].filter(Boolean).map(unquote).join(' ');
-        const found = problem(script, env, cwd, exported);
-        if (found) return found;
-      }
+      const run = /^\/{1,2}(?:[a-z](?::[^/\s]*)?\/{1,2})*[ckr]/i;
+      const words = rest.map(unquote);
+      const at = words.findIndex((word) => run.test(word));
+      const script =
+        at >= 0
+          ? [words[at].replace(run, ''), ...words.slice(at + 1)]
+          : words.filter((word) => !word.startsWith('/'));
+      const found = problem(script.map(unquote).filter(Boolean).join(' '), env, cwd, exported);
+      if (found) return found;
       continue;
     }
     const flag = rest.findIndex((word) => /^-[a-z]*c$/.test(word));

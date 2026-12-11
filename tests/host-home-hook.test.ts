@@ -50,6 +50,8 @@ test('a PowerShell $env: assignment still has its value checked, and sets nothin
   // In sh, $env is empty: the line sets no throwaway home, and codex runs with the user's own.
   expect(decide(bash('$env:CODEX_HOME=/tmp/x; codex mcp list'))).toBe('deny');
   expect(decide(powershell('$env:CODEX_HOME = "/tmp/x"; codex mcp list'))).toBeUndefined();
+  // The value runs before the variable is set: codex here still runs with the user's own config.
+  expect(decide(powershell('$env:CODEX_HOME = codex mcp list; $env:CODEX_HOME'))).toBe('deny');
 });
 
 test('pwsh and cmd scripts are followed in every spelling, without tripping on their own flags', () => {
@@ -67,6 +69,15 @@ test('pwsh and cmd scripts are followed in every spelling, without tripping on t
     'cmd /r codex mcp list',
     'cmd /c"codex mcp list"',
     'cmd /d/c codex mcp list',
+    "cmd '//c' codex mcp list",
+    'cmd /v:on/c codex mcp list',
+    'cmd codex mcp list',
+    'pwsh \u2013c "codex mcp list"',
+    'pwsh -NoProfile \u2013ec ZQBjAGgAbwA=',
+    'powershell \u2014Command "codex mcp list"',
+    "powershell 'codex mcp list #' -c x",
+    'powershell codex mcp list -c model=x',
+    'echo `codex mcp list`',
   ])
     expect(decide(bash(command)), command).toBe('deny');
   for (const command of [
@@ -74,6 +85,7 @@ test('pwsh and cmd scripts are followed in every spelling, without tripping on t
     'cmd //c grep -e foo src',
     'pwsh -c node -e 1',
     'pwsh -c "npm test"',
+    'pwsh -NoProfile -File build.ps1 -en prod',
   ])
     expect(decide(bash(command)), command).toBeUndefined();
 });

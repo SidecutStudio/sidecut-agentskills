@@ -22,7 +22,7 @@ import {
   soloSettings,
 } from '../../sidecut-profile.ts';
 import {
-  dispatchOnly,
+  freeHostedLines,
   git,
   ignoredBy,
   isHostedOnly,
@@ -454,9 +454,9 @@ function checkCi(root: string, report: Report): void {
   for (const name of readdirSync(dir)) {
     const file = `.github/workflows/${name}`;
     const text = readFileSync(join(dir, name), 'utf8');
-    // Hosted macOS and Windows are free in a public repo: a workflow started only by hand, whose jobs refuse to run
-    // once the repo is private, may use them. Never a pull request gate.
-    const freeHosted = dispatchOnly(text) && /!\s*github\.event\.repository\.private\b/.test(text);
+    // Hosted macOS and Windows are free in a public repo: a job in a workflow started only by hand, which refuses to
+    // run once the repo is private, may use them. Never a pull request gate.
+    const free = freeHostedLines(text);
     text.split('\n').forEach((line, i) => {
       const uses = /uses:\s*([^\s#]+)/.exec(line)?.[1];
       if (uses && !uses.startsWith('./') && !/@[0-9a-f]{40}$/.test(uses)) {
@@ -468,7 +468,7 @@ function checkCi(root: string, report: Report): void {
           'Pin the action to a 40-character commit SHA.',
         );
       }
-      if (/runs-on:.*(macos|windows)/i.test(line) && !freeHosted) {
+      if (/runs-on:.*(macos|windows)/i.test(line) && !free.has(i + 1)) {
         report.add(
           'CI_RUNNER',
           file,

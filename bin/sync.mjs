@@ -2831,6 +2831,33 @@ function dispatchOnly(workflow) {
   );
   return keys2.length > 0 && keys2.every((key) => key === "workflow_dispatch");
 }
+function freeHostedLines(workflow) {
+  const free = /* @__PURE__ */ new Set();
+  if (!dispatchOnly(workflow)) return free;
+  const lines = workflow.split(/\r?\n/).map((line) => line.replace(/(^|\s+)#.*$/, ""));
+  const start = lines.findIndex((line) => /^jobs:\s*$/.test(line));
+  if (start < 0) return free;
+  let jobIndent = -1;
+  let job;
+  const close = () => {
+    if (job?.guarded) for (const at of job.runsOn) free.add(at);
+  };
+  for (let at = start + 1; at < lines.length; at++) {
+    const line = lines[at] ?? "";
+    if (line.trim() === "") continue;
+    const indent = line.length - line.trimStart().length;
+    if (indent === 0) break;
+    if (jobIndent < 0) jobIndent = indent;
+    if (indent === jobIndent) {
+      close();
+      job = { guarded: false, runsOn: [] };
+    } else if (job && /^\s*if:\s*(?:\$\{\{\s*)?!\s*github\.event\.repository\.private\s*(?:\}\})?\s*$/.test(line))
+      job.guarded = true;
+    else if (job && /^\s*runs-on:.*(?:macos|windows)/i.test(line)) job.runsOn.push(at + 1);
+  }
+  close();
+  return free;
+}
 function isHostedOnly(workflow) {
   const jobs = jobsOf(workflow);
   return jobs.length > 0 && jobs.every((job) => job.runsOn === "ubuntu-24.04");
@@ -7484,7 +7511,7 @@ function checkCi(root2, report) {
   for (const name of readdirSync13(dir)) {
     const file = `.github/workflows/${name}`;
     const text = readFileSync19(join20(dir, name), "utf8");
-    const freeHosted = dispatchOnly(text) && /!\s*github\.event\.repository\.private\b/.test(text);
+    const free = freeHostedLines(text);
     text.split("\n").forEach((line, i) => {
       const uses = /uses:\s*([^\s#]+)/.exec(line)?.[1];
       if (uses && !uses.startsWith("./") && !/@[0-9a-f]{40}$/.test(uses)) {
@@ -7496,7 +7523,7 @@ function checkCi(root2, report) {
           "Pin the action to a 40-character commit SHA."
         );
       }
-      if (/runs-on:.*(macos|windows)/i.test(line) && !freeHosted) {
+      if (/runs-on:.*(macos|windows)/i.test(line) && !free.has(i + 1)) {
         report.add(
           "CI_RUNNER",
           file,

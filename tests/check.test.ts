@@ -4242,6 +4242,16 @@ test('hosted Windows or macOS passes only in a hand-started workflow that refuse
     [`on:\n  workflow_dispatch:\n${job('')}`, true],
     [`on:\n  workflow_dispatch:\n  pull_request:\n${job(guard)}`, true],
     [`on: [workflow_dispatch, push]\n${job(guard)}`, true],
+    // The guard must be the job's own condition, exactly: not a comment, another job's, or one that can be true.
+    [`on: workflow_dispatch\n# ${guard.trim()}\n${job('')}`, true],
+    [
+      `on: workflow_dispatch\njobs:\n  a:\n${guard}    runs-on: ubuntu-24.04\n  b:\n    runs-on: macos-15\n`,
+      true,
+    ],
+    [
+      `on: workflow_dispatch\n${job('    if: ${{ !github.event.repository.private || true }}\n')}`,
+      true,
+    ],
   ];
   for (const [text, flagged] of cases) {
     const r = copy();
