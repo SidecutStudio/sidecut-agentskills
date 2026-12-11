@@ -4231,3 +4231,21 @@ test('a skill may keep files it uses as they are in its own assets/, named from 
   expect(codes(r.root)).not.toContain('SKILL_FILE_UNEXPECTED');
   expect(codes(r.root)).not.toContain('SKILL_REFERENCES');
 });
+
+test('hosted Windows or macOS passes only in a hand-started workflow that refuses private repos', () => {
+  const job = (guard: string) =>
+    `jobs:\n  check:\n${guard}    runs-on: windows-2025\n    steps:\n      - run: npm test\n`;
+  const guard = '    if: ${{ !github.event.repository.private }}\n';
+  const cases: [string, boolean][] = [
+    [`on:\n  workflow_dispatch:\n${job(guard)}`, false],
+    [`on: workflow_dispatch\n${job(guard)}`, false],
+    [`on:\n  workflow_dispatch:\n${job('')}`, true],
+    [`on:\n  workflow_dispatch:\n  pull_request:\n${job(guard)}`, true],
+    [`on: [workflow_dispatch, push]\n${job(guard)}`, true],
+  ];
+  for (const [text, flagged] of cases) {
+    const r = copy();
+    r.write('.github/workflows/windows.yml', text);
+    expect(codes(r.root).includes('CI_RUNNER'), text).toBe(flagged);
+  }
+});

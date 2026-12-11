@@ -4,10 +4,12 @@
 
 ### Added
 
+- A Windows workflow, started by hand, runs `npm run check` on GitHub-hosted Windows, free while the repo is public.
 - Checks for plugins that break on native Windows. `WINDOWS_MCP_SHELL` fails an MCP server started through `sh`, `bash`, `/bin/sh` or a `.sh` script, which Windows can't start. `WINDOWS_DOLLAR0` fails a shell launcher that cuts `$0` at `/` without turning backslashes into slashes first. Two advisories flag tests that set `HOME` without `USERPROFILE` (`WINDOWS_TEST_HOME`) and code that joins `PATH` with `:` (`WINDOWS_PATH_JOIN`).
 
 ### Fixed
 
+- `CI_RUNNER` allows hosted Windows or macOS in a public repo's `workflow_dispatch`-only workflow whose jobs run only `if: ${{ !github.event.repository.private }}`, where they are free. Everywhere else it still fails them.
 - The template's plugin test sets `USERPROFILE` with `HOME`, so on Windows the usage-log test writes into its own folder instead of the real home.
 - On Windows, the host-config guard now stops a subagent reading `~/.codex` or `~/.claude` through a drive-letter, backslash, Git Bash (`/c/Users/…`), Cygwin, `\\?\` or `\\localhost\C$` path, `$USERPROFILE` or `$env:USERPROFILE`, a different letter case, or a name Windows trims (a trailing dot, `::$DATA`), and it now also checks the PowerShell tool. On Windows it also catches `codex.cmd`, `claude.exe` and any letter case, scripts run through `cmd /c`, `/k` or `/r`, or `pwsh`/`powershell` under any spelling of `-Command`, PowerShell's `$home` and `-Path:` spellings, `%USERPROFILE%`, and the C$ share of this machine by its name; it refuses an encoded PowerShell script, in any spelling, and accepts a throwaway home set with `$env:CODEX_HOME = …` in PowerShell, while still checking what that line runs. It used to recognise only paths that start with `/`. On macOS and Linux a backslash stays part of a name, as before.
 - `sidecut-sync` runs `npm install` (and `bun install`) on Windows, where npm is a `.cmd` file that only a shell can start; sync used to stop with an error there after changing `package.json`.

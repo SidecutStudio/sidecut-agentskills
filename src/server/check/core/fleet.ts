@@ -69,6 +69,32 @@ export function jobsOf(
   return jobs;
 }
 
+/** Whether a workflow starts only by hand: its `on:` names workflow_dispatch and nothing else. */
+export function dispatchOnly(workflow: string): boolean {
+  const lines = workflow.split(/\r?\n/);
+  const at = lines.findIndex((line) => /^['"]?on['"]?\s*:/.test(line));
+  if (at < 0) return false;
+  const inline = (lines[at] ?? '')
+    .replace(/^['"]?on['"]?\s*:/, '')
+    .replace(/#.*/, '')
+    .trim();
+  if (inline) return /^\[?\s*workflow_dispatch\s*\]?$/.test(inline);
+  // A block: the keys one level in, up to the next top-level key.
+  const block = lines.slice(at + 1).filter((line) => line.trim() && !/^\s*#/.test(line));
+  const end = block.findIndex((line) => !/^\s/.test(line));
+  const nested = end < 0 ? block : block.slice(0, end);
+  const indent = nested[0]?.search(/\S/) ?? 0;
+  const keys = nested
+    .filter((line) => line.search(/\S/) === indent)
+    .map((line) =>
+      line
+        .trim()
+        .replace(/^-\s*/, '')
+        .replace(/\s*:.*$/, ''),
+    );
+  return keys.length > 0 && keys.every((key) => key === 'workflow_dispatch');
+}
+
 /** Whether every job in a workflow runs on GitHub-hosted Linux, which marks a public repo. */
 export function isHostedOnly(workflow: string): boolean {
   const jobs = jobsOf(workflow);

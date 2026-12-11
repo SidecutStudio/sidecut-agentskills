@@ -2816,6 +2816,21 @@ function jobsOf(workflow) {
   }
   return jobs;
 }
+function dispatchOnly(workflow) {
+  const lines = workflow.split(/\r?\n/);
+  const at = lines.findIndex((line) => /^['"]?on['"]?\s*:/.test(line));
+  if (at < 0) return false;
+  const inline = (lines[at] ?? "").replace(/^['"]?on['"]?\s*:/, "").replace(/#.*/, "").trim();
+  if (inline) return /^\[?\s*workflow_dispatch\s*\]?$/.test(inline);
+  const block = lines.slice(at + 1).filter((line) => line.trim() && !/^\s*#/.test(line));
+  const end = block.findIndex((line) => !/^\s/.test(line));
+  const nested = end < 0 ? block : block.slice(0, end);
+  const indent = nested[0]?.search(/\S/) ?? 0;
+  const keys2 = nested.filter((line) => line.search(/\S/) === indent).map(
+    (line) => line.trim().replace(/^-\s*/, "").replace(/\s*:.*$/, "")
+  );
+  return keys2.length > 0 && keys2.every((key) => key === "workflow_dispatch");
+}
 function isHostedOnly(workflow) {
   const jobs = jobsOf(workflow);
   return jobs.length > 0 && jobs.every((job) => job.runsOn === "ubuntu-24.04");
@@ -7469,6 +7484,7 @@ function checkCi(root2, report) {
   for (const name of readdirSync13(dir)) {
     const file = `.github/workflows/${name}`;
     const text = readFileSync19(join20(dir, name), "utf8");
+    const freeHosted = dispatchOnly(text) && /!\s*github\.event\.repository\.private\b/.test(text);
     text.split("\n").forEach((line, i) => {
       const uses = /uses:\s*([^\s#]+)/.exec(line)?.[1];
       if (uses && !uses.startsWith("./") && !/@[0-9a-f]{40}$/.test(uses)) {
@@ -7480,13 +7496,13 @@ function checkCi(root2, report) {
           "Pin the action to a 40-character commit SHA."
         );
       }
-      if (/runs-on:.*(macos|windows)/i.test(line)) {
+      if (/runs-on:.*(macos|windows)/i.test(line) && !freeHosted) {
         report.add(
           "CI_RUNNER",
           file,
           i + 1,
           "Job runs on hosted macOS or Windows.",
-          "Use `ubuntu-24.04`, or in a private repo the runner picker the repo's CI mode uses."
+          "Use `ubuntu-24.04`, or in a private repo the runner picker the repo's CI mode uses. A public repo may use them in a workflow_dispatch-only workflow whose jobs run only `if: ${{ !github.event.repository.private }}`."
         );
       }
       if (/node-version:\s*(?:latest|node|\*)\s*$/.test(line))

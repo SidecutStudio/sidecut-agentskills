@@ -21,7 +21,15 @@ import {
   SOLO_START,
   soloSettings,
 } from '../../sidecut-profile.ts';
-import { git, ignoredBy, isHostedOnly, jobsOf, readFleet, readGitignore } from '../core/fleet.ts';
+import {
+  dispatchOnly,
+  git,
+  ignoredBy,
+  isHostedOnly,
+  jobsOf,
+  readFleet,
+  readGitignore,
+} from '../core/fleet.ts';
 import { checkDocSet, checkShape, repoKind, rootPluginManifest } from '../core/kinds.ts';
 import type { Report } from '../core/report.ts';
 import { biomeSchemaMismatch, planSync, replaceBiomeSchema } from '../core/sync.ts';
@@ -446,6 +454,9 @@ function checkCi(root: string, report: Report): void {
   for (const name of readdirSync(dir)) {
     const file = `.github/workflows/${name}`;
     const text = readFileSync(join(dir, name), 'utf8');
+    // Hosted macOS and Windows are free in a public repo: a workflow started only by hand, whose jobs refuse to run
+    // once the repo is private, may use them. Never a pull request gate.
+    const freeHosted = dispatchOnly(text) && /!\s*github\.event\.repository\.private\b/.test(text);
     text.split('\n').forEach((line, i) => {
       const uses = /uses:\s*([^\s#]+)/.exec(line)?.[1];
       if (uses && !uses.startsWith('./') && !/@[0-9a-f]{40}$/.test(uses)) {
@@ -457,13 +468,13 @@ function checkCi(root: string, report: Report): void {
           'Pin the action to a 40-character commit SHA.',
         );
       }
-      if (/runs-on:.*(macos|windows)/i.test(line)) {
+      if (/runs-on:.*(macos|windows)/i.test(line) && !freeHosted) {
         report.add(
           'CI_RUNNER',
           file,
           i + 1,
           'Job runs on hosted macOS or Windows.',
-          "Use `ubuntu-24.04`, or in a private repo the runner picker the repo's CI mode uses.",
+          "Use `ubuntu-24.04`, or in a private repo the runner picker the repo's CI mode uses. A public repo may use them in a workflow_dispatch-only workflow whose jobs run only `if: ${{ !github.event.repository.private }}`.",
         );
       }
       if (/node-version:\s*(?:latest|node|\*)\s*$/.test(line))

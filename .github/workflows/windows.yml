@@ -1,0 +1,30 @@
+name: Windows
+# Runs the full check on native Windows when started by hand; never a pull request gate. Hosted
+# Windows is free only while this repo is public, so the job refuses to run in a private one.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    if: ${{ !github.event.repository.private }}
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      # Keep the repository's LF endings, as a user's clone on macOS or Linux has them.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.22.2
+          cache: npm
+      # The repo commands need Git for Windows' sh on PATH, as the README says; the image has it installed.
+      - run: Add-Content -Path $env:GITHUB_PATH -Value 'C:\Program Files\Git\bin'
+      - run: npm ci
+      - run: npm run check

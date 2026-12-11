@@ -127,7 +127,7 @@ Agentskills itself bundles a local MCP server. Its scaffolding tools write the r
 
 ### Windows
 
-Agentskills runs on native Windows in Claude Code (desktop app or CLI) and Codex, without WSL, and its test suite runs there. Its MCP server and hooks run on Node.js. The plugins it makes start the same way, and `check_plugin` fails a plugin that starts its server through `sh` or cuts a launcher's path at `/`, the two ways a plugin most often breaks on Windows. The repo commands (`npm run check`, `sidecut-sync`, `sidecut-eval`) need Git for Windows, as any git repo does.
+Agentskills runs on native Windows in Claude Code (desktop app or CLI) and Codex, without WSL. Its full check runs there too: the Windows workflow, started by hand, runs it on GitHub-hosted Windows. Its MCP server and hooks run on Node.js. The plugins it makes start the same way, and `check_plugin` fails a plugin that starts its server through `sh` or cuts a launcher's path at `/`, the two ways a plugin most often breaks on Windows. The repo commands (`npm run check`, `sidecut-sync`, `sidecut-eval`) need Git for Windows, as any git repo does.
 
 ## Develop
 
