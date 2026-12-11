@@ -11,7 +11,7 @@ import {
   statSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, join, resolve } from 'node:path';
+import { delimiter, extname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { readCases } from '../src/server/eval/cases.ts';
 import {
@@ -26,7 +26,9 @@ import { repoSettings } from '../src/server/settings.ts';
 
 /** The file Windows would start for a command: a path as given, or a name on PATH, with PATHEXT. */
 function findOnWindows(bin: string): string | undefined {
-  const exts = ['', ...(process.env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD').split(';')];
+  // Like Windows: a name with an extension is the file; one without tries each of PATHEXT, so the
+  // sh script npm puts beside agent-issue.cmd isn't taken for it.
+  const exts = extname(bin) ? [''] : (process.env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD').split(';');
   const dirs = /[\\/]/.test(bin) ? [''] : (process.env.PATH ?? '').split(delimiter);
   for (const dir of dirs)
     for (const ext of exts) {

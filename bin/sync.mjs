@@ -7061,8 +7061,8 @@ function checkMcpCommands(root2, report) {
     }
   }
 }
-var SPLITS_DOLLAR0 = /\$\{0(?:%%?|##?)[^}]*\/[^}]*\}/;
-var NORMALIZES = /tr\s+['"]?\\\\+['"]?\s+['"]?\/|\$\{0\/\/\\\\+\/\/\}/;
+var SPLITS_DOLLAR0 = /\$\{0%%?[^}]*\/[^}]*\}/;
+var NORMALIZES = /tr\s+['"]?\\\\+['"]?\s+['"]?\/|\$\{0\/\/\\\\+\/\/\}|\$\{0%%?\\\\/;
 function shellScripts(root2) {
   return repoFiles(root2).filter((file) => {
     if (file.split("/").some((p) => p === "node_modules" || p === ".git")) return false;

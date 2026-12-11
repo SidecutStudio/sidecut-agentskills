@@ -13,7 +13,7 @@ import {
   statSync as statSync2
 } from "node:fs";
 import { tmpdir as tmpdir2 } from "node:os";
-import { delimiter, join as join4, resolve } from "node:path";
+import { delimiter, extname, join as join4, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 // src/server/eval/cases.ts
@@ -825,7 +825,7 @@ function namespaceInRepo(root2) {
 
 // scripts/sidecut-eval.ts
 function findOnWindows(bin) {
-  const exts = ["", ...(process.env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";")];
+  const exts = extname(bin) ? [""] : (process.env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";");
   const dirs = /[\\/]/.test(bin) ? [""] : (process.env.PATH ?? "").split(delimiter);
   for (const dir of dirs)
     for (const ext of exts) {

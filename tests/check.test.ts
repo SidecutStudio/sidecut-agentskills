@@ -889,7 +889,11 @@ const cases: [string, (repo: Repo) => void][] = [
   [
     'WINDOWS_PATH_JOIN',
     (r) =>
-      r.write('tests/path.test.ts', 'process.env.PATH = `${"/fake/bin"}:${process.env.PATH}`;\n'),
+      // Built in two pieces so this repo's own check doesn't flag the line.
+      r.write(
+        'tests/path.test.ts',
+        ['process.env.PATH = `${"/fake/bin"}', ':${process.env.PATH}`;\n'].join(''),
+      ),
   ],
   [
     'TEST_GIT_ENV',
@@ -923,6 +927,13 @@ describe('native Windows', () => {
       "#!/bin/sh\nself=$(printf '%s' \"$0\" | tr '\\\\' '/')\nexec node \"${self%/*}/server.mjs\"\n",
     );
     repo.write(`${P}/scripts/other`, '#!/bin/sh\nexec node "$(dirname "$0")/server.mjs"\n');
+    // Cutting at both separators and keeping the later cut, as Solo's lab launcher does.
+    repo.write(
+      `${P}/scripts/both`,
+      '#!/bin/sh\nd=${0%/*}; [ "$d" = "$0" ] && d=\nb=${0%\\\\*}; [ "$b" = "$0" ] && b=\nexec node "${d:-$b}/server.mjs"\n',
+    );
+    // The program's own name for a usage line breaks nothing.
+    repo.write(`${P}/scripts/usage`, '#!/bin/sh\necho "usage: ${0##*/} [path]"\n');
     expect(windowsCodes(repo)).toEqual([]);
   });
 

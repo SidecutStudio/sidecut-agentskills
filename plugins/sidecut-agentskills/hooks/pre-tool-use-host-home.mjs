@@ -43,18 +43,30 @@ function ownFolders(env) {
   return folders;
 }
 
+const WINDOWS = process.platform === 'win32';
+
 function expand(value, env) {
   const home = env.HOME || homedir();
-  return unquote(value)
+  const path = unquote(value)
     .replace(/^~(?=[\\/]|$)/, home)
-    .replace(/\$\{HOME\}|\$HOME\b/g, home);
+    .replace(/\$\{HOME\}|\$HOME\b/g, home)
+    .replace(/\$\{USERPROFILE\}|\$USERPROFILE\b/g, env.USERPROFILE || home);
+  // Git Bash, the shell Claude Code uses on Windows, writes C:\Users as /c/Users.
+  return WINDOWS ? path.replace(/^\/([A-Za-z])(?=[\\/]|$)/, '$1:') : path;
 }
 
-// Compared with forward slashes, and on Windows without case, as the file system treats them.
-const comparable = (path) => {
-  const slashes = path.replaceAll('\\', '/');
-  return process.platform === 'win32' ? slashes.toLowerCase() : slashes;
-};
+// How Windows reads a path: either slash, any case, and a name's trailing dots and spaces or a
+// ::$DATA stream suffix dropped. Elsewhere a backslash is part of a name, so paths stay as they are.
+const comparable = (path) =>
+  WINDOWS
+    ? path
+        .replaceAll('\\', '/')
+        .replace(/::.*$/, '')
+        .split('/')
+        .map((name) => (/^\.+$/.test(name) ? name : name.replace(/[. ]+$/, '')))
+        .join('/')
+        .toLowerCase()
+    : path;
 const within = (path, folder) => {
   const [p, f] = [comparable(path), comparable(folder)];
   return p === f || p.startsWith(`${f}/`);

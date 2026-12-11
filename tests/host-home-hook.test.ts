@@ -143,3 +143,29 @@ test('lets a call through when its input is not JSON', () => {
   expect(run.status).toBe(0);
   expect(run.stdout).toBe('');
 });
+
+test('a backslash is part of a name outside Windows, so it cannot step out of the plugins folder', () => {
+  // bash reads plugins\\/..\\/ as plugins/../, which leaves the folder an installed plugin sits in.
+  expect(decide(bash('cat ~/.claude/plugins\\/..\\/.credentials.json'))).toBe('deny');
+});
+
+test.runIf(process.platform === 'win32')(
+  'on Windows, Git Bash paths, USERPROFILE and names Windows trims all reach the host config',
+  () => {
+    const home = homedir();
+    const gitBash = home
+      .replace(/^([A-Za-z]):/, (_, d: string) => `/${d.toLowerCase()}`)
+      .replaceAll('\\', '/');
+    expect(decide(bash(`cat ${gitBash}/.claude/.credentials.json`))).toBe('deny');
+    expect(decide(bash('cat "$USERPROFILE/.claude/.credentials.json"'))).toBe('deny');
+    const read = (file_path: string) => ({
+      agent_type: REVIEWER,
+      tool_name: 'Read',
+      tool_input: { file_path },
+    });
+    expect(decide(read(`${gitBash}/.claude/.credentials.json`))).toBe('deny');
+    expect(decide(read(join(home, '.claude.', '.credentials.json')))).toBe('deny');
+    expect(decide(read(`${join(home, '.claude.json')}::$DATA`))).toBe('deny');
+    expect(decide(read(join(home, '.claude', 'plugins', 'cache', 'README.md')))).toBeUndefined();
+  },
+);

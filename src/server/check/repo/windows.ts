@@ -46,9 +46,9 @@ function checkMcpCommands(root: string, report: Report): void {
 }
 
 /** `$0` cut at its last or first `/`, which keeps the whole path when Windows starts it with backslashes. */
-const SPLITS_DOLLAR0 = /\$\{0(?:%%?|##?)[^}]*\/[^}]*\}/;
-/** Turning a launcher's backslashes into slashes first makes the cut safe. */
-const NORMALIZES = /tr\s+['"]?\\\\+['"]?\s+['"]?\/|\$\{0\/\/\\\\+\/\/\}/;
+const SPLITS_DOLLAR0 = /\$\{0%%?[^}]*\/[^}]*\}/;
+/** Turning a launcher's backslashes into slashes first, or also cutting at `\\`, makes the cut safe. */
+const NORMALIZES = /tr\s+['"]?\\\\+['"]?\s+['"]?\/|\$\{0\/\/\\\\+\/\/\}|\$\{0%%?\\\\/;
 
 function shellScripts(root: string): string[] {
   return repoFiles(root).filter((file) => {
