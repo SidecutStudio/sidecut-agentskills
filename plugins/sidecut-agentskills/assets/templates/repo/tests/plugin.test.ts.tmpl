@@ -41,7 +41,8 @@ function runSkillLog(env: Record<string, string>, call: object): string {
   try {
     spawnSync('node', [join(root, 'hooks', 'post-tool-use-skill-log.mjs')], {
       input: JSON.stringify(call),
-      env: { PATH: process.env.PATH ?? '', HOME: home, ...env },
+      // os.homedir() reads USERPROFILE on Windows.
+      env: { PATH: process.env.PATH ?? '', HOME: home, USERPROFILE: home, ...env },
       timeout: 5_000,
     });
     try {

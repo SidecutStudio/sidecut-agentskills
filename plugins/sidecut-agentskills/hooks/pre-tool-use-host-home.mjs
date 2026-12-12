@@ -8,8 +8,8 @@
 // own roles (Codex's form). A main session started with --agent carries agent_type but no agent_id,
 // and passes, as do Claude Code's own statusline-setup and claude-code-guide agents, whose job is
 // the user's config. A denied call says what to run instead.
-import { homedir } from 'node:os';
-import { basename, resolve } from 'node:path';
+import { homedir, hostname } from 'node:os';
+import { basename, isAbsolute, resolve } from 'node:path';
 
 const HOSTS = {
   codex: { variable: 'CODEX_HOME', packages: /^(?:@openai\/)?codex(?:@|$)/ },
@@ -43,14 +43,50 @@ function ownFolders(env) {
   return folders;
 }
 
+const WINDOWS = process.platform === 'win32';
+
 function expand(value, env) {
   const home = env.HOME || homedir();
-  return unquote(value)
-    .replace(/^~(?=\/|$)/, home)
-    .replace(/\$\{HOME\}|\$HOME\b/g, home);
+  const path = unquote(value)
+    .replace(/^~(?=[\\/]|$)/, home)
+    // PowerShell's names ignore case, and its $home is the home folder too.
+    .replace(WINDOWS ? /\$\{HOME\}|\$HOME\b/gi : /\$\{HOME\}|\$HOME\b/g, home)
+    .replace(/\$\{env:HOME\}|\$env:HOME\b/gi, home)
+    .replace(/\$\{(?:env:)?USERPROFILE\}|\$(?:env:)?USERPROFILE\b/gi, env.USERPROFILE || home);
+  if (!WINDOWS) return path;
+  const self = new Set(['localhost', '127.0.0.1', hostname().toLowerCase()]);
+  if (env.COMPUTERNAME) self.add(env.COMPUTERNAME.toLowerCase());
+  const shared = /^[\\/]{2}([^\\/]+)[\\/]([A-Za-z])\$(?=[\\/]|$)/;
+  const unc = path
+    .replace(/%(?:USERPROFILE|HOME)%/gi, env.USERPROFILE || home)
+    .replace(/^[\\/]{2}[?.][\\/]UNC[\\/]/i, '//');
+  const share = shared.exec(unc);
+  // A drive shared from this machine is the drive itself.
+  const local = share?.[1] && self.has(share[1].toLowerCase()) ? unc.replace(shared, '$2:') : unc;
+  // Other spellings Windows and Git Bash accept for a drive: \\?\C:\ and \\.\C:\, the C$ share on this
+  // machine, Cygwin's /proc/cygdrive/c and /cygdrive/c, and Git Bash's /c.
+  return local
+    .replace(/^[\\/]{2}[?.][\\/](?=[A-Za-z]:)/, '')
+    .replace(/^\/(?:proc\/)?cygdrive\/([A-Za-z])(?=\/|$)/i, '$1:')
+    .replace(/^\/([A-Za-z])(?=[\\/]|$)/, '$1:');
 }
 
-const within = (path, folder) => path === folder || path.startsWith(`${folder}/`);
+// How Windows reads a path: either slash, any case, and a name's trailing dots and spaces or a
+// ::$DATA stream suffix dropped. Elsewhere a backslash is part of a name, so paths stay as they are.
+const comparable = (path) =>
+  WINDOWS
+    ? path
+        .replaceAll('\\', '/')
+        .replace(/::.*$/, '')
+        .split('/')
+        .map((name) => (/^\.+$/.test(name) ? name : name.replace(/[. ]+$/, '')))
+        .join('/')
+        .toLowerCase()
+    : path;
+const within = (path, folder) => {
+  const [p, f] = [comparable(path), comparable(folder)];
+  return p === f || p.startsWith(`${f}/`);
+};
 const inside = (path, folders) =>
   folders.some((folder) => within(path, folder)) &&
   !folders.some((folder) => within(path, `${folder}/plugins`));
@@ -62,43 +98,142 @@ function throwaway(value, env) {
   if (raw === '' || /^\$\{?(?:CODEX_HOME|CLAUDE_CONFIG_DIR)\}?$/.test(raw)) return false;
   // A value only the shell can work out, such as "$tmp" or "$(mktemp -d)", is taken as named.
   const path = expand(raw, env);
-  if (!path.startsWith('/') && !path.startsWith('.')) return true;
+  if (!isAbsolute(path) && !path.startsWith('.')) return true;
   const full = resolve(path);
-  return full !== resolve(env.HOME || homedir()) && !inside(full, ownFolders(env));
+  return (
+    comparable(full) !== comparable(resolve(env.HOME || homedir())) &&
+    !inside(full, ownFolders(env))
+  );
 }
 
 // Each simple command in a shell line, split on the operators that start a new one.
-const commands = (line) =>
-  line
-    .split(/\r?\n|&&|\|\||[;|&]/)
-    .map((part) => part.trim())
-    .filter(Boolean);
+// Each command on a line, and whether a variable it sets reaches the next one: across `;` or a line
+// break, and in sh `&&` or `||`; never a pipe or `&`, which sh runs in another shell, nor `&&` or `||`
+// in PowerShell, which runs the right side first; and never when the command ends inside quotes or with a line continuation, where the split is unsure.
+// A redirection such as 2>&1 isn't a separator.
+const commands = (line, powershell) => {
+  const pieces = line.split(/(\r?\n|&&|\|\||;|\||(?<![<>])&(?!>))/);
+  const out = [];
+  for (let at = 0; at < pieces.length; at += 2) {
+    const part = pieces[at].trim();
+    if (!part) continue;
+    let carries = true;
+    for (let next = at + 1; next < pieces.length; next += 2) {
+      const reaches = powershell ? /^(?:\r?\n|;)$/ : /^(?:\r?\n|;|&&|\|\|)$/;
+      // In PowerShell, & at the start of a statement calls a command; it runs nothing in the background.
+      const call = powershell && pieces[next] === '&' && !pieces[next - 1].trim();
+      if (!reaches.test(pieces[next]) && !call) carries = false;
+      if (pieces[next + 1]?.trim()) break;
+    }
+    const balanced = !/['"]/.test(part.replace(/'[^']*'|"[^"]*"/g, ''));
+    const continued = (powershell ? /`$/ : /\\$/).test(part);
+    out.push([part, carries && balanced && !continued]);
+  }
+  return out;
+};
+
+// What runs inside $(...), <(...) or >(...), and in sh inside backticks. Parentheses are counted;
+// quotes aren't read, so this errs toward checking, and an unclosed one runs to the end of the line.
+function substitutions(line, powershell) {
+  const found = [];
+  for (let at = 0; at < line.length; at++) {
+    if (!powershell && line[at] === '`') {
+      const end = line.indexOf('`', at + 1);
+      found.push(line.slice(at + 1, end < 0 ? undefined : end));
+      if (end < 0) break;
+      at = end;
+    } else if (
+      line[at + 1] === '(' &&
+      (line[at] === '$' || (!powershell && /[<>]/.test(line[at])))
+    ) {
+      let depth = 1;
+      let end = at + 2;
+      for (; end < line.length && depth; end++)
+        depth += line[end] === '(' ? 1 : line[end] === ')' ? -1 : 0;
+      found.push(line.slice(at + 2, depth ? undefined : end - 1));
+      at = end - 1;
+    }
+  }
+  return found;
+}
 
 // Shell keywords and brackets that can come before a command without being one.
 const KEYWORDS = new Set(['do', 'then', 'else', 'elif', '!', '{', '(', 'while', 'until', 'if']);
+// pwsh and powershell switches that take a value, by full name and by alias.
+const PS_VALUED = [
+  'executionpolicy',
+  'workingdirectory',
+  'windowstyle',
+  'outputformat',
+  'inputformat',
+  'configurationname',
+  'configurationfile',
+  'settingsfile',
+  'custompipename',
+  'psconsolefile',
+  'version',
+];
+// Switches that take no value, so a prefix they share, such as -in for -Interactive, takes none.
+const PS_FLAGS = [
+  'interactive',
+  'noninteractive',
+  'noprofile',
+  'nologo',
+  'noexit',
+  'login',
+  'mta',
+  'sta',
+  'help',
+  'sshservermode',
+];
+const PS_VALUE_ALIASES = new Set(['ep', 'ex', 'wd', 'w', 'o', 'of', 'if', 'v']);
 // Wrapper options that take a value, such as `nice -n 5` or `sudo -u me`.
 const VALUED = new Set(['-n', '-k', '-s', '-u', '-g', '-C', '--signal', '--kill-after']);
 
-function problem(line, env, cwd, inherited = {}) {
+// powershell is true for a PowerShell line: the PowerShell tool, or a script pwsh -Command runs.
+function problem(line, env, cwd, inherited = {}, powershell = false) {
   const exported = { ...inherited };
   const folders = ownFolders(env);
-  // A command inside $(...) or backticks runs too.
-  for (const [, inner] of line.matchAll(/\$\(([^()]*)\)|`([^`]*)`/g)) {
-    const found = inner && problem(inner, env, cwd, exported);
-    if (found) return found;
+  // A command inside $(...) runs too, and in sh one inside backticks, wherever it is written: quotes
+  // aren't read here, so this errs toward checking. In PowerShell a backtick only escapes.
+  for (const inner of substitutions(line, powershell)) {
+    const found = inner.trim() && problem(inner, env, cwd, exported, powershell);
+    if (found)
+      return `${found} It runs inside $(...) or backticks; to name it in text such as a commit message, write the text to a file and pass the file, as in git commit -F <file>.`;
   }
-  for (const part of commands(line)) {
+  for (const [part, carries] of commands(line, powershell)) {
     const words = (part.match(/(?:[^\s'"]+|'[^']*'|"[^"]*")+/g) ?? [])
       .map((word) => word.replace(/^\(+(?=.)/, ''))
       .filter(
         (word, at, all) => !(KEYWORDS.has(word) && all.slice(0, at).every((w) => KEYWORDS.has(w))),
       );
     const assigned = { ...exported };
+    // In PowerShell, $env:NAME = value sets a variable for the commands after it, as export does,
+    // and the value is itself a command that runs. In sh, $env is empty and nothing is set.
+    // Any other PowerShell assignment, $name = value, also runs its value and sets nothing that counts.
+    const psSet =
+      powershell && /^\$(env:)?([A-Za-z_][A-Za-z0-9_]*)(?:[+-]?=(.*))?$/is.exec(words[0] ?? '');
+    const psEnv =
+      psSet && (psSet[3] !== undefined || /^[+-]?=/.test(words[1] ?? '')) ? psSet : undefined;
+    if (psEnv) {
+      const value = psEnv[3]
+        ? [psEnv[3], ...words.slice(1)]
+        : words
+            .slice(1)
+            .map((word, at) => (at === 0 ? word.replace(/^[+-]?=/, '') : word))
+            .filter(Boolean);
+      // The value runs before the variable is set, so it is checked without it.
+      const found = problem(value.join(' '), env, cwd, exported, true);
+      if (found) return found;
+      if (carries && psEnv[1]) exported[psEnv[2].toUpperCase()] = unquote(value[0] ?? '');
+      continue;
+    }
     if (words[0] === 'export') {
-      for (const word of words.slice(1)) {
-        const match = ASSIGNMENT.exec(word);
-        if (match) exported[match[1]] = match[2];
-      }
+      if (carries)
+        for (const word of words.slice(1)) {
+          const match = ASSIGNMENT.exec(word);
+          if (match) exported[match[1]] = match[2];
+        }
       continue;
     }
     let i = 0;
@@ -115,15 +250,65 @@ function problem(line, env, cwd, inherited = {}) {
       else break;
     }
     let program = basename(unquote(words[i] ?? ''));
+    // Windows finds codex.cmd for codex and ignores case in names.
+    if (WINDOWS) program = program.toLowerCase().replace(/\.(?:exe|cmd|bat|com|ps1)$/, '');
     let rest = words.slice(i + 1);
     // A search pattern isn't a path; every other word may be one.
     const pattern = SEARCHES.has(program) ? rest.find((word) => !word.startsWith('-')) : undefined;
     for (const word of words) {
       if (word === pattern) continue;
-      const path = expand(word.replace(/^[^=/]*=/, ''), env);
-      if (!/^[/.]/.test(path)) continue;
+      // A value after NAME= or after PowerShell's -Parameter: may be a path.
+      const path = expand(word.replace(/^[^=/]*=/, '').replace(/^-[\w-]+:(?=.)/, ''), env);
+      if (!isAbsolute(path) && !path.startsWith('.')) continue;
       if (inside(resolve(cwd, path), folders))
         return `\`${part}\` reads the user's own host config, which holds their sign-ins and tokens.`;
+    }
+    // PowerShell takes any prefix of a switch, after a dash (any Unicode dash), two dashes or /. Its
+    // switches end at -Command, at -File or at the first other word, and what follows runs; an
+    // encoded script can't be checked, so that is refused.
+    if (program === 'pwsh' || program === 'powershell') {
+      const dash = /^(?:[-\u2013\u2014\u2015]{1,2}|\/)(?=[a-z])/i;
+      const name = (word) => (dash.test(word) ? word.replace(dash, '').toLowerCase() : '');
+      let start = rest.length;
+      for (let at = 0; at < rest.length; at++) {
+        const n = name(unquote(rest[at]));
+        if (n === '' || n === 'f' || ('file'.startsWith(n) && n.length > 1)) {
+          start = n === '' ? at : at + 1;
+          break;
+        }
+        if (['command', 'commandwithargs'].some((full) => full.startsWith(n)) || n === 'cwa') {
+          start = at + 1;
+          break;
+        }
+        if (n === 'ec' || (n.startsWith('e') && 'encodedcommand'.startsWith(n)))
+          return `\`${part}\` runs an encoded PowerShell script, which can't be checked for the user's own host config.`;
+        // A switch that takes a value, such as -ExecutionPolicy Bypass: the value isn't the script.
+        if (
+          PS_VALUE_ALIASES.has(n) ||
+          (n.length > 1 &&
+            PS_VALUED.some((full) => full.startsWith(n)) &&
+            !PS_FLAGS.some((full) => full.startsWith(n)))
+        )
+          at++;
+      }
+      const script = rest.slice(start).map(unquote).join(' ');
+      const found = problem(script, env, cwd, exported, true);
+      if (found) return found;
+      continue;
+    }
+    // cmd runs what follows /c, /k or /r, written with any other switches (valued ones too) before
+    // it and no space after; a line with none of them is followed anyway.
+    if (program === 'cmd') {
+      const run = /^\/{1,2}(?:[a-z](?::[^/\s]*)?\/{1,2})*[ckr]/i;
+      const words = rest.map(unquote);
+      const at = words.findIndex((word) => run.test(word));
+      const script =
+        at >= 0
+          ? [words[at].replace(run, ''), ...words.slice(at + 1)]
+          : words.filter((word) => !word.startsWith('/'));
+      const found = problem(script.map(unquote).filter(Boolean).join(' '), env, cwd, exported);
+      if (found) return found;
+      continue;
     }
     const flag = rest.findIndex((word) => /^-[a-z]*c$/.test(word));
     if (SHELLS.has(program) && flag >= 0) {
@@ -166,11 +351,16 @@ function check(input, env) {
   if (!subagent(input)) return undefined;
   const tool = input.tool_input ?? {};
   const cwd = input.cwd ?? process.cwd();
-  if (typeof tool.command === 'string') return problem(tool.command, env, cwd);
+  if (typeof tool.command === 'string')
+    return problem(tool.command, env, cwd, {}, input.tool_name === 'PowerShell');
   for (const key of ['file_path', 'path', 'pattern']) {
     if (typeof tool[key] !== 'string') continue;
     // Grep's pattern is a search, not a path; Glob's can be an absolute path.
-    if (key === 'pattern' && (input.tool_name !== 'Glob' || !/^[~/]/.test(tool[key]))) continue;
+    if (
+      key === 'pattern' &&
+      (input.tool_name !== 'Glob' || !/^(?:[~/\\]|[A-Za-z]:[\\/])/.test(tool[key]))
+    )
+      continue;
     const path = resolve(cwd, expand(tool[key], env));
     if (inside(path, ownFolders(env)))
       return `${tool[key]} is the user's own host config, which holds their sign-ins and tokens.`;

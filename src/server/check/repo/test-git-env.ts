@@ -79,7 +79,7 @@ function ownEnv(text: string, at: number): boolean {
  * The code with its comments blanked out, newlines kept so line numbers hold. Strings are skipped,
  * so a glob such as 'src/**' + '/*.ts' isn't taken for a comment.
  */
-function stripComments(text: string): string {
+export function stripComments(text: string): string {
   let out = '';
   let quote = '';
   for (let i = 0; i < text.length; i++) {
@@ -106,7 +106,7 @@ function stripComments(text: string): string {
   return out;
 }
 
-function isTest(path: string): boolean {
+export function isTest(path: string): boolean {
   const parts = path.split('/');
   return (
     parts.slice(0, -1).some((p) => p === 'test' || p === 'tests' || p === '__tests__') ||
@@ -114,7 +114,7 @@ function isTest(path: string): boolean {
   );
 }
 
-function codeFiles(root: string): string[] {
+export function codeFiles(root: string): string[] {
   return repoFiles(root).filter(
     (file) => CODE.test(file) && !file.split('/').some((part) => SKIP.has(part)),
   );

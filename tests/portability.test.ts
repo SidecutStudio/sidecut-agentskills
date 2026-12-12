@@ -206,7 +206,7 @@ test("a repo scaffolded with someone else's settings is free of Sidecut's setup"
     },
     out,
     // XDG_CONFIG_HOME too: the settings path falls back to the machine's own home, not env.HOME.
-    { HOME: home, XDG_CONFIG_HOME: join(home, '.config') },
+    { HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: join(home, '.config') },
   );
   const files = listAll(out);
   expect(files).not.toContain('solo-workflow.toml');
@@ -228,7 +228,7 @@ test("a stranger on Solo's workflow gets examples, not Sidecut's tracker or priv
       settings: { org: 'acme', authorName: 'Acme', workflow: 'solo' },
     },
     out,
-    { HOME: home, XDG_CONFIG_HOME: join(home, '.config') },
+    { HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: join(home, '.config') },
   );
   const settings = readFileSync(join(out, '.solo/config.toml'), 'utf8');
   expect(settings).toMatch(/^# solo-template-version: 2\n/);

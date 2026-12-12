@@ -69,6 +69,74 @@ export function jobsOf(
   return jobs;
 }
 
+/** Whether a workflow starts only by hand: its `on:` names workflow_dispatch and nothing else. */
+export function dispatchOnly(workflow: string): boolean {
+  const lines = workflow.split(/\r?\n/);
+  const at = lines.findIndex((line) => /^['"]?on['"]?\s*:/.test(line));
+  if (at < 0) return false;
+  const inline = (lines[at] ?? '')
+    .replace(/^['"]?on['"]?\s*:/, '')
+    .replace(/#.*/, '')
+    .trim();
+  if (inline) return /^\[?\s*workflow_dispatch\s*\]?$/.test(inline);
+  // A block: the keys one level in, up to the next top-level key.
+  const block = lines.slice(at + 1).filter((line) => line.trim() && !/^\s*#/.test(line));
+  const end = block.findIndex((line) => !/^\s/.test(line));
+  const nested = end < 0 ? block : block.slice(0, end);
+  const indent = nested[0]?.search(/\S/) ?? 0;
+  const keys = nested
+    .filter((line) => line.search(/\S/) === indent)
+    .map((line) =>
+      line
+        .trim()
+        .replace(/^-\s*/, '')
+        .replace(/\s*:.*$/, ''),
+    );
+  return keys.length > 0 && keys.every((key) => key === 'workflow_dispatch');
+}
+
+/**
+ * The lines (from 1) of hosted macOS or Windows `runs-on` that are free to use: in a workflow started only by hand,
+ * in a job that runs only `if: ${{ !github.event.repository.private }}`, so never in a private repo.
+ */
+export function freeHostedLines(workflow: string): Set<number> {
+  const free = new Set<number>();
+  if (!dispatchOnly(workflow)) return free;
+  const lines = workflow.split(/\r?\n/).map((line) => line.replace(/(^|\s+)#.*$/, ''));
+  const start = lines.findIndex((line) => /^jobs:\s*$/.test(line));
+  if (start < 0) return free;
+  let jobIndent = -1;
+  let keyIndent = -1;
+  let job: { guarded: boolean; runsOn: number[] } | undefined;
+  const close = () => {
+    if (job?.guarded) for (const at of job.runsOn) free.add(at);
+  };
+  for (let at = start + 1; at < lines.length; at++) {
+    const line = lines[at] ?? '';
+    if (line.trim() === '') continue;
+    const indent = line.length - line.trimStart().length;
+    if (indent === 0) break;
+    if (jobIndent < 0) jobIndent = indent;
+    if (indent === jobIndent) {
+      close();
+      job = { guarded: false, runsOn: [] };
+      keyIndent = -1;
+      continue;
+    }
+    if (keyIndent < 0) keyIndent = indent;
+    // Only the job's own condition counts, not a step's.
+    if (
+      job &&
+      indent === keyIndent &&
+      /^\s*if:\s*\$\{\{\s*!\s*github\.event\.repository\.private\s*\}\}\s*$/.test(line)
+    )
+      job.guarded = true;
+    else if (job && /^\s*runs-on:.*(?:macos|windows)/i.test(line)) job.runsOn.push(at + 1);
+  }
+  close();
+  return free;
+}
+
 /** Whether every job in a workflow runs on GitHub-hosted Linux, which marks a public repo. */
 export function isHostedOnly(workflow: string): boolean {
   const jobs = jobsOf(workflow);

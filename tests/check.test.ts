@@ -11,6 +11,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { antigravityFiles } from '../src/server/antigravity.ts';
 import { ignoredBy } from '../src/server/check/core/fleet.ts';
@@ -867,6 +868,34 @@ const cases: [string, (repo: Repo) => void][] = [
   ],
   ['REPO_COPY', (r) => r.append('README.md', '\nExtra line.\n')],
   [
+    'WINDOWS_MCP_SHELL',
+    (r) =>
+      r.json(`${P}/.mcp.json`, (v) =>
+        Object.assign(v, { mcpServers: { demo: { command: '/bin/sh', args: ['run-bun'] } } }),
+      ),
+  ],
+  [
+    'WINDOWS_DOLLAR0',
+    (r) => r.write(`${P}/scripts/run`, '#!/bin/sh\nexec node "${0%/*}/server.mjs" "$@"\n'),
+  ],
+  [
+    'WINDOWS_TEST_HOME',
+    (r) =>
+      r.write(
+        'tests/home.test.ts',
+        "import { spawnSync } from 'node:child_process';\nspawnSync('node', ['x.mjs'], { env: { HOME: '/tmp/h' } });\n",
+      ),
+  ],
+  [
+    'WINDOWS_PATH_JOIN',
+    (r) =>
+      // Built in two pieces so this repo's own check doesn't flag the line.
+      r.write(
+        'tests/path.test.ts',
+        ['process.env.PATH = `${"/fake/bin"}', ':${process.env.PATH}`;\n'].join(''),
+      ),
+  ],
+  [
     'TEST_GIT_ENV',
     (r) => {
       r.write('tests/setup.ts', "process.env.SIDECUT_SKILL_LOG = '0';\n");
@@ -877,6 +906,56 @@ const cases: [string, (repo: Repo) => void][] = [
     },
   ],
 ];
+
+describe('native Windows', () => {
+  const windowsCodes = (repo: Repo) => {
+    const report = new Report();
+    checkRepo(repo.root, report);
+    return [...report.problems, ...report.advisories]
+      .filter((p) => p.code.startsWith('WINDOWS_'))
+      .map((p) => p.code);
+  };
+
+  test('a fresh repo has no Windows traps', () => {
+    expect(windowsCodes(copy())).toEqual([]);
+  });
+
+  test('a launcher that turns backslashes into slashes first, or uses dirname, passes', () => {
+    const repo = copy();
+    repo.write(
+      `${P}/scripts/run`,
+      "#!/bin/sh\nself=$(printf '%s' \"$0\" | tr '\\\\' '/')\nexec node \"${self%/*}/server.mjs\"\n",
+    );
+    repo.write(`${P}/scripts/other`, '#!/bin/sh\nexec node "$(dirname "$0")/server.mjs"\n');
+    // Cutting at both separators and keeping the later cut, as Solo's lab launcher does.
+    repo.write(
+      `${P}/scripts/both`,
+      '#!/bin/sh\nd=${0%/*}; [ "$d" = "$0" ] && d=\nb=${0%\\\\*}; [ "$b" = "$0" ] && b=\nexec node "${d:-$b}/server.mjs"\n',
+    );
+    // The program's own name for a usage line breaks nothing.
+    repo.write(`${P}/scripts/usage`, '#!/bin/sh\necho "usage: ${0##*/} [path]"\n');
+    expect(windowsCodes(repo)).toEqual([]);
+  });
+
+  test('a test that sets HOME passes once it sets USERPROFILE too, and data that only names HOME passes', () => {
+    const repo = copy();
+    repo.write(
+      'tests/home.test.ts',
+      "import { spawnSync } from 'node:child_process';\nspawnSync('node', ['x.mjs'], { env: { HOME: '/h', USERPROFILE: '/h' } });\n",
+    );
+    repo.write('tests/data.test.ts', "export const env = { HOME: '/h' };\n");
+    expect(windowsCodes(repo)).toEqual([]);
+  });
+
+  test('a PATH joined with delimiter passes', () => {
+    const repo = copy();
+    repo.write(
+      'tests/path.test.ts',
+      "import { delimiter } from 'node:path';\nprocess.env.PATH = `/fake/bin${delimiter}${process.env.PATH}`;\n",
+    );
+    expect(windowsCodes(repo)).toEqual([]);
+  });
+});
 
 test('evals copied from another repo pass while they match their recorded hash', () => {
   const repo = copy();
@@ -904,7 +983,7 @@ test('the evals stamp has one hash, and sidecut-evals-stamp checks it in any rep
     [
       '--input-type=module',
       '-e',
-      `import { treeHash } from ${JSON.stringify(join(repoRoot, 'bin', 'evals-hash.mjs'))}; console.log(treeHash(process.argv[1]));`,
+      `import { treeHash } from ${JSON.stringify(pathToFileURL(join(repoRoot, 'bin', 'evals-hash.mjs')).href)}; console.log(treeHash(process.argv[1]));`,
       join(repo.root, 'evals'),
     ],
     { encoding: 'utf8' },
@@ -1688,6 +1767,8 @@ describe('each rule catches its problem', () => {
           'BIOME_SCHEMA',
           'STARTER_DOCS',
           'MODEL_ID',
+          'WINDOWS_TEST_HOME',
+          'WINDOWS_PATH_JOIN',
         ].includes(code)
       ) {
         expect(report.advisories.map((p) => p.code)).toContain(code);
@@ -1931,10 +2012,12 @@ test('sync --fix adds the missing AGENTS.md sections in a plugin repo, which the
 
 test('the package npm installs carries the templates and guides the CLIs read', () => {
   // npm packs a git dependency like a published package; a `files` list or .npmignore could drop these.
-  const pack = spawnSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], {
-    cwd: repoRoot,
-    encoding: 'utf8',
-  });
+  const args = ['pack', '--dry-run', '--json', '--ignore-scripts'];
+  // npm is a .cmd file on Windows, which only a shell can start.
+  const pack =
+    process.platform === 'win32'
+      ? spawnSync(`npm ${args.join(' ')}`, { cwd: repoRoot, encoding: 'utf8', shell: true })
+      : spawnSync('npm', args, { cwd: repoRoot, encoding: 'utf8' });
   expect(pack.status, pack.stderr).toBe(0);
   const files = new Set(
     (JSON.parse(pack.stdout) as { files: { path: string }[] }[])[0]?.files.map((f) => f.path),
@@ -4147,4 +4230,38 @@ test('a skill may keep files it uses as they are in its own assets/, named from 
   r.edit(skillMd, (t) => `${t.trimEnd()}\n\nStart from \`assets/run-template.json\`.\n`);
   expect(codes(r.root)).not.toContain('SKILL_FILE_UNEXPECTED');
   expect(codes(r.root)).not.toContain('SKILL_REFERENCES');
+});
+
+test('hosted Windows or macOS passes only in a hand-started workflow that refuses private repos', () => {
+  const job = (guard: string) =>
+    `jobs:\n  check:\n${guard}    runs-on: windows-2025\n    steps:\n      - run: npm test\n`;
+  const guard = '    if: ${{ !github.event.repository.private }}\n';
+  const cases: [string, boolean][] = [
+    [`on:\n  workflow_dispatch:\n${job(guard)}`, false],
+    [`on: workflow_dispatch\n${job(guard)}`, false],
+    [`on:\n  workflow_dispatch:\n${job('')}`, true],
+    [`on:\n  workflow_dispatch:\n  pull_request:\n${job(guard)}`, true],
+    [`on: [workflow_dispatch, push]\n${job(guard)}`, true],
+    // A step's condition isn't the job's, and a bare `!` is a YAML tag, not a condition.
+    [
+      'on: workflow_dispatch\njobs:\n  check:\n    runs-on: windows-2025\n    steps:\n      - run: npm test\n        if: ${{ !github.event.repository.private }}\n',
+      true,
+    ],
+    [`on: workflow_dispatch\n${job('    if: !github.event.repository.private\n')}`, true],
+    // The guard must be the job's own condition, exactly: not a comment, another job's, or one that can be true.
+    [`on: workflow_dispatch\n# ${guard.trim()}\n${job('')}`, true],
+    [
+      `on: workflow_dispatch\njobs:\n  a:\n${guard}    runs-on: ubuntu-24.04\n  b:\n    runs-on: macos-15\n`,
+      true,
+    ],
+    [
+      `on: workflow_dispatch\n${job('    if: ${{ !github.event.repository.private || true }}\n')}`,
+      true,
+    ],
+  ];
+  for (const [text, flagged] of cases) {
+    const r = copy();
+    r.write('.github/workflows/windows.yml', text);
+    expect(codes(r.root).includes('CI_RUNNER'), text).toBe(flagged);
+  }
 });

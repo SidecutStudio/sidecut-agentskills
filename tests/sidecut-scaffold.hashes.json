@@ -45,7 +45,7 @@
   "scripts/release.ts": "4e7ee98255011e9c6caa8338f309cc83f38fd390f04f636de958d199e09d439c",
   "src/server/index.ts": "75b86d412afd16bdc8ab4cf6e91c1be22cf69f9035d5845266a55f0aa07b3b7a",
   "tests/fixtures/routing.json": "531d2a67ed303b3c4926f5ed1237fdab741fb3a79e906657c4979422d49be867",
-  "tests/plugin.test.ts": "1c89b5919eed8347e53014ec08f310bac51aab1a16da2a9aca5bbc398842298e",
+  "tests/plugin.test.ts": "52a4e205805cf13fe431a51f543933eed615f4b164a0a4be20f9e3ada0470b91",
   "tests/routing.test.ts": "d98220e0ea74a014ce289da28bf2d39512c3dd931ac354c4dfb3b1abf80ce3b2",
   "tests/setup.ts": "651bf8ba59bd73a883a9594b6835f3958cfe8f00b802b0736a3cfcdd45ad6a21",
   "tsconfig.json": "06bbcf46c9ec599e885f32ee89623132f4b6f1ae29817d26c35ccd71a15c7be2",

@@ -1,5 +1,21 @@
 # Changelog
 
+## [3.1.0] - 2026-12-11
+
+### Added
+
+- A Windows workflow, started by hand, runs `npm run check` on GitHub-hosted Windows, free while the repo is public.
+- Checks for plugins that break on native Windows. `WINDOWS_MCP_SHELL` fails an MCP server started through `sh`, `bash`, `/bin/sh` or a `.sh` script, which Windows can't start. `WINDOWS_DOLLAR0` fails a shell launcher that cuts `$0` at `/` without turning backslashes into slashes first. Two advisories flag tests that set `HOME` without `USERPROFILE` (`WINDOWS_TEST_HOME`) and code that joins `PATH` with `:` (`WINDOWS_PATH_JOIN`).
+
+### Fixed
+
+- `CI_RUNNER` allows hosted Windows or macOS in a public repo's `workflow_dispatch`-only workflow whose jobs run only `if: ${{ !github.event.repository.private }}`, where they are free. The condition must be that job's own `if:`, exactly; everywhere else it still fails them.
+- The template's plugin test sets `USERPROFILE` with `HOME`, so on Windows the usage-log test writes into its own folder instead of the real home.
+- On Windows, the host-config guard now stops a subagent reading `~/.codex` or `~/.claude` through a drive-letter, backslash, Git Bash (`/c/Users/…`), Cygwin, `\\?\` or `\\localhost\C$` path, `$USERPROFILE` or `$env:USERPROFILE`, a different letter case, or a name Windows trims (a trailing dot, `::$DATA`), and it now also checks the PowerShell tool. On Windows it also catches `codex.cmd`, `claude.exe` and any letter case, scripts run through `cmd /c`, `/k` or `/r`, or `pwsh`/`powershell` under any spelling of `-Command`, PowerShell's `$home` and `-Path:` spellings, `%USERPROFILE%`, and the C$ share of this machine by its name; it refuses an encoded PowerShell script, in any spelling, and accepts a throwaway home set with `$env:CODEX_HOME = …` in PowerShell, while still checking what that line runs, before the variable is set. It also follows a command inside backticks, pwsh switches written with an en or em dash, a pwsh script that starts at its first word that isn't a switch, and `cmd` with a quoted or valued switch before `/c` or with none; it reads past pwsh switches that take a value, such as `-ExecutionPolicy Bypass`, and a variable set before a pipe, `&`, a quoted `;` or a continued line, or in PowerShell before `&&` or `||`, doesn't reach the command after it. In PowerShell a backtick is text, not a command; in sh, `$(…)` and backticks are checked wherever they appear, quotes included. It used to recognise only paths that start with `/`. On macOS and Linux a backslash stays part of a name, as before.
+- `sidecut-sync` runs `npm install` (and `bun install`) on Windows, where npm is a `.cmd` file that only a shell can start; sync used to stop with an error there after changing `package.json`.
+- `sidecut-eval` starts Agent Issue on Windows, where npm installs it as `agent-issue.cmd`.
+- Findings and sync notes name files with forward slashes on Windows too.
+
 ## [3.0.2] - 2026-12-10
 
 ### Fixed
