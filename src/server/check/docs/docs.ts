@@ -188,6 +188,8 @@ export function checkDocs(root: string, kind: Kind, fleet: Fleet | null, report:
   checkPointers(markdown, report);
   if (kind !== 'data') checkOrphans(markdown, texts, report);
   checkBudgets(markdown, kind, report);
+  checkNestedInstructions(files, report);
+  checkGateCopies(markdown, report);
   checkSmallRefs(markdown, texts, report);
   checkRootOneSkill(files, texts, report);
   checkDuplicates(root, markdown, report);
@@ -421,6 +423,103 @@ function checkBudgets(markdown: Text[], kind: Kind, report: Report): void {
         `${lines} lines, past the ${DOC_LINES}-line budget for a doc.`,
         'Split it by what readers come for, or cut what the code already says.',
       );
+  }
+}
+
+/** The files agent hosts load by name as instructions: Codex, Claude Code and Gemini CLI. */
+const INSTRUCTIONS = /(^|\/)(AGENTS|CLAUDE|GEMINI)\.md$/;
+/** Test fixtures and the templates, examples and starters a repo ships for other repos to copy. */
+const SHIPPED_OR_FIXTURE =
+  /(^|\/)(tests?|__tests__|e2e|fixtures?|templates?|examples?|starters?)\//;
+
+/**
+ * An instruction file anywhere but the root. A host loads it by its name whenever it works in that
+ * folder, so an archived or copied one reads as live instructions there. Test fixtures and the
+ * templates a repo ships are other repos' files; a repo that means one lists it under keep.
+ */
+function checkNestedInstructions(files: string[], report: Report): void {
+  for (const file of files) {
+    if (!file.includes('/') || !INSTRUCTIONS.test(file) || SHIPPED_OR_FIXTURE.test(file)) continue;
+    const folder = file.slice(0, file.lastIndexOf('/'));
+    report.add(
+      'AGENTS_NESTED',
+      file,
+      undefined,
+      `${file} is an instruction file below the root, which agent hosts load as live instructions whenever they work in ${folder}/.`,
+      `Move what still holds into the root AGENTS.md and delete it, or rename an archived copy (such as ${basename(file, '.md')}-archived.md); list it under keep when ${folder}/ needs its own instructions.`,
+    );
+  }
+}
+
+/** A merge method written out: squash merges, squash-only. */
+const GATE_METHOD = /\bsquash(?:[- ]merg(?:e|es|ed|ing)\b|[- ]only\b)|\bmerges? (?:are|is) squash/i;
+/** When a check counts: passing on the latest, exact or current commit or head. */
+const GATE_HEAD =
+  /\bpass(?:es|ed)?\b[^.;]{0,40}\bon the\b[^.;]{0,40}\b(?:latest|exact|current|reviewed)\b[^.;]{0,30}\b(?:commit|head)\b/i;
+/** The states that aren't passes, two or more of them. */
+const GATE_STATES = /\b(?:queued|missing|skipped|cancell?ed|stale)\b/gi;
+const NOT_PASS = /\b(?:not|never|isn't|aren't|don't|do not)\b[^.]{0,40}\bpass/i;
+
+/**
+ * Paragraphs, list items and table rows of a Markdown file outside code, each joined onto one line
+ * with the line it starts on.
+ */
+function units(text: string): { line: number; text: string }[] {
+  const out: { line: number; text: string }[] = [];
+  let fenced = false;
+  let unit: { line: number; text: string } | null = null;
+  text.split('\n').forEach((line, i) => {
+    if (/^\s*(```|~~~)/.test(line)) {
+      fenced = !fenced;
+      unit = null;
+      return;
+    }
+    if (fenced || line.trim() === '' || /^\s*(#|\||<!--)/.test(line)) {
+      if (/^\s*\|/.test(line) && !fenced) out.push({ line: i + 1, text: line });
+      unit = null;
+      return;
+    }
+    if (unit && !/^\s*([-*+]|\d+\.)\s/.test(line)) unit.text += ` ${line.trim()}`;
+    else {
+      unit = { line: i + 1, text: line.trim() };
+      out.push(unit);
+    }
+  });
+  return out;
+}
+
+/**
+ * An instruction file that restates the merge rule: the merge method, when a check counts as
+ * passed, or which states aren't passes. The Solo settings and the house-rules pack own those, so
+ * the copy goes stale when they change; a pointer to the settings file says none of them.
+ */
+function checkGateCopies(markdown: Text[], report: Report): void {
+  if (current().workflow !== 'solo') return;
+  for (const t of markdown) {
+    if (!INSTRUCTIONS.test(t.file) || isHistoryOrTest(t.file) || SHIPPED_OR_FIXTURE.test(t.file))
+      continue;
+    for (const u of units(t.text)) {
+      const states = new Set(
+        [...u.text.matchAll(GATE_STATES)].map((m) =>
+          m[0].toLowerCase().replace('cancelled', 'canceled'),
+        ),
+      );
+      const said = GATE_METHOD.test(u.text)
+        ? 'the merge method'
+        : GATE_HEAD.test(u.text) && /\b(check|gate|merg)/i.test(u.text)
+          ? 'when a check counts as passed'
+          : states.size >= 2 && NOT_PASS.test(u.text)
+            ? "which check states aren't passes"
+            : null;
+      if (!said) continue;
+      report.add(
+        'AGENTS_GATE_COPY',
+        t.file,
+        u.line,
+        `Restates ${said}, which the Solo settings and the house-rules pack's merge-gate rule own, so this copy goes stale when they change.`,
+        `Point to ${SOLO_FILE} as the merge gate instead, and keep only what is this repo's own.`,
+      );
+    }
   }
 }
 

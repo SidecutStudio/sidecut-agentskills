@@ -298,24 +298,45 @@ export function checkShape(root: string, kind: Exclude<Kind, 'plugin'>, report: 
       `Keep ${want.map((w) => `"${w}"`).join(', ')} in that order; the repo's own sections can go between them.`,
     );
   }
-  if (
-    current().workflow === 'solo' &&
-    soloSettings(root) !== null &&
-    !text.includes(soloBlockOf(root))
-  )
-    report.add(
-      'SHAPE_SOLO',
-      'AGENTS.md',
-      undefined,
-      text.includes(SOLO_START)
+  checkSoloBlock(root, text, report);
+}
+
+/**
+ * With Solo's settings in the repo, AGENTS.md carries Solo's block word for word (`SHAPE_SOLO`): an
+ * empty pair of markers, old wording or no block at all leaves agents without the pointer to the
+ * settings. A plugin repo's missing markers are `AGENTS_SOLO`'s, so `markersOnly` checks only a
+ * block that is there.
+ */
+export function checkSoloBlock(
+  root: string,
+  text: string,
+  report: Report,
+  markersOnly = false,
+): void {
+  const file = soloSettings(root);
+  if (current().workflow !== 'solo' || file === null) return;
+  const block = soloBlockOf(root);
+  if (text.includes(block)) return;
+  const start = text.indexOf(SOLO_START);
+  if (start < 0 && markersOnly) return;
+  const end = text.indexOf(SOLO_END, start);
+  const empty =
+    start >= 0 && end > start && text.slice(start + SOLO_START.length, end).trim() === '';
+  report.add(
+    'SHAPE_SOLO',
+    'AGENTS.md',
+    undefined,
+    empty
+      ? `The ${SOLO_HEADINGS[0]} markers are empty, so agents aren't told to follow ${file}.`
+      : start >= 0
         ? `The ${SOLO_HEADINGS[0]} block isn't the current wording.`
         : `AGENTS.md has no ${SOLO_HEADINGS[0]} block.`,
-      'Run `sidecut-sync --fix`, which writes the current block.',
-      {
-        what: `Wrote the current ${SOLO_HEADINGS[0]} block.`,
-        apply: (have) => withSoloBlock(have, soloBlockOf(root)),
-      },
-    );
+    'Run `sidecut-sync --fix`, which writes the current block.',
+    {
+      what: `Wrote the current ${SOLO_HEADINGS[0]} block.`,
+      apply: (have) => withSoloBlock(have, block),
+    },
+  );
 }
 
 /** CLAUDE.md is the one line `@AGENTS.md`, so the two never drift. */

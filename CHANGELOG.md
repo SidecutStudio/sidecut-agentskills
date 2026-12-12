@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.2.0] - 2026-12-12
+
+### Added
+
+- `AGENTS_NESTED`, an advisory: an `AGENTS.md`, `CLAUDE.md` or `GEMINI.md` tracked below the repo root. Agent hosts load a file by that name whenever they work in its folder, so an archived or copied one reads as live instructions. Test fixtures, the templates, examples and starters a repo ships, `node_modules` and ignored nested repos are left out; list one under `sidecut.keep` when a folder needs its own instructions.
+- `AGENTS_GATE_COPY`, an advisory under the Sidecut profile: an instruction file that restates the merge rule (the squash merge method, a check passing on the latest or exact head, or which check states aren't passes), which the Solo settings and the house-rules pack own. A pointer such as "`.solo/config.toml` is the merge gate" passes.
+
+### Changed
+
+- A plugin repo's Solo block is checked word for word, as other kinds' already were: empty markers or old wording fail `SHAPE_SOLO`, and `sidecut-sync --fix` writes the current block. Missing markers are still `AGENTS_SOLO`'s.
+- A new plugin from the generator gets Solo's block between the markers, word for word what Solo's setup writes, instead of empty markers, since it also gets `.solo/config.toml`.
+
 ## [3.1.0] - 2026-12-11
 
 ### Added
