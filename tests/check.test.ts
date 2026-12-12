@@ -4242,6 +4242,12 @@ test('hosted Windows or macOS passes only in a hand-started workflow that refuse
     [`on:\n  workflow_dispatch:\n${job('')}`, true],
     [`on:\n  workflow_dispatch:\n  pull_request:\n${job(guard)}`, true],
     [`on: [workflow_dispatch, push]\n${job(guard)}`, true],
+    // A step's condition isn't the job's, and a bare `!` is a YAML tag, not a condition.
+    [
+      'on: workflow_dispatch\njobs:\n  check:\n    runs-on: windows-2025\n    steps:\n      - run: npm test\n        if: ${{ !github.event.repository.private }}\n',
+      true,
+    ],
+    [`on: workflow_dispatch\n${job('    if: !github.event.repository.private\n')}`, true],
     // The guard must be the job's own condition, exactly: not a comment, another job's, or one that can be true.
     [`on: workflow_dispatch\n# ${guard.trim()}\n${job('')}`, true],
     [

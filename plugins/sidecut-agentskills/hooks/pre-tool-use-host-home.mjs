@@ -107,14 +107,63 @@ function throwaway(value, env) {
 }
 
 // Each simple command in a shell line, split on the operators that start a new one.
-const commands = (line) =>
-  line
-    .split(/\r?\n|&&|\|\||[;|&]/)
-    .map((part) => part.trim())
-    .filter(Boolean);
+// Each command on a line with the separator after it: a variable set before `;` or a line break
+// reaches the next command, one set before a pipe or `&` doesn't.
+const commands = (line) => {
+  const pieces = line.split(/(\r?\n|&&|\|\||[;|&])/);
+  const out = [];
+  for (let at = 0; at < pieces.length; at += 2) {
+    const part = pieces[at].trim();
+    if (part) out.push([part, pieces[at + 1] ?? '']);
+  }
+  return out;
+};
+
+// The line with each quoted heredoc's body taken out: nothing in it runs.
+const withoutHeredocs = (line) =>
+  line.replace(/(<<-?[ \t]*(['"])([\w-]+)\2[^\n]*)\n[\s\S]*?^[ \t]*\3[ \t]*$/gm, '$1');
+
+// The line, same length, with single-quoted text blanked: nothing inside single quotes runs. In sh a
+// backslash escapes the next character; in PowerShell a backtick does.
+function unquoted(line, powershell) {
+  let out = '';
+  let quote = '';
+  for (let at = 0; at < line.length; at++) {
+    const c = line[at];
+    if (quote === "'") {
+      if (c === "'") quote = '';
+      out += ' ';
+    } else if ((c === '\\' && !powershell) || (c === '`' && powershell)) {
+      out += '  ';
+      at++;
+    } else if (c === "'" && !quote) {
+      quote = "'";
+      out += ' ';
+    } else {
+      if (c === '"') quote = quote ? '' : '"';
+      out += c;
+    }
+  }
+  return out;
+}
 
 // Shell keywords and brackets that can come before a command without being one.
 const KEYWORDS = new Set(['do', 'then', 'else', 'elif', '!', '{', '(', 'while', 'until', 'if']);
+// pwsh and powershell switches that take a value, by full name and by alias.
+const PS_VALUED = [
+  'executionpolicy',
+  'workingdirectory',
+  'windowstyle',
+  'outputformat',
+  'inputformat',
+  'configurationname',
+  'configurationfile',
+  'settingsfile',
+  'custompipename',
+  'psconsolefile',
+  'version',
+];
+const PS_VALUE_ALIASES = new Set(['ep', 'ex', 'wd', 'w', 'o', 'of', 'if', 'v']);
 // Wrapper options that take a value, such as `nice -n 5` or `sudo -u me`.
 const VALUED = new Set(['-n', '-k', '-s', '-u', '-g', '-C', '--signal', '--kill-after']);
 
@@ -122,13 +171,20 @@ const VALUED = new Set(['-n', '-k', '-s', '-u', '-g', '-C', '--signal', '--kill-
 function problem(line, env, cwd, inherited = {}, powershell = false) {
   const exported = { ...inherited };
   const folders = ownFolders(env);
-  // A command inside $(...) or backticks runs too.
-  for (const [, paren, tick] of line.matchAll(/\$\(([^()]*)\)|`([^`]*)`/g)) {
-    const inner = paren ?? tick;
-    const found = inner && problem(inner, env, cwd, exported, powershell);
+  // A command inside $(...) runs too, and in sh one inside backticks, unless it sits in single quotes
+  // or a quoted heredoc. In PowerShell a backtick only escapes.
+  const text = withoutHeredocs(line);
+  const inners = powershell ? /\$\(([^()]*)\)/g : /\$\(([^()]*)\)|`([^`]*)`/g;
+  for (const match of unquoted(text, powershell).matchAll(inners)) {
+    const inner = text.slice(
+      match.index + (match[0][0] === '`' ? 1 : 2),
+      match.index + match[0].length - 1,
+    );
+    const found = inner.trim() && problem(inner, env, cwd, exported, powershell);
     if (found) return found;
   }
-  for (const part of commands(line)) {
+  for (const [part, separator] of commands(line)) {
+    const carries = !/^(?:\|\|?|&&?)$/.test(separator);
     const words = (part.match(/(?:[^\s'"]+|'[^']*'|"[^"]*")+/g) ?? [])
       .map((word) => word.replace(/^\(+(?=.)/, ''))
       .filter(
@@ -148,14 +204,15 @@ function problem(line, env, cwd, inherited = {}, powershell = false) {
       // The value runs before the variable is set, so it is checked without it.
       const found = problem(value.join(' '), env, cwd, exported, true);
       if (found) return found;
-      exported[psEnv[1].toUpperCase()] = unquote(value[0] ?? '');
+      if (carries) exported[psEnv[1].toUpperCase()] = unquote(value[0] ?? '');
       continue;
     }
     if (words[0] === 'export') {
-      for (const word of words.slice(1)) {
-        const match = ASSIGNMENT.exec(word);
-        if (match) exported[match[1]] = match[2];
-      }
+      if (!/^(?:\||&)$/.test(separator))
+        for (const word of words.slice(1)) {
+          const match = ASSIGNMENT.exec(word);
+          if (match) exported[match[1]] = match[2];
+        }
       continue;
     }
     let i = 0;
@@ -204,6 +261,12 @@ function problem(line, env, cwd, inherited = {}, powershell = false) {
         }
         if (n === 'ec' || (n.startsWith('e') && 'encodedcommand'.startsWith(n)))
           return `\`${part}\` runs an encoded PowerShell script, which can't be checked for the user's own host config.`;
+        // A switch that takes a value, such as -ExecutionPolicy Bypass: the value isn't the script.
+        if (
+          PS_VALUE_ALIASES.has(n) ||
+          (n.length > 1 && PS_VALUED.some((full) => full.startsWith(n)))
+        )
+          at++;
       }
       const script = rest.slice(start).map(unquote).join(' ');
       const found = problem(script, env, cwd, exported, true);

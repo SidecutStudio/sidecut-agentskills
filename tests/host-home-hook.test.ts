@@ -52,6 +52,16 @@ test('a PowerShell $env: assignment still has its value checked, and sets nothin
   expect(decide(powershell('$env:CODEX_HOME = "/tmp/x"; codex mcp list'))).toBeUndefined();
   // The value runs before the variable is set: codex here still runs with the user's own config.
   expect(decide(powershell('$env:CODEX_HOME = codex mcp list; $env:CODEX_HOME'))).toBe('deny');
+  // A pipe or chain runs before the variable is set, too.
+  for (const glue of ['|', '&&', '||'])
+    expect(decide(powershell(`$env:CODEX_HOME = "/tmp/x" ${glue} codex mcp list`)), glue).toBe(
+      'deny',
+    );
+  // In PowerShell a backtick escapes a character or continues a line; it runs nothing.
+  expect(
+    decide(powershell('$env:CODEX_HOME = "/tmp/x"\nWrite-Host `\n  start\ncodex exec `\n  hi')),
+  ).toBeUndefined();
+  expect(decide(powershell('Write-Host "run `"codex`" now"'))).toBeUndefined();
 });
 
 test('pwsh and cmd scripts are followed in every spelling, without tripping on their own flags', () => {
@@ -78,6 +88,14 @@ test('pwsh and cmd scripts are followed in every spelling, without tripping on t
     "powershell 'codex mcp list #' -c x",
     'powershell codex mcp list -c model=x',
     'echo `codex mcp list`',
+    'pwsh -ExecutionPolicy Bypass -Command "codex mcp list"',
+    'powershell -ExecutionPolicy Bypass -c "codex mcp list"',
+    'pwsh -ep bypass -c "codex mcp list"',
+    'pwsh -NoProfile -WorkingDirectory C:\\x -Command "codex mcp list"',
+    'powershell -WindowStyle Hidden -Command "codex mcp list"',
+    'powershell -ExecutionPolicy Bypass -EncodedCommand ZQBjAGgAbwA=',
+    'pwsh -ep bypass codex mcp list',
+    'git commit -m "run `codex mcp list`"',
   ])
     expect(decide(bash(command)), command).toBe('deny');
   for (const command of [
@@ -86,6 +104,11 @@ test('pwsh and cmd scripts are followed in every spelling, without tripping on t
     'pwsh -c node -e 1',
     'pwsh -c "npm test"',
     'pwsh -NoProfile -File build.ps1 -en prod',
+    'pwsh -NoProfile -ExecutionPolicy Bypass -File build.ps1',
+    // Backticks in single quotes or a quoted heredoc are text, not a command.
+    "git commit -m 'docs: run `codex` with a throwaway home'",
+    "git commit -F - <<'EOF'\nrun `codex` with a throwaway home\nEOF",
+    'git commit -m "$(cat <<\'EOF\'\nfix: `claude` (and more)\nEOF\n)"',
   ])
     expect(decide(bash(command)), command).toBeUndefined();
 });

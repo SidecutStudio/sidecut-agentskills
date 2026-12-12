@@ -592,6 +592,7 @@ function freeHostedLines(workflow) {
   const start = lines.findIndex((line) => /^jobs:\s*$/.test(line));
   if (start < 0) return free;
   let jobIndent = -1;
+  let keyIndent = -1;
   let job;
   const close = () => {
     if (job?.guarded) for (const at of job.runsOn) free.add(at);
@@ -605,7 +606,11 @@ function freeHostedLines(workflow) {
     if (indent === jobIndent) {
       close();
       job = { guarded: false, runsOn: [] };
-    } else if (job && /^\s*if:\s*(?:\$\{\{\s*)?!\s*github\.event\.repository\.private\s*(?:\}\})?\s*$/.test(line))
+      keyIndent = -1;
+      continue;
+    }
+    if (keyIndent < 0) keyIndent = indent;
+    if (job && indent === keyIndent && /^\s*if:\s*\$\{\{\s*!\s*github\.event\.repository\.private\s*\}\}\s*$/.test(line))
       job.guarded = true;
     else if (job && /^\s*runs-on:.*(?:macos|windows)/i.test(line)) job.runsOn.push(at + 1);
   }

@@ -106,6 +106,7 @@ export function freeHostedLines(workflow: string): Set<number> {
   const start = lines.findIndex((line) => /^jobs:\s*$/.test(line));
   if (start < 0) return free;
   let jobIndent = -1;
+  let keyIndent = -1;
   let job: { guarded: boolean; runsOn: number[] } | undefined;
   const close = () => {
     if (job?.guarded) for (const at of job.runsOn) free.add(at);
@@ -119,9 +120,15 @@ export function freeHostedLines(workflow: string): Set<number> {
     if (indent === jobIndent) {
       close();
       job = { guarded: false, runsOn: [] };
-    } else if (
+      keyIndent = -1;
+      continue;
+    }
+    if (keyIndent < 0) keyIndent = indent;
+    // Only the job's own condition counts, not a step's.
+    if (
       job &&
-      /^\s*if:\s*(?:\$\{\{\s*)?!\s*github\.event\.repository\.private\s*(?:\}\})?\s*$/.test(line)
+      indent === keyIndent &&
+      /^\s*if:\s*\$\{\{\s*!\s*github\.event\.repository\.private\s*\}\}\s*$/.test(line)
     )
       job.guarded = true;
     else if (job && /^\s*runs-on:.*(?:macos|windows)/i.test(line)) job.runsOn.push(at + 1);
