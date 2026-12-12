@@ -47,7 +47,9 @@ var ADVISORY_CODES = [
   "BIOME_SCHEMA",
   "STARTER_DOCS",
   "SKILL_OVERLAP",
-  "REPLY_MACHINERY"
+  "REPLY_MACHINERY",
+  "AGENTS_NESTED",
+  "AGENTS_GATE_COPY"
 ];
 function keepCovers(key, code, file) {
   return key === code || key === file || file.startsWith(`${key}/`) || key === `${code} ${file}`;
@@ -954,6 +956,8 @@ function checkDocs(root2, kind, fleet, report2) {
   checkPointers(markdown, report2);
   if (kind !== "data") checkOrphans(markdown, texts, report2);
   checkBudgets(markdown, kind, report2);
+  checkNestedInstructions(files, report2);
+  checkGateCopies(markdown, report2);
   checkSmallRefs(markdown, texts, report2);
   checkRootOneSkill(files, texts, report2);
   checkDuplicates(root2, markdown, report2);
@@ -1134,6 +1138,71 @@ function checkBudgets(markdown, kind, report2) {
       );
   }
 }
+var INSTRUCTIONS = /(^|\/)(AGENTS|CLAUDE|GEMINI)\.md$/;
+var SHIPPED_OR_FIXTURE = /(^|\/)(tests?|__tests__|e2e|fixtures?|templates?|examples?|starters?)\//;
+function checkNestedInstructions(files, report2) {
+  for (const file of files) {
+    if (!file.includes("/") || !INSTRUCTIONS.test(file) || SHIPPED_OR_FIXTURE.test(file)) continue;
+    const folder = file.slice(0, file.lastIndexOf("/"));
+    report2.add(
+      "AGENTS_NESTED",
+      file,
+      void 0,
+      `${file} is an instruction file below the root, which agent hosts load as live instructions whenever they work in ${folder}/.`,
+      `Move what still holds into the root AGENTS.md and delete it, or rename an archived copy (such as ${basename2(file, ".md")}-archived.md); list it under keep when ${folder}/ needs its own instructions.`
+    );
+  }
+}
+var GATE_METHOD = /\bsquash(?:[- ]merg(?:e|es|ed|ing)\b|[- ]only\b)|\bmerges? (?:are|is) squash/i;
+var GATE_HEAD = /\bpass(?:es|ed)?\b[^.;]{0,40}\bon the\b[^.;]{0,40}\b(?:latest|exact|current|reviewed)\b[^.;]{0,30}\b(?:commit|head)\b/i;
+var GATE_STATES = /\b(?:queued|missing|skipped|cancell?ed|stale)\b/gi;
+var NOT_PASS = /\b(?:not|never|isn't|aren't|don't|do not)\b[^.]{0,40}\bpass/i;
+function units(text) {
+  const out = [];
+  let fenced2 = false;
+  let unit = null;
+  text.split("\n").forEach((line, i) => {
+    if (/^\s*(```|~~~)/.test(line)) {
+      fenced2 = !fenced2;
+      unit = null;
+      return;
+    }
+    if (fenced2 || line.trim() === "" || /^\s*(#|\||<!--)/.test(line)) {
+      if (/^\s*\|/.test(line) && !fenced2) out.push({ line: i + 1, text: line });
+      unit = null;
+      return;
+    }
+    if (unit && !/^\s*([-*+]|\d+\.)\s/.test(line)) unit.text += ` ${line.trim()}`;
+    else {
+      unit = { line: i + 1, text: line.trim() };
+      out.push(unit);
+    }
+  });
+  return out;
+}
+function checkGateCopies(markdown, report2) {
+  if (current().workflow !== "solo") return;
+  for (const t of markdown) {
+    if (!INSTRUCTIONS.test(t.file) || isHistoryOrTest(t.file) || SHIPPED_OR_FIXTURE.test(t.file))
+      continue;
+    for (const u of units(t.text)) {
+      const states = new Set(
+        [...u.text.matchAll(GATE_STATES)].map(
+          (m) => m[0].toLowerCase().replace("cancelled", "canceled")
+        )
+      );
+      const said = GATE_METHOD.test(u.text) ? "the merge method" : GATE_HEAD.test(u.text) && /\b(check|gate|merg)/i.test(u.text) ? "when a check counts as passed" : states.size >= 2 && NOT_PASS.test(u.text) ? "which check states aren't passes" : null;
+      if (!said) continue;
+      report2.add(
+        "AGENTS_GATE_COPY",
+        t.file,
+        u.line,
+        `Restates ${said}, which the Solo settings and the house-rules pack's merge-gate rule own, so this copy goes stale when they change.`,
+        `Point to ${SOLO_FILE} as the merge gate instead, and keep only what is this repo's own.`
+      );
+    }
+  }
+}
 var SMALL_REF = 30;
 function checkSmallRefs(markdown, texts, report2) {
   const skills = markdown.filter((t) => /^plugins\/[^/]+\/skills\/[^/]+\/SKILL\.md$/.test(t.file));
@@ -1168,13 +1237,13 @@ var ROOT_KEPT = /* @__PURE__ */ new Set([
   "assets/visual-report"
 ]);
 function checkRootOneSkill(files, texts, report2) {
-  const units = /* @__PURE__ */ new Map();
+  const units2 = /* @__PURE__ */ new Map();
   for (const file of files) {
     const m = /^(plugins\/[^/]+)\/(references\/[^/]+|scripts\/[^/]+|assets\/[^/]+)/.exec(file);
     if (!m?.[1] || !m[2] || ROOT_KEPT.has(m[2])) continue;
-    units.set(`${m[1]}/${m[2]}`, m[2]);
+    units2.set(`${m[1]}/${m[2]}`, m[2]);
   }
-  for (const [unit, fromPlugin] of units) {
+  for (const [unit, fromPlugin] of units2) {
     const plugin = unit.slice(0, unit.length - fromPlugin.length - 1);
     const skills = /* @__PURE__ */ new Set();
     let outside = false;
@@ -3046,8 +3115,7 @@ function settingsVars(id, s = current()) {
     contextPackRow: s.workflow === "solo" ? "\n| A rule this repo's agents follow | [docs/context-packs/](docs/context-packs/README.md) |" : "",
     workflowMarkers: s.workflow === "solo" ? `
 
-${SOLO_START}
-${SOLO_END}` : "",
+${SOLO_BLOCK}` : "",
     workflowIgnore: s.workflow === "solo" ? `
 ${SOLO_LOCAL_IGNORE}
 ${SOLO_LEGACY_LOCAL_FILE}` : "",
@@ -3511,18 +3579,28 @@ function checkShape(root2, kind, report2) {
       `Keep ${want.map((w) => `"${w}"`).join(", ")} in that order; the repo's own sections can go between them.`
     );
   }
-  if (current().workflow === "solo" && soloSettings(root2) !== null && !text.includes(soloBlockOf(root2)))
-    report2.add(
-      "SHAPE_SOLO",
-      "AGENTS.md",
-      void 0,
-      text.includes(SOLO_START) ? `The ${SOLO_HEADINGS[0]} block isn't the current wording.` : `AGENTS.md has no ${SOLO_HEADINGS[0]} block.`,
-      "Run `sidecut-sync --fix`, which writes the current block.",
-      {
-        what: `Wrote the current ${SOLO_HEADINGS[0]} block.`,
-        apply: (have) => withSoloBlock(have, soloBlockOf(root2))
-      }
-    );
+  checkSoloBlock(root2, text, report2);
+}
+function checkSoloBlock(root2, text, report2, markersOnly = false) {
+  const file = soloSettings(root2);
+  if (current().workflow !== "solo" || file === null) return;
+  const block = soloBlockOf(root2);
+  if (text.includes(block)) return;
+  const start = text.indexOf(SOLO_START);
+  if (start < 0 && markersOnly) return;
+  const end = text.indexOf(SOLO_END, start);
+  const empty = start >= 0 && end > start && text.slice(start + SOLO_START.length, end).trim() === "";
+  report2.add(
+    "SHAPE_SOLO",
+    "AGENTS.md",
+    void 0,
+    empty ? `The ${SOLO_HEADINGS[0]} markers are empty, so agents aren't told to follow ${file}.` : start >= 0 ? `The ${SOLO_HEADINGS[0]} block isn't the current wording.` : `AGENTS.md has no ${SOLO_HEADINGS[0]} block.`,
+    "Run `sidecut-sync --fix`, which writes the current block.",
+    {
+      what: `Wrote the current ${SOLO_HEADINGS[0]} block.`,
+      apply: (have) => withSoloBlock(have, block)
+    }
+  );
 }
 function checkClaude(root2, report2) {
   const path = join10(root2, "CLAUDE.md");
@@ -7129,6 +7207,7 @@ function checkAgents(root2, id, scripts, report2) {
       SOLO_SETUP
     );
   }
+  checkSoloBlock(root2, text, report2, true);
   const commands = sections(doc).find((h) => h.text === "Commands");
   if (commands) {
     const rows = tableAfter(doc, commands).slice(1).map((r) => r[0] ?? "");

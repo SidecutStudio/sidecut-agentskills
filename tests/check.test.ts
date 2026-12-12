@@ -823,6 +823,21 @@ const cases: [string, (repo: Repo) => void][] = [
   ['AGENTS_TITLE', (r) => r.edit('AGENTS.md', (t) => t.replace(`# ${ID}`, '# Demo'))],
   ['AGENTS_SECTIONS', (r) => r.edit('AGENTS.md', (t) => t.replace('## Rules', '## Notes'))],
   ['AGENTS_SOLO', (r) => r.edit('AGENTS.md', (t) => t.replace('<!-- solo-workflow:end -->\n', ''))],
+  [
+    'SHAPE_SOLO',
+    (r) =>
+      r.edit('AGENTS.md', (t) =>
+        t.replace(SOLO_BLOCK, '<!-- solo-workflow:start -->\n<!-- solo-workflow:end -->'),
+      ),
+  ],
+  ['AGENTS_NESTED', (r) => r.write('docs/archive/AGENTS.md', '# Old rules\n')],
+  [
+    'AGENTS_GATE_COPY',
+    (r) =>
+      r.edit('AGENTS.md', (t) =>
+        t.replace('## Decisions\n', '## Decisions\n\n- Merges are squash-only.\n'),
+      ),
+  ],
   ['AGENTS_COMMANDS', (r) => r.edit('AGENTS.md', (t) => t.replace(/\| `npm run fix` .*\n/, ''))],
   ['AGENTS_LAYOUT', (r) => r.edit('AGENTS.md', (t) => t.replace('```text', '```'))],
   ['CI_MISSING', (r) => r.rm('.github/workflows/check.yml')],
@@ -1505,7 +1520,6 @@ test('an app repo with a plugin gets the plugin checks and the app shape', () =>
     'DOC_MISSING docs/shipping.md',
     'DOC_MISSING docs/settings.md',
     'SHAPE_CLAUDE CLAUDE.md',
-    'SHAPE_SOLO AGENTS.md',
   ]);
 });
 
@@ -1769,6 +1783,8 @@ describe('each rule catches its problem', () => {
           'MODEL_ID',
           'WINDOWS_TEST_HOME',
           'WINDOWS_PATH_JOIN',
+          'AGENTS_NESTED',
+          'AGENTS_GATE_COPY',
         ].includes(code)
       ) {
         expect(report.advisories.map((p) => p.code)).toContain(code);
@@ -1969,6 +1985,133 @@ for (const heading of ['Solo Workflow', 'Sidecut Solo']) {
     expect(codes(r.root)).not.toContain('AGENTS_SECTIONS');
   });
 }
+
+describe("a plugin repo's Solo block", () => {
+  const solo = (r: Repo) => {
+    const report = new Report();
+    checkRepo(r.root, report);
+    return report;
+  };
+
+  test('empty markers or old wording fail SHAPE_SOLO, and sync --fix writes the block', () => {
+    const r = copy();
+    r.edit('AGENTS.md', (t) =>
+      t.replace(SOLO_BLOCK, '<!-- solo-workflow:start -->\n<!-- solo-workflow:end -->'),
+    );
+    const empty = solo(r).problems.filter((p) => p.code === 'SHAPE_SOLO');
+    expect(empty.map((p) => p.message)).toEqual([
+      "The Sidecut Solo markers are empty, so agents aren't told to follow .solo/config.toml.",
+    ]);
+    const sync = spawnSync(process.execPath, ['scripts/sync.ts', r.root, '--fix', '--force'], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+    });
+    expect(sync.stdout).toContain('Fixed AGENTS.md');
+    expect(r.read('AGENTS.md').endsWith(`${SOLO_BLOCK}\n`)).toBe(true);
+    expect(codes(r.root)).not.toContain('SHAPE_SOLO');
+    r.edit('AGENTS.md', (t) =>
+      t.replace(
+        /Follow `\.solo\/config\.toml`\..*\n/,
+        'This project uses Sidecut Solo (settings in `.solo/config.toml`).\n',
+      ),
+    );
+    expect(solo(r).problems.find((p) => p.code === 'SHAPE_SOLO')?.message).toBe(
+      "The Sidecut Solo block isn't the current wording.",
+    );
+  });
+
+  test('missing markers are AGENTS_SOLO alone, and a repo with no Solo settings is left alone', () => {
+    const r = copy();
+    r.edit('AGENTS.md', (t) => t.replace(`\n${SOLO_BLOCK}\n`, '\n'));
+    expect(codes(r.root)).toContain('AGENTS_SOLO');
+    expect(codes(r.root)).not.toContain('SHAPE_SOLO');
+    r.write(
+      'AGENTS.md',
+      `${r.read('AGENTS.md')}\n<!-- solo-workflow:start -->\n<!-- solo-workflow:end -->\n`,
+    );
+    r.rm('.solo');
+    expect(codes(r.root)).not.toContain('SHAPE_SOLO');
+  });
+});
+
+describe('instruction files below the root', () => {
+  const nested = (r: Repo) => {
+    const report = new Report();
+    checkRepo(r.root, report);
+    return [...report.advisories, ...report.problems]
+      .filter((p) => p.code === 'AGENTS_NESTED')
+      .map((p) => p.file);
+  };
+
+  test('an archived AGENTS.md, CLAUDE.md or GEMINI.md is reported, and keep covers one', () => {
+    const r = copy();
+    r.write('docs/archive/AGENTS.md', '# Old rules\n');
+    r.write('docs/archive/CLAUDE.md', '@AGENTS.md\n');
+    r.write('app/GEMINI.md', '# App rules\n');
+    expect(nested(r)).toEqual([
+      'app/GEMINI.md',
+      'docs/archive/AGENTS.md',
+      'docs/archive/CLAUDE.md',
+    ]);
+    r.json('package.json', (v) =>
+      Object.assign(v, { sidecut: { keep: { 'app/GEMINI.md': 'The app has its own rules.' } } }),
+    );
+    expect(nested(r)).toEqual(['docs/archive/AGENTS.md', 'docs/archive/CLAUDE.md']);
+  });
+
+  test('fixtures, shipped templates, starters, node_modules and other names are not', () => {
+    const r = copy();
+    r.write('tests/fixtures/demo/AGENTS.md', '# Fixture\n');
+    r.write(`${P}/assets/templates/kind/CLAUDE.md`, '@AGENTS.md\n');
+    r.write('recipes/new-project/example/web/AGENTS.md', '# Starter\n');
+    r.write('node_modules/some-package/AGENTS.md', '# Theirs\n');
+    r.write(`${P}/assets/templates/repo/AGENTS.md.tmpl`, '# Template\n');
+    r.write('docs/agents.md', '# Not loaded by name\n');
+    expect(nested(r)).toEqual([]);
+  });
+});
+
+describe('the merge rule copied into AGENTS.md', () => {
+  const copies = (r: Repo) => {
+    const report = new Report();
+    checkRepo(r.root, report);
+    return [...report.advisories, ...report.problems]
+      .filter((p) => p.code === 'AGENTS_GATE_COPY')
+      .map((p) => p.line);
+  };
+  const withRules = (r: Repo, lines: string) =>
+    r.edit('AGENTS.md', (t) => t.replace('## Decisions\n', `## Decisions\n\n${lines}\n`));
+
+  test('the merge method, when a check passes, and which states fail are each reported', () => {
+    const r = copy();
+    withRules(
+      r,
+      [
+        '- PR titles are one plain sentence; squash merge only.',
+        '- The merge gate is `gate`, which needs `check` and `e2e` to pass on the latest commit.',
+        '- Every required check must pass on the exact reviewed',
+        '  PR head before merging.',
+        '- Queued, missing, skipped and cancelled checks do not count as passing.',
+      ].join('\n'),
+    );
+    const at = r.read('AGENTS.md').split('\n').indexOf('## Decisions') + 3;
+    expect(copies(r)).toEqual([at, at + 1, at + 2, at + 4]);
+  });
+
+  test('a pointer to the settings file, and other squashing, are not', () => {
+    const r = copy();
+    withRules(
+      r,
+      [
+        '- `.solo/config.toml` is the merge gate.',
+        '- Keep the exact-head merge gate; run the affected checks locally.',
+        '- Never rewrite published history by rebasing, amending or squashing commits.',
+        '- Tests pass on the latest Node release.',
+      ].join('\n'),
+    );
+    expect(copies(r)).toEqual([]);
+  });
+});
 
 test('missing AGENTS.md sections are named, and the fix adds them in order', () => {
   const r = copy();
@@ -3794,10 +3937,8 @@ describe('Solo settings in .solo/', () => {
     expect(r.read('.solo/config.toml')).toContain('required_checks = ["check", "pr-title"]');
     expect(r.read('.github/workflows/pr-title.yml')).toContain('actions/pr-title@');
     expect(r.read('.gitignore')).toContain('.solo/*.local.toml\n');
-    // The generator writes Solo's markers empty; Solo's setup fills them.
-    expect(r.read('AGENTS.md')).toContain(
-      '<!-- solo-workflow:start -->\n<!-- solo-workflow:end -->',
-    );
+    // The generator writes Solo's block, word for word what Solo's setup writes.
+    expect(r.read('AGENTS.md').endsWith(`${SOLO_BLOCK}\n`)).toBe(true);
     r.rm('.solo/config.local.toml');
     const { problems, advisories } = codesOf(r);
     expect(problems).toEqual([]);

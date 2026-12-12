@@ -541,12 +541,14 @@ A context pack is a folder of rules a repo's agents follow and cite, under `docs
 
 ## AGENTS.md
 
-Every kind but data keeps an AGENTS.md, and CLAUDE.md is the one line `@AGENTS.md`. A plugin repo's sections, in this order: `# <Repo name>`, one paragraph, `## Read this when` (a table from what someone is working on to the file to read), `## Commands` (a table with columns `Command` and `Does`), `## Layout` (a `text` tree of the top two levels), `## Rules` (the shared `house-style` block, then the repo's own rules) and `## Decisions` (one line per settled decision, with no dates or history). A profile with its own workflow may add one more section after Decisions, between markers that workflow fills. Other kinds keep the same sections from their kind template, under Repo kinds, and may add their own between them.
+Every kind but data keeps an AGENTS.md, and CLAUDE.md is the one line `@AGENTS.md`. A plugin repo's sections, in this order: `# <Repo name>`, one paragraph, `## Read this when` (a table from what someone is working on to the file to read), `## Commands` (a table with columns `Command` and `Does`), `## Layout` (a `text` tree of the top two levels), `## Rules` (the shared `house-style` block, then the repo's own rules) and `## Decisions` (one line per settled decision, with no dates or history). A profile with its own workflow may add one more section after Decisions: the workflow's block between its markers, word for word. Other kinds keep the same sections from their kind template, under Repo kinds, and may add their own between them.
 
 | Item | Rule | Checked |
 | --- | --- | --- |
 | Sections | In a plugin repo, exactly the ones above, in order | yes |
 | Commands | Every `package.json` script appears once as `npm run <script>`, in `package.json` order, and nothing else | yes |
+| Workflow block | With a workflow profile and its settings file, the block between the markers is the workflow's word for word (`SHAPE_SOLO`); `sidecut-sync --fix` writes it over empty markers or old wording | yes |
+| Nested instruction files | No `AGENTS.md`, `CLAUDE.md` or `GEMINI.md` tracked below the root, outside test fixtures and the templates, examples and starters a repo ships: hosts load one by its name in that folder, so an archived copy reads as live instructions. Move what holds into the root file; list a folder that needs its own under keep (`AGENTS_NESTED`) | advisory |
 | Counts, versions, dates | None | review |
 
 ## Checks and CI

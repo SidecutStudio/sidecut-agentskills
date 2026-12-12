@@ -30,7 +30,13 @@ import {
   readFleet,
   readGitignore,
 } from '../core/fleet.ts';
-import { checkDocSet, checkShape, repoKind, rootPluginManifest } from '../core/kinds.ts';
+import {
+  checkDocSet,
+  checkShape,
+  checkSoloBlock,
+  repoKind,
+  rootPluginManifest,
+} from '../core/kinds.ts';
 import type { Report } from '../core/report.ts';
 import { biomeSchemaMismatch, planSync, replaceBiomeSchema } from '../core/sync.ts';
 import { checkDocs } from '../docs/docs.ts';
@@ -402,6 +408,7 @@ function checkAgents(
       SOLO_SETUP,
     );
   }
+  checkSoloBlock(root, text, report, true);
   const commands = sections(doc).find((h) => h.text === 'Commands');
   if (commands) {
     const rows = tableAfter(doc, commands)

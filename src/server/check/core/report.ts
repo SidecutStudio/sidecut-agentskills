@@ -60,6 +60,8 @@ export const ADVISORY_CODES = [
   'STARTER_DOCS',
   'SKILL_OVERLAP',
   'REPLY_MACHINERY',
+  'AGENTS_NESTED',
+  'AGENTS_GATE_COPY',
 ];
 
 /** Whether a sidecut.keep key covers a problem: its code, its file, a folder holding it, or "CODE file". */

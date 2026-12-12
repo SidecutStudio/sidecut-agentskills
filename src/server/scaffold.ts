@@ -40,10 +40,9 @@ import {
   houseRulesBlock,
   PR_TITLE_CHECK,
   SOLO_BASELINE,
-  SOLO_END,
+  SOLO_BLOCK,
   SOLO_LEGACY_LOCAL_FILE,
   SOLO_LOCAL_IGNORE,
-  SOLO_START,
 } from './sidecut-profile.ts';
 
 // Agentskills' own plugin folder: one level up from the bundled scripts/server.mjs, or found from
@@ -448,7 +447,7 @@ export function settingsVars(id: string, s: Settings = current()): Record<string
       s.workflow === 'solo'
         ? "\n| A rule this repo's agents follow | [docs/context-packs/](docs/context-packs/README.md) |"
         : '',
-    workflowMarkers: s.workflow === 'solo' ? `\n\n${SOLO_START}\n${SOLO_END}` : '',
+    workflowMarkers: s.workflow === 'solo' ? `\n\n${SOLO_BLOCK}` : '',
     workflowIgnore:
       s.workflow === 'solo' ? `\n${SOLO_LOCAL_IGNORE}\n${SOLO_LEGACY_LOCAL_FILE}` : '',
     // Agentskills' own markers, package.json key and usage log, under the repo's namespace.
