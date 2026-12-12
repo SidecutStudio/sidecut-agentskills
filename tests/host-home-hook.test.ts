@@ -67,8 +67,15 @@ test('a PowerShell $env: assignment still has its value checked, and sets nothin
     '$env:CODEX_HOME = "/tmp/x"\n| codex mcp list',
     '$env:CODEX_HOME = "/tmp/x;" | codex mcp list',
     "# don't\n$(codex mcp list)",
+    '$out = codex mcp list',
+    '$out = (codex mcp list) -join ","',
   ])
     expect(decide(powershell(command)), command).toBe('deny');
+  // PowerShell's & calls a command and keeps the variable set before it.
+  expect(decide(powershell('$env:CODEX_HOME = "/tmp/x"; & codex mcp list'))).toBeUndefined();
+  expect(decide(powershell('$tools = 3; Write-Host $tools'))).toBeUndefined();
+  // In sh a trailing backtick isn't a line continuation.
+  expect(decide(bash('export CODEX_HOME=`mktemp -d`; codex mcp list'))).toBeUndefined();
   // A redirection isn't a separator: the export still reaches codex.
   expect(decide(bash('export CODEX_HOME=/tmp/x >/dev/null 2>&1; codex mcp list'))).toBeUndefined();
 });
@@ -114,6 +121,14 @@ test('pwsh and cmd scripts are followed in every spelling, without tripping on t
     'export CODEX_HOME=/tmp/x \\\n| codex mcp list',
     "export CODEX_HOME=/tmp/x';' | codex mcp list",
     'export CODEX_HOME=/tmp/x\\; | codex mcp list',
+    // A switch's value isn't the script, in any spelling pwsh takes.
+    'pwsh -NoProfile -wi Normal -c "codex mcp list"',
+    'pwsh -NoProfile -wo C:\\Windows -c "codex mcp list"',
+    'pwsh -NoProfile -ou Text -c "codex mcp list"',
+    // Parentheses inside $(...) don't hide what it runs.
+    "tools=$(codex mcp list --json | jq -r '.[] | select(.enabled) | .name')",
+    'echo $(codex mcp list $(true))',
+    'cat <(codex mcp list)',
   ])
     expect(decide(bash(command)), command).toBe('deny');
   for (const command of [

@@ -120,14 +120,42 @@ const commands = (line, powershell) => {
     let carries = true;
     for (let next = at + 1; next < pieces.length; next += 2) {
       const reaches = powershell ? /^(?:\r?\n|;)$/ : /^(?:\r?\n|;|&&|\|\|)$/;
-      if (!reaches.test(pieces[next])) carries = false;
+      // In PowerShell, & at the start of a statement calls a command; it runs nothing in the background.
+      const call = powershell && pieces[next] === '&' && !pieces[next - 1].trim();
+      if (!reaches.test(pieces[next]) && !call) carries = false;
       if (pieces[next + 1]?.trim()) break;
     }
     const balanced = !/['"]/.test(part.replace(/'[^']*'|"[^"]*"/g, ''));
-    out.push([part, carries && balanced && !/[\\`]$/.test(part)]);
+    const continued = (powershell ? /`$/ : /\\$/).test(part);
+    out.push([part, carries && balanced && !continued]);
   }
   return out;
 };
+
+// What runs inside $(...), <(...) or >(...), and in sh inside backticks. Parentheses are counted;
+// quotes aren't read, so this errs toward checking, and an unclosed one runs to the end of the line.
+function substitutions(line, powershell) {
+  const found = [];
+  for (let at = 0; at < line.length; at++) {
+    if (!powershell && line[at] === '`') {
+      const end = line.indexOf('`', at + 1);
+      found.push(line.slice(at + 1, end < 0 ? undefined : end));
+      if (end < 0) break;
+      at = end;
+    } else if (
+      line[at + 1] === '(' &&
+      (line[at] === '$' || (!powershell && /[<>]/.test(line[at])))
+    ) {
+      let depth = 1;
+      let end = at + 2;
+      for (; end < line.length && depth; end++)
+        depth += line[end] === '(' ? 1 : line[end] === ')' ? -1 : 0;
+      found.push(line.slice(at + 2, depth ? undefined : end - 1));
+      at = end - 1;
+    }
+  }
+  return found;
+}
 
 // Shell keywords and brackets that can come before a command without being one.
 const KEYWORDS = new Set(['do', 'then', 'else', 'elif', '!', '{', '(', 'while', 'until', 'if']);
@@ -145,6 +173,19 @@ const PS_VALUED = [
   'psconsolefile',
   'version',
 ];
+// Switches that take no value, so a prefix they share, such as -in for -Interactive, takes none.
+const PS_FLAGS = [
+  'interactive',
+  'noninteractive',
+  'noprofile',
+  'nologo',
+  'noexit',
+  'login',
+  'mta',
+  'sta',
+  'help',
+  'sshservermode',
+];
 const PS_VALUE_ALIASES = new Set(['ep', 'ex', 'wd', 'w', 'o', 'of', 'if', 'v']);
 // Wrapper options that take a value, such as `nice -n 5` or `sudo -u me`.
 const VALUED = new Set(['-n', '-k', '-s', '-u', '-g', '-C', '--signal', '--kill-after']);
@@ -155,11 +196,10 @@ function problem(line, env, cwd, inherited = {}, powershell = false) {
   const folders = ownFolders(env);
   // A command inside $(...) runs too, and in sh one inside backticks, wherever it is written: quotes
   // aren't read here, so this errs toward checking. In PowerShell a backtick only escapes.
-  const inners = powershell ? /\$\(([^()]*)\)/g : /\$\(([^()]*)\)|`([^`]*)`/g;
-  for (const [, paren, tick] of line.matchAll(inners)) {
-    const inner = paren ?? tick;
-    const found = inner?.trim() && problem(inner, env, cwd, exported, powershell);
-    if (found) return found;
+  for (const inner of substitutions(line, powershell)) {
+    const found = inner.trim() && problem(inner, env, cwd, exported, powershell);
+    if (found)
+      return `${found} It runs inside $(...) or backticks; to name it in text such as a commit message, write the text to a file and pass the file, as in git commit -F <file>.`;
   }
   for (const [part, carries] of commands(line, powershell)) {
     const words = (part.match(/(?:[^\s'"]+|'[^']*'|"[^"]*")+/g) ?? [])
@@ -170,18 +210,22 @@ function problem(line, env, cwd, inherited = {}, powershell = false) {
     const assigned = { ...exported };
     // In PowerShell, $env:NAME = value sets a variable for the commands after it, as export does,
     // and the value is itself a command that runs. In sh, $env is empty and nothing is set.
-    const psEnv = powershell && /^\$env:([A-Za-z_][A-Za-z0-9_]*)(?:=(.*))?$/is.exec(words[0] ?? '');
+    // Any other PowerShell assignment, $name = value, also runs its value and sets nothing that counts.
+    const psSet =
+      powershell && /^\$(env:)?([A-Za-z_][A-Za-z0-9_]*)(?:[+-]?=(.*))?$/is.exec(words[0] ?? '');
+    const psEnv =
+      psSet && (psSet[3] !== undefined || /^[+-]?=/.test(words[1] ?? '')) ? psSet : undefined;
     if (psEnv) {
-      const value = psEnv[2]
-        ? [psEnv[2], ...words.slice(1)]
+      const value = psEnv[3]
+        ? [psEnv[3], ...words.slice(1)]
         : words
             .slice(1)
-            .map((word, at) => (at === 0 ? word.replace(/^=/, '') : word))
+            .map((word, at) => (at === 0 ? word.replace(/^[+-]?=/, '') : word))
             .filter(Boolean);
       // The value runs before the variable is set, so it is checked without it.
       const found = problem(value.join(' '), env, cwd, exported, true);
       if (found) return found;
-      if (carries) exported[psEnv[1].toUpperCase()] = unquote(value[0] ?? '');
+      if (carries && psEnv[1]) exported[psEnv[2].toUpperCase()] = unquote(value[0] ?? '');
       continue;
     }
     if (words[0] === 'export') {
@@ -241,7 +285,9 @@ function problem(line, env, cwd, inherited = {}, powershell = false) {
         // A switch that takes a value, such as -ExecutionPolicy Bypass: the value isn't the script.
         if (
           PS_VALUE_ALIASES.has(n) ||
-          (n.length > 2 && PS_VALUED.some((full) => full.startsWith(n)))
+          (n.length > 1 &&
+            PS_VALUED.some((full) => full.startsWith(n)) &&
+            !PS_FLAGS.some((full) => full.startsWith(n)))
         )
           at++;
       }
