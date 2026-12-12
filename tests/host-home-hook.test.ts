@@ -62,6 +62,15 @@ test('a PowerShell $env: assignment still has its value checked, and sets nothin
     decide(powershell('$env:CODEX_HOME = "/tmp/x"\nWrite-Host `\n  start\ncodex exec `\n  hi')),
   ).toBeUndefined();
   expect(decide(powershell('Write-Host "run `"codex`" now"'))).toBeUndefined();
+  for (const command of [
+    '$env:CODEX_HOME = "/tmp/x" `\n| codex mcp list',
+    '$env:CODEX_HOME = "/tmp/x"\n| codex mcp list',
+    '$env:CODEX_HOME = "/tmp/x;" | codex mcp list',
+    "# don't\n$(codex mcp list)",
+  ])
+    expect(decide(powershell(command)), command).toBe('deny');
+  // A redirection isn't a separator: the export still reaches codex.
+  expect(decide(bash('export CODEX_HOME=/tmp/x >/dev/null 2>&1; codex mcp list'))).toBeUndefined();
 });
 
 test('pwsh and cmd scripts are followed in every spelling, without tripping on their own flags', () => {
@@ -96,6 +105,15 @@ test('pwsh and cmd scripts are followed in every spelling, without tripping on t
     'powershell -ExecutionPolicy Bypass -EncodedCommand ZQBjAGgAbwA=',
     'pwsh -ep bypass codex mcp list',
     'git commit -m "run `codex mcp list`"',
+    // Quotes aren't read before looking for $(...): a stray apostrophe hides nothing.
+    "# don't\necho $(codex mcp list)",
+    `echo "$(echo "it's") $(codex mcp list)"`,
+    "cat <<EOF\nit's\n$(codex mcp list)\nEOF",
+    `echo "<<'X'"\necho $(codex mcp list)\nX`,
+    // An export split from codex by a continued line or a quoted ; doesn't reach it.
+    'export CODEX_HOME=/tmp/x \\\n| codex mcp list',
+    "export CODEX_HOME=/tmp/x';' | codex mcp list",
+    'export CODEX_HOME=/tmp/x\\; | codex mcp list',
   ])
     expect(decide(bash(command)), command).toBe('deny');
   for (const command of [
@@ -105,10 +123,6 @@ test('pwsh and cmd scripts are followed in every spelling, without tripping on t
     'pwsh -c "npm test"',
     'pwsh -NoProfile -File build.ps1 -en prod',
     'pwsh -NoProfile -ExecutionPolicy Bypass -File build.ps1',
-    // Backticks in single quotes or a quoted heredoc are text, not a command.
-    "git commit -m 'docs: run `codex` with a throwaway home'",
-    "git commit -F - <<'EOF'\nrun `codex` with a throwaway home\nEOF",
-    'git commit -m "$(cat <<\'EOF\'\nfix: `claude` (and more)\nEOF\n)"',
   ])
     expect(decide(bash(command)), command).toBeUndefined();
 });

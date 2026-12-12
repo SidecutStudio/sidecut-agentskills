@@ -107,45 +107,27 @@ function throwaway(value, env) {
 }
 
 // Each simple command in a shell line, split on the operators that start a new one.
-// Each command on a line with the separator after it: a variable set before `;` or a line break
-// reaches the next command, one set before a pipe or `&` doesn't.
-const commands = (line) => {
-  const pieces = line.split(/(\r?\n|&&|\|\||[;|&])/);
+// Each command on a line, and whether a variable it sets reaches the next one: across `;` or a line
+// break, and in sh `&&` or `||`; never a pipe or `&`, which sh runs in another shell, nor `&&` or `||`
+// in PowerShell, which runs the right side first; and never when the command ends inside quotes or with a line continuation, where the split is unsure.
+// A redirection such as 2>&1 isn't a separator.
+const commands = (line, powershell) => {
+  const pieces = line.split(/(\r?\n|&&|\|\||;|\||(?<![<>])&(?!>))/);
   const out = [];
   for (let at = 0; at < pieces.length; at += 2) {
     const part = pieces[at].trim();
-    if (part) out.push([part, pieces[at + 1] ?? '']);
+    if (!part) continue;
+    let carries = true;
+    for (let next = at + 1; next < pieces.length; next += 2) {
+      const reaches = powershell ? /^(?:\r?\n|;)$/ : /^(?:\r?\n|;|&&|\|\|)$/;
+      if (!reaches.test(pieces[next])) carries = false;
+      if (pieces[next + 1]?.trim()) break;
+    }
+    const balanced = !/['"]/.test(part.replace(/'[^']*'|"[^"]*"/g, ''));
+    out.push([part, carries && balanced && !/[\\`]$/.test(part)]);
   }
   return out;
 };
-
-// The line with each quoted heredoc's body taken out: nothing in it runs.
-const withoutHeredocs = (line) =>
-  line.replace(/(<<-?[ \t]*(['"])([\w-]+)\2[^\n]*)\n[\s\S]*?^[ \t]*\3[ \t]*$/gm, '$1');
-
-// The line, same length, with single-quoted text blanked: nothing inside single quotes runs. In sh a
-// backslash escapes the next character; in PowerShell a backtick does.
-function unquoted(line, powershell) {
-  let out = '';
-  let quote = '';
-  for (let at = 0; at < line.length; at++) {
-    const c = line[at];
-    if (quote === "'") {
-      if (c === "'") quote = '';
-      out += ' ';
-    } else if ((c === '\\' && !powershell) || (c === '`' && powershell)) {
-      out += '  ';
-      at++;
-    } else if (c === "'" && !quote) {
-      quote = "'";
-      out += ' ';
-    } else {
-      if (c === '"') quote = quote ? '' : '"';
-      out += c;
-    }
-  }
-  return out;
-}
 
 // Shell keywords and brackets that can come before a command without being one.
 const KEYWORDS = new Set(['do', 'then', 'else', 'elif', '!', '{', '(', 'while', 'until', 'if']);
@@ -171,20 +153,15 @@ const VALUED = new Set(['-n', '-k', '-s', '-u', '-g', '-C', '--signal', '--kill-
 function problem(line, env, cwd, inherited = {}, powershell = false) {
   const exported = { ...inherited };
   const folders = ownFolders(env);
-  // A command inside $(...) runs too, and in sh one inside backticks, unless it sits in single quotes
-  // or a quoted heredoc. In PowerShell a backtick only escapes.
-  const text = withoutHeredocs(line);
+  // A command inside $(...) runs too, and in sh one inside backticks, wherever it is written: quotes
+  // aren't read here, so this errs toward checking. In PowerShell a backtick only escapes.
   const inners = powershell ? /\$\(([^()]*)\)/g : /\$\(([^()]*)\)|`([^`]*)`/g;
-  for (const match of unquoted(text, powershell).matchAll(inners)) {
-    const inner = text.slice(
-      match.index + (match[0][0] === '`' ? 1 : 2),
-      match.index + match[0].length - 1,
-    );
-    const found = inner.trim() && problem(inner, env, cwd, exported, powershell);
+  for (const [, paren, tick] of line.matchAll(inners)) {
+    const inner = paren ?? tick;
+    const found = inner?.trim() && problem(inner, env, cwd, exported, powershell);
     if (found) return found;
   }
-  for (const [part, separator] of commands(line)) {
-    const carries = !/^(?:\|\|?|&&?)$/.test(separator);
+  for (const [part, carries] of commands(line, powershell)) {
     const words = (part.match(/(?:[^\s'"]+|'[^']*'|"[^"]*")+/g) ?? [])
       .map((word) => word.replace(/^\(+(?=.)/, ''))
       .filter(
@@ -208,7 +185,7 @@ function problem(line, env, cwd, inherited = {}, powershell = false) {
       continue;
     }
     if (words[0] === 'export') {
-      if (!/^(?:\||&)$/.test(separator))
+      if (carries)
         for (const word of words.slice(1)) {
           const match = ASSIGNMENT.exec(word);
           if (match) exported[match[1]] = match[2];
@@ -264,7 +241,7 @@ function problem(line, env, cwd, inherited = {}, powershell = false) {
         // A switch that takes a value, such as -ExecutionPolicy Bypass: the value isn't the script.
         if (
           PS_VALUE_ALIASES.has(n) ||
-          (n.length > 1 && PS_VALUED.some((full) => full.startsWith(n)))
+          (n.length > 2 && PS_VALUED.some((full) => full.startsWith(n)))
         )
           at++;
       }
