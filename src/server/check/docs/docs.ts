@@ -2,7 +2,7 @@
 // pointer-only files, copies, line budgets, facts another repo owns and weak copy. Exact rules
 // block; the heuristic ones are advisories (see ADVISORY_CODES).
 import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, join, posix } from 'node:path';
 import { current, escapeRegExp, packageConfig } from '../../settings.ts';
 import {
   HOUSE_RULES,
@@ -585,6 +585,28 @@ function checkRootOneSkill(files: string[], texts: Text[], report: Report): void
     if (!m?.[1] || !m[2] || ROOT_KEPT.has(m[2])) continue;
     units.set(`${m[1]}/${m[2]}`, m[2]);
   }
+  // Resolve links from their own file. A sibling guide can be a reader even
+  // when it only uses the basename, as in [Tools](tools.md#cli).
+  const mentions = new Map<string, string>();
+  const targets = new Map<string, Set<string>>();
+  for (const { file, text } of texts) {
+    if (!file.endsWith('.md')) continue;
+    const paths = new Set<string>();
+    const doc = parseMarkdown(file, text);
+    const body = doc.lines.filter((_, i) => !doc.inCode[i]).join('\n');
+    const destination = /\]\(\s*<?([^\s)#?>]+)(?:[?#][^\s)>]*)?>?(?:\s+"[^"]*")?\s*\)/g;
+    mentions.set(file, text.replace(destination, ']'));
+    for (const m of prose(body).matchAll(destination)) {
+      const path = m[1];
+      if (!path || /^(?:[a-z]+:|\/)/i.test(path)) continue;
+      try {
+        paths.add(posix.join(posix.dirname(file), decodeURIComponent(path)));
+      } catch {
+        /* malformed link */
+      }
+    }
+    targets.set(file, paths);
+  }
   for (const [unit, fromPlugin] of units) {
     const plugin = unit.slice(0, unit.length - fromPlugin.length - 1);
     const skills = new Set<string>();
@@ -593,7 +615,15 @@ function checkRootOneSkill(files: string[], texts: Text[], report: Report): void
       if (t.file.startsWith(`${unit}/`) || t.file === unit) continue;
       if (basename(t.file) === 'CHANGELOG.md' || /(^|\/)README\.md$/.test(t.file)) continue;
       if (t.file.startsWith('docs/')) continue;
-      if (!t.text.includes(fromPlugin)) continue;
+      if (
+        !(
+          (mentions.get(t.file) ?? t.text).includes(fromPlugin) ||
+          [...(targets.get(t.file) ?? [])].some(
+            (path) => path === unit || path.startsWith(unit + '/'),
+          )
+        )
+      )
+        continue;
       const skill = new RegExp(`^${escapeRegExp(plugin)}/skills/([^/]+)/`).exec(t.file)?.[1];
       if (skill) skills.add(skill);
       else outside = true;

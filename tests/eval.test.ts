@@ -307,7 +307,10 @@ for (const t of def.tests)
       assertions: t.assert.map((x, i) => ({ metric: x.metric, pass: good || (!bad && !limited) || (!!process.env.FAKE_BAD_PASS && i === 0) })),
     });
   }
-writeFileSync(a[a.indexOf('--output') + 1], JSON.stringify({ results }));
+if(process.env.FAKE_PARTIAL==='missing')results.pop();
+ if(process.env.FAKE_PARTIAL==='duplicate')results[1]=results[0];
+ if(process.env.FAKE_PARTIAL==='grader')results[1].assertions=[];
+ writeFileSync(a[a.indexOf('--output') + 1], JSON.stringify({ results }));
 process.exit(results.every((r) => r.status === 'PASS') ? 0 : 100);
 `,
   );
@@ -327,6 +330,11 @@ test('sidecut-eval reads the free run: a clean split exits 0, a grader the bad s
   const ok = cli(root, [], env);
   expect(ok.status, ok.stderr).toBe(0);
   expect(ok.stdout).toMatch(/Free: every grader passed on the good stand-in/);
+  for (const mode of ['missing', 'duplicate', 'grader']) {
+    const partial = cli(root, [], { ...env, FAKE_PARTIAL: mode });
+    expect(partial.status).toBe(1);
+    expect(partial.stderr).toMatch(/missing|duplicated/);
+  }
   const leaky = cli(root, ['--auth', 'login'], { ...env, FAKE_BAD_PASS: '1' });
   expect(leaky.status).toBe(1);
   expect(leaky.stderr).toMatch(/passed on the bad stand-in, so it can't tell/);

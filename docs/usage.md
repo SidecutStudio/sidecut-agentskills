@@ -32,7 +32,7 @@ The hook records local skill usage in `~/.sidecut/skill-log.jsonl`. Newer record
 
 ## Network and evals
 
-The bundled Agentskills MCP server is local. Plugins it scaffolds can instead connect to a local or public HTTP endpoint. Dependency installation, syncing dependencies, model-backed evals, hosted MCP checks and publishing may contact remote services. Use `sidecut-eval --help` to distinguish the free stand-in checks from explicitly selected live agent runs. A passing stand-in check only verifies the grader, not the agent's behaviour.
+The bundled Agentskills MCP server is local. Plugins it scaffolds can instead connect to a local or public HTTP endpoint. Dependency installation, syncing dependencies, model-backed evals, hosted MCP checks and publishing may contact remote services. Use `sidecut-eval --help` to distinguish the free stand-in checks from explicitly selected live agent runs. The free runner requires one good and one bad result per selected case, each with every expected tool grader. Missing, repeated and unexpected results stop the run. A passing stand-in check only verifies the grader, not the agent's behaviour.
 
 ## References
 
