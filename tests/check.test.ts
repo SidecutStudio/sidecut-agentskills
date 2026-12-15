@@ -3052,6 +3052,21 @@ describe('text across the repo', () => {
     expect(advised(run(appFolder(files).root, { fast: true }))).toEqual([
       'ROOT_ONE_SKILL plugins/demo/references/planning.md',
     ]);
+    for (const [link, shared] of [
+      ['./planning.md#plan', true],
+      ['../references/planning.md', true],
+      ['../elsewhere/planning.md', false],
+    ] as const) {
+      const linked = appFolder({
+        ...files,
+        'plugins/demo/references/tools.md': '# Tools\n\n[Plan](' + link + ')\n',
+      });
+      expect(
+        advised(run(linked.root, { fast: true })).includes(
+          'ROOT_ONE_SKILL plugins/demo/references/planning.md',
+        ),
+      ).toBe(!shared);
+    }
     // A second skill, or a hook, reading it keeps it at the root.
     const shared = appFolder({
       ...files,

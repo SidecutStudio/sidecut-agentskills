@@ -2987,7 +2987,7 @@ import { join as join12 } from "node:path";
 
 // src/server/check/docs/docs.ts
 import { existsSync as existsSync10, lstatSync as lstatSync4, readdirSync as readdirSync6, readFileSync as readFileSync8, statSync as statSync3 } from "node:fs";
-import { basename as basename3, join as join10 } from "node:path";
+import { basename as basename3, join as join10, posix as posix2 } from "node:path";
 
 // src/server/check/docs/markdown.ts
 import { existsSync as existsSync9 } from "node:fs";
@@ -3496,6 +3496,22 @@ function checkRootOneSkill(files, texts, report) {
     if (!m?.[1] || !m[2] || ROOT_KEPT.has(m[2])) continue;
     units2.set(`${m[1]}/${m[2]}`, m[2]);
   }
+  const targets = /* @__PURE__ */ new Map();
+  for (const { file, text } of texts) {
+    if (!file.endsWith(".md")) continue;
+    const paths = /* @__PURE__ */ new Set();
+    for (const m of text.matchAll(
+      /\]\(\s*<?([^\s)#?>]+)(?:[?#][^\s)>]*)?>?(?:\s+"[^"]*")?\s*\)/g
+    )) {
+      const path = m[1];
+      if (!path || /^(?:[a-z]+:|\/)/i.test(path)) continue;
+      try {
+        paths.add(posix2.join(posix2.dirname(file), decodeURIComponent(path)));
+      } catch {
+      }
+    }
+    targets.set(file, paths);
+  }
   for (const [unit, fromPlugin] of units2) {
     const plugin = unit.slice(0, unit.length - fromPlugin.length - 1);
     const skills = /* @__PURE__ */ new Set();
@@ -3504,7 +3520,7 @@ function checkRootOneSkill(files, texts, report) {
       if (t.file.startsWith(`${unit}/`) || t.file === unit) continue;
       if (basename3(t.file) === "CHANGELOG.md" || /(^|\/)README\.md$/.test(t.file)) continue;
       if (t.file.startsWith("docs/")) continue;
-      if (!t.text.includes(fromPlugin)) continue;
+      if (!t.text.includes(fromPlugin) && !targets.get(t.file)?.has(unit)) continue;
       const skill = new RegExp(`^${escapeRegExp(plugin)}/skills/([^/]+)/`).exec(t.file)?.[1];
       if (skill) skills.add(skill);
       else outside = true;

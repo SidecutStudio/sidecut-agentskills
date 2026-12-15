@@ -125,7 +125,7 @@ function sameJson(a, b) {
 
 // src/server/check/docs/docs.ts
 import { existsSync as existsSync5, lstatSync, readdirSync as readdirSync2, readFileSync as readFileSync3, statSync } from "node:fs";
-import { basename as basename2, join as join5 } from "node:path";
+import { basename as basename2, join as join5, posix } from "node:path";
 
 // src/server/settings.ts
 import { spawnSync } from "node:child_process";
@@ -1243,6 +1243,22 @@ function checkRootOneSkill(files, texts, report2) {
     if (!m?.[1] || !m[2] || ROOT_KEPT.has(m[2])) continue;
     units2.set(`${m[1]}/${m[2]}`, m[2]);
   }
+  const targets = /* @__PURE__ */ new Map();
+  for (const { file, text } of texts) {
+    if (!file.endsWith(".md")) continue;
+    const paths = /* @__PURE__ */ new Set();
+    for (const m of text.matchAll(
+      /\]\(\s*<?([^\s)#?>]+)(?:[?#][^\s)>]*)?>?(?:\s+"[^"]*")?\s*\)/g
+    )) {
+      const path = m[1];
+      if (!path || /^(?:[a-z]+:|\/)/i.test(path)) continue;
+      try {
+        paths.add(posix.join(posix.dirname(file), decodeURIComponent(path)));
+      } catch {
+      }
+    }
+    targets.set(file, paths);
+  }
   for (const [unit, fromPlugin] of units2) {
     const plugin = unit.slice(0, unit.length - fromPlugin.length - 1);
     const skills = /* @__PURE__ */ new Set();
@@ -1251,7 +1267,7 @@ function checkRootOneSkill(files, texts, report2) {
       if (t.file.startsWith(`${unit}/`) || t.file === unit) continue;
       if (basename2(t.file) === "CHANGELOG.md" || /(^|\/)README\.md$/.test(t.file)) continue;
       if (t.file.startsWith("docs/")) continue;
-      if (!t.text.includes(fromPlugin)) continue;
+      if (!t.text.includes(fromPlugin) && !targets.get(t.file)?.has(unit)) continue;
       const skill = new RegExp(`^${escapeRegExp(plugin)}/skills/([^/]+)/`).exec(t.file)?.[1];
       if (skill) skills.add(skill);
       else outside = true;
@@ -3655,7 +3671,7 @@ import {
   unlinkSync,
   writeFileSync as writeFileSync3
 } from "node:fs";
-import { dirname as dirname5, join as join11, posix, relative as relative5 } from "node:path";
+import { dirname as dirname5, join as join11, posix as posix2, relative as relative5 } from "node:path";
 var LAYOUT_ENTRIES = /* @__PURE__ */ new Set([
   ".antigravity-plugin",
   ".claude-plugin",

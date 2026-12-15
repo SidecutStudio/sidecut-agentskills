@@ -1,5 +1,9 @@
 # Changelog
 
+## [3.2.1] - 2026-12-15
+
+Free evals reject incomplete or duplicated stand-in pairs and missing graders. The checker resolves relative links between shared guides before suggesting a move.
+
 ## [3.2.0] - 2026-12-12
 
 ### Added

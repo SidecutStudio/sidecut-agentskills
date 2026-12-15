@@ -938,21 +938,36 @@ var globRe = (glob) => new RegExp(
   `^${glob.split("*").map((p) => p.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`
 );
 var results = (file) => existsSync3(file) ? JSON.parse(readFileSync3(file, "utf8")).results : [];
-function freeProblems(got) {
+function freeProblems(got, expected) {
   const wrong = [];
   const why = (r) => r.status === "ERROR" ? `errored (${r.error ?? "no reason"})` : "";
+  const pending = new Set(
+    [...expected.keys()].flatMap(
+      (name2) => ["good-stand-in", "bad-stand-in"].map((v) => v + ": " + name2)
+    )
+  );
   for (const r of got) {
+    const key = r.variant + ": " + r.test;
+    if (!pending.delete(key)) wrong.push(key + " is unexpected or duplicated");
+    const metrics = expected.get(r.test);
+    if (!Array.isArray(r.assertions) || !metrics || JSON.stringify(r.assertions.map((a) => a.metric).sort()) !== JSON.stringify(metrics)) {
+      wrong.push(key + " has missing or unexpected graders");
+      continue;
+    }
+    if (r.variant === "good-stand-in" && r.assertions.some((a) => a.pass !== true || a.error))
+      wrong.push(key + " has a failed grader");
     if (r.variant === "good-stand-in" && r.status !== "PASS")
       wrong.push(`${r.test}: the good stand-in ${why(r) || "failed"}`);
     if (r.variant === "bad-stand-in") {
       if (r.status !== "FAIL") wrong.push(`${r.test}: the bad stand-in ${why(r) || "passed"}`);
       for (const a of r.assertions)
-        if (a.pass || a.error)
+        if (a.pass !== false || a.error)
           wrong.push(
             `${r.test}: ${a.metric ?? "a grader"} ${a.error ? "couldn't run" : "passed"} on the bad stand-in, so it can't tell right from wrong`
           );
     }
   }
+  for (const key of pending) wrong.push("missing " + key);
   if (!got.length) wrong.push("the free run saved no results");
   return wrong;
 }
@@ -1041,7 +1056,15 @@ function runAgentIssue(args) {
   ]);
   if (freeCode !== 0 && freeCode !== 100) fail(`agent-issue exited ${freeCode} on the free run.`);
   const got = results(freeOut);
-  const wrong = freeProblems(got);
+  const wrong = freeProblems(
+    got,
+    new Map(
+      cases.map((c) => [
+        c.name,
+        c.graders.filter((g) => g.kind === "tool_used").map((g) => g.name).sort()
+      ])
+    )
+  );
   if (wrong.length) {
     for (const w of wrong) console.error(w);
     fail(
