@@ -587,13 +587,16 @@ function checkRootOneSkill(files: string[], texts: Text[], report: Report): void
   }
   // Resolve links from their own file. A sibling guide can be a reader even
   // when it only uses the basename, as in [Tools](tools.md#cli).
+  const mentions = new Map<string, string>();
   const targets = new Map<string, Set<string>>();
   for (const { file, text } of texts) {
     if (!file.endsWith('.md')) continue;
     const paths = new Set<string>();
-    for (const m of text.matchAll(
-      /\]\(\s*<?([^\s)#?>]+)(?:[?#][^\s)>]*)?>?(?:\s+"[^"]*")?\s*\)/g,
-    )) {
+    const doc = parseMarkdown(file, text);
+    const body = doc.lines.filter((_, i) => !doc.inCode[i]).join('\n');
+    const destination = /\]\(\s*<?([^\s)#?>]+)(?:[?#][^\s)>]*)?>?(?:\s+"[^"]*")?\s*\)/g;
+    mentions.set(file, body.replace(destination, ']'));
+    for (const m of prose(body).matchAll(destination)) {
       const path = m[1];
       if (!path || /^(?:[a-z]+:|\/)/i.test(path)) continue;
       try {
@@ -612,7 +615,15 @@ function checkRootOneSkill(files: string[], texts: Text[], report: Report): void
       if (t.file.startsWith(`${unit}/`) || t.file === unit) continue;
       if (basename(t.file) === 'CHANGELOG.md' || /(^|\/)README\.md$/.test(t.file)) continue;
       if (t.file.startsWith('docs/')) continue;
-      if (!t.text.includes(fromPlugin) && !targets.get(t.file)?.has(unit)) continue;
+      if (
+        !(
+          (mentions.get(t.file) ?? t.text).includes(fromPlugin) ||
+          [...(targets.get(t.file) ?? [])].some(
+            (path) => path === unit || path.startsWith(unit + '/'),
+          )
+        )
+      )
+        continue;
       const skill = new RegExp(`^${escapeRegExp(plugin)}/skills/([^/]+)/`).exec(t.file)?.[1];
       if (skill) skills.add(skill);
       else outside = true;

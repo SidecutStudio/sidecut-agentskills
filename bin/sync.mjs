@@ -3496,13 +3496,16 @@ function checkRootOneSkill(files, texts, report) {
     if (!m?.[1] || !m[2] || ROOT_KEPT.has(m[2])) continue;
     units2.set(`${m[1]}/${m[2]}`, m[2]);
   }
+  const mentions = /* @__PURE__ */ new Map();
   const targets = /* @__PURE__ */ new Map();
   for (const { file, text } of texts) {
     if (!file.endsWith(".md")) continue;
     const paths = /* @__PURE__ */ new Set();
-    for (const m of text.matchAll(
-      /\]\(\s*<?([^\s)#?>]+)(?:[?#][^\s)>]*)?>?(?:\s+"[^"]*")?\s*\)/g
-    )) {
+    const doc = parseMarkdown(file, text);
+    const body = doc.lines.filter((_, i) => !doc.inCode[i]).join("\n");
+    const destination = /\]\(\s*<?([^\s)#?>]+)(?:[?#][^\s)>]*)?>?(?:\s+"[^"]*")?\s*\)/g;
+    mentions.set(file, body.replace(destination, "]"));
+    for (const m of prose(body).matchAll(destination)) {
       const path = m[1];
       if (!path || /^(?:[a-z]+:|\/)/i.test(path)) continue;
       try {
@@ -3520,7 +3523,10 @@ function checkRootOneSkill(files, texts, report) {
       if (t.file.startsWith(`${unit}/`) || t.file === unit) continue;
       if (basename3(t.file) === "CHANGELOG.md" || /(^|\/)README\.md$/.test(t.file)) continue;
       if (t.file.startsWith("docs/")) continue;
-      if (!t.text.includes(fromPlugin) && !targets.get(t.file)?.has(unit)) continue;
+      if (!((mentions.get(t.file) ?? t.text).includes(fromPlugin) || [...targets.get(t.file) ?? []].some(
+        (path) => path === unit || path.startsWith(unit + "/")
+      )))
+        continue;
       const skill = new RegExp(`^${escapeRegExp(plugin)}/skills/([^/]+)/`).exec(t.file)?.[1];
       if (skill) skills.add(skill);
       else outside = true;
