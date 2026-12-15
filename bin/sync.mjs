@@ -3504,7 +3504,7 @@ function checkRootOneSkill(files, texts, report) {
     const doc = parseMarkdown(file, text);
     const body = doc.lines.filter((_, i) => !doc.inCode[i]).join("\n");
     const destination = /\]\(\s*<?([^\s)#?>]+)(?:[?#][^\s)>]*)?>?(?:\s+"[^"]*")?\s*\)/g;
-    mentions.set(file, body.replace(destination, "]"));
+    mentions.set(file, text.replace(destination, "]"));
     for (const m of prose(body).matchAll(destination)) {
       const path = m[1];
       if (!path || /^(?:[a-z]+:|\/)/i.test(path)) continue;

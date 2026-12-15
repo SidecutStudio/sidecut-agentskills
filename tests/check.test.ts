@@ -3056,6 +3056,7 @@ describe('text across the repo', () => {
       ['./planning.md#plan', true],
       ['../references/planning.md', true],
       ['../elsewhere/planning.md', false],
+      ['missing)\n```bash\ncat "$PLUGIN_ROOT/references/planning.md"\n```\n[Other](missing', true],
       ['../skills/demo-ship/references/planning.md', false],
       ['missing)\n```\n[Plan](planning.md)\n```\n[Other](missing', false],
     ] as const) {
